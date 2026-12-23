@@ -35,6 +35,13 @@ export function monogram(name: string): string {
 
 export const agentName = (agent: Agent) => [agent.name, agent.model].filter(Boolean).join(" ");
 
+/** The number of the page a click opens: the PR once it exists, the issue before. */
+export const reference = (item: Item) => (item.pull ? `PR #${item.pull.number}` : `#${item.number}`);
+
+/** The full title and both numbers, for the tooltip. */
+export const fullTitle = (item: Item) =>
+  item.pull && item.pull.number !== item.number ? `${item.title} (issue #${item.number})` : item.title;
+
 const TRACK: Stage[] = ["queued", "coding", "review", "merged"];
 
 /** How full each of the four steps of the track is, from 0 to 1. */

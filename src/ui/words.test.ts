@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Item, Project, Stage } from "../domain/model";
-import { elapsed, monogram, summary, trackFill } from "./words";
+import { elapsed, fullTitle, monogram, reference, summary, trackFill } from "./words";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const before = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -37,6 +37,12 @@ test("the headline says what matters first", () => {
   expect(summary([project(item("queued"), old)], NOW)).toBe("1 queued");
   expect(summary([project(item("queued"), item("merged"))], NOW)).toBe("1 just done, 1 queued");
   expect(summary([project(old)], NOW)).toBe("All quiet");
+});
+
+test("a task goes by its PR number once it has one", () => {
+  const withPull = item("merged", { number: 17, pull: { number: 18, url: "" } });
+  expect([reference(item("coding")), reference(withPull)]).toEqual(["#1", "PR #18"]);
+  expect([fullTitle(item("coding")), fullTitle(withPull)]).toEqual(["Issue", "Issue (issue #17)"]);
 });
 
 test("monograms", () => {
