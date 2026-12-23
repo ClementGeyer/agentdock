@@ -30,7 +30,7 @@ describe("an issue without a pull request", () => {
     });
     expect(item).toMatchObject({
       stage: "coding",
-      status: "Claude is coding",
+      status: "Coding",
       since: ago(6),
       progress: { done: 1, total: 3, current: "Build the form" },
       runUrl: "https://github.com/o/app/actions/runs/9",
@@ -53,7 +53,7 @@ describe("an issue without a pull request", () => {
     const failed = run(1, "Issue 1", { status: "completed", conclusion: "failure" });
     expect(only({ openIssues: [issue(1, ["in-progress"])], runs: [failed] })).toMatchObject({
       stage: "attention",
-      status: "Claude's run failed",
+      status: "Run failed",
     });
   });
 
@@ -64,6 +64,7 @@ describe("an issue without a pull request", () => {
       stage: "attention",
       status: "Blocked",
       detail: "Which payment provider? See the brief",
+      agent: { name: "Claude", model: null },
     });
   });
 
@@ -141,6 +142,30 @@ test("merged work stays for a day, on one line", () => {
   const { items } = build({ closedIssues: [closed(1, 59), closed(8, 3000)], closedPulls: [merged] });
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({ number: 1, stage: "merged", status: "Merged", pull: { number: 2 } });
+});
+
+test("names the AI while it codes, on its PR and once merged", () => {
+  const workflow = "--model claude-opus-5-6";
+  const signatures = { nodes: [{ commit: { message: "x\n\nCo-Authored-By: Claude Sonnet 5.5 <a@b>" } }] };
+  const working = issue(1, ["in-progress"]);
+  expect(only({ openIssues: [working], runs: [run(1, "Issue 1")], workflow }).agent).toEqual({
+    name: "Claude",
+    model: "Opus 5.6",
+  });
+  const signed = { ...branch, signatures };
+  expect(only({ openIssues: [working], openPulls: [pull(2, [], signed)], workflow }).agent?.model).toBe(
+    "Sonnet 5.5",
+  );
+  const merged = pull(2, [], { ...signed, state: "MERGED", mergedAt: ago(5) });
+  const closed = issue(1, [], { closedAt: ago(5) });
+  expect(only({ closedIssues: [closed], closedPulls: [merged] }).agent?.model).toBe("Sonnet 5.5");
+});
+
+test("names no AI for queued work, or when nobody signed", () => {
+  const done = run(1, "Issue 1", { status: "completed", conclusion: "success" });
+  expect(only({ openIssues: [issue(1, ["ready"])], runs: [done] }).agent).toBeNull();
+  expect(only({ openIssues: [issue(1, ["in-progress"])] }).agent).toBeNull();
+  expect(only({ openPulls: [pull(3)] }).agent).toBeNull();
 });
 
 test("links issues from the branch, the body and GitHub", () => {

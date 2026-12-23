@@ -18,6 +18,7 @@
 ## From GitHub data to lines
 
 - `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/feed.ts` builds the activity list and picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
+- `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list.
 - `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team: used in a browser and by the "Sample data" setting.
 
 ## The window

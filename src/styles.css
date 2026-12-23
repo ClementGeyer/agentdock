@@ -405,8 +405,14 @@ nav button[aria-current] {
 }
 
 .item-steps {
+  flex: none;
+  font: 11.5px / 1.6 var(--mono);
   color: var(--muted);
-  margin-inline-end: 8px;
+}
+
+.item-agent {
+  font-size: 12px;
+  color: var(--faint);
 }
 
 .track {

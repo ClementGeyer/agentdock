@@ -34,7 +34,7 @@ Collapsed: a 40 px bar. Open: a 400 px panel. Text stays readable at 100% to 200
 
 ## Components to reuse
 
-- `ItemLine`: one issue, with the four-step track (queued, coding, review, merged) that fills with real progress
+- `ItemLine`: one issue. Title and time, state and progress, AI and numbers, then the four-step track (queued, coding, review, merged) that fills with real progress
 - `ProjectSection`: a project and its lines
 - `Bar`: the closed dock
 - `.setting`, `.choice`, `.button`, `.problem` in `src/styles.css`

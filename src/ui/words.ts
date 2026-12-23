@@ -1,4 +1,4 @@
-import type { Item, Project, Stage } from "../domain/model";
+import type { Agent, Item, Project, Stage } from "../domain/model";
 
 /** 45s, 12m, 3h, 2d. Seconds are only useful while something runs. */
 export function elapsed(since: string, now: number, seconds = false): string {
@@ -30,6 +30,8 @@ export function monogram(name: string): string {
   const letters = words.length > 1 ? words.map((w) => w[0]).join("") : (words[0] ?? name);
   return letters.slice(0, 2).toUpperCase();
 }
+
+export const agentName = (agent: Agent) => [agent.name, agent.model].filter(Boolean).join(" ");
 
 const TRACK: Stage[] = ["queued", "coding", "review", "merged"];
 
