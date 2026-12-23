@@ -66,7 +66,7 @@ export function App() {
   return (
     <main className="dock" data-side={settings.side} data-open={open || undefined}>
       <div className="surface" ref={surface} {...hover}>
-        <Bar ref={bar} projects={dock.projects} offline={dock.error !== null} />
+        <Bar ref={bar} projects={dock.projects} offline={dock.error !== null} now={dock.syncedAt ?? now} />
         <Panel
           ref={panel}
           dock={dock}

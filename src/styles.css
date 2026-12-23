@@ -356,6 +356,23 @@ nav button[aria-current] {
   color: var(--muted);
 }
 
+/* Finished work: still readable, but it steps back. */
+.item-done {
+  padding-block: 4px;
+  gap: 0;
+}
+
+.item-done .item-title {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.item-done :is(.item-status, .item-time, .item-ref) {
+  font-size: 11px;
+  color: var(--faint);
+}
+
 .item:hover,
 .event:hover {
   background: var(--raised);

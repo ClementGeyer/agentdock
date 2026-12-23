@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { isJustDone } from "../domain/fold";
 import type { Project } from "../domain/model";
 import { leadStage } from "../domain/stage";
 import { monogram } from "./words";
@@ -9,13 +10,14 @@ interface Props {
   ref: Ref<HTMLDivElement>;
   projects: Project[] | null;
   offline: boolean;
+  now: number;
 }
 
 /** The closed dock: one mark per project that has something going on. */
-export function Bar({ ref, projects, offline }: Props) {
+export function Bar({ ref, projects, offline, now }: Props) {
   const active = (projects ?? []).filter((p) => {
     const lead = leadStage(p);
-    return lead !== null && lead !== "merged";
+    return lead === "merged" ? p.items.some((i) => isJustDone(i, now)) : lead !== null;
   });
   return (
     <div className="bar" ref={ref} aria-hidden="true">

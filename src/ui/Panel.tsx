@@ -68,7 +68,7 @@ export function Panel({ ref, dock, open, pinned, now, settings, onPin }: Props) 
             <h1>Settings</h1>
           </>
         ) : (
-          <h1>{projects ? summary(projects) : "agentdock"}</h1>
+          <h1>{projects ? summary(projects, now) : "agentdock"}</h1>
         )}
         <button
           type="button"

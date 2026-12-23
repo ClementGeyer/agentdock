@@ -102,12 +102,12 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
       issue("northbeam", 15, "Newsletter signup in the footer", ["ready"]),
       issue("northbeam", 16, "Open Graph images for every page", ["ready"]),
     ],
-    closedIssues: [issue("northbeam", 11, "Pricing calculator", [], { closedAt: at(47) })],
+    closedIssues: [issue("northbeam", 11, "Pricing calculator", [], { closedAt: at(12) })],
     openPulls: [],
     closedPulls: [
       pull("northbeam", 12, 11, "Pricing calculator", [], {
         state: "MERGED",
-        mergedAt: at(47),
+        mergedAt: at(12),
         createdAt: at(58),
       }),
     ],

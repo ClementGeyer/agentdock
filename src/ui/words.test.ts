@@ -30,11 +30,13 @@ test("elapsed time", () => {
 });
 
 test("the headline says what matters first", () => {
-  expect(summary([project(item("coding"), item("attention"), item("review"), item("queued"))])).toBe(
+  expect(summary([project(item("coding"), item("attention"), item("review"), item("queued"))], NOW)).toBe(
     "1 needs you, 1 coding, 1 in review",
   );
-  expect(summary([project(item("queued"), item("merged"))])).toBe("1 queued");
-  expect(summary([project(item("merged"))])).toBe("All quiet");
+  const old = item("merged", { since: before(3600) });
+  expect(summary([project(item("queued"), old)], NOW)).toBe("1 queued");
+  expect(summary([project(item("queued"), item("merged"))], NOW)).toBe("1 just done, 1 queued");
+  expect(summary([project(old)], NOW)).toBe("All quiet");
 });
 
 test("monograms", () => {

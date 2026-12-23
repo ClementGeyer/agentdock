@@ -1,3 +1,4 @@
+import { isJustDone } from "../domain/fold";
 import type { Agent, Item, Project, Stage } from "../domain/model";
 
 /** 45s, 12m, 3h, 2d. Seconds are only useful while something runs. */
@@ -11,7 +12,7 @@ export function elapsed(since: string, now: number, seconds = false): string {
 }
 
 /** The headline of the panel, most important first. */
-export function summary(projects: Project[]): string {
+export function summary(projects: Project[], now: number): string {
   const count = (stage: Stage) => projects.flatMap((p) => p.items).filter((i) => i.stage === stage).length;
   const attention = count("attention");
   const parts = [
@@ -20,8 +21,9 @@ export function summary(projects: Project[]): string {
     count("review") > 0 && `${count("review")} in review`,
   ].filter((p) => p !== false);
   if (parts.length > 0) return parts.join(", ");
-  if (count("queued") > 0) return `${count("queued")} queued`;
-  return "All quiet";
+  const done = projects.flatMap((p) => p.items).filter((i) => isJustDone(i, now)).length;
+  const rest = [done > 0 && `${done} just done`, count("queued") > 0 && `${count("queued")} queued`];
+  return rest.filter(Boolean).join(", ") || "All quiet";
 }
 
 /** Two letters that stand for a project on the bar: "velo-noir" gives VN. */
