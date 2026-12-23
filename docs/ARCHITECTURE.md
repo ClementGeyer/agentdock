@@ -25,6 +25,9 @@
 - It always has the size of the open panel and lets clicks through while closed. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
 - The page sends the real size of the bar and panel with `dock_layout`, so empty space never blocks a click.
 
+- `App.tsx` measures the bar and the panel and gives both heights to CSS, which animates the surface between them.
+- To measure smoothness, start a build with another `identifier` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334`, then record `requestAnimationFrame`. Expect one frame per screen refresh.
+
 ## Pitfalls
 
 - Workflow runs started by a comment carry the title of the issue or PR, not its number or branch.

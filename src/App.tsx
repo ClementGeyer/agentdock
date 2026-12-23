@@ -31,22 +31,29 @@ export function App() {
     () => onAppEvent("dock:toggle", () => update({ pinned: !settings.pinned })),
     [settings.pinned, update],
   );
+  const surface = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
 
-  // Rust needs the real sizes to know where the pointer is on the dock.
+  // The surface moves between the real sizes of the bar and the panel, and Rust needs them to follow the pointer.
   useLayoutEffect(() => {
     const send = () => {
-      if (!bar.current || !panel.current) return;
+      if (!surface.current || !bar.current || !panel.current) return;
+      const { offsetWidth: barWidth, offsetHeight: barHeight } = bar.current;
+      const panelHeight = panel.current.offsetHeight;
+      surface.current.style.setProperty("--bar-height", `${barHeight}px`);
+      surface.current.style.setProperty("--panel-height", `${panelHeight}px`);
       // Up to the screen edge, so that throwing the pointer against it works.
-      const gap = 2 * Number.parseFloat(getComputedStyle(bar.current).marginInline);
+      const style = getComputedStyle(surface.current);
+      const border = 2 * Number.parseFloat(style.borderTopWidth);
+      const edge = 2 * Number.parseFloat(style.marginRight);
       setDockLayout({
         side: settings.side,
         screen: settings.screen,
         open,
-        barWidth: bar.current.offsetWidth + gap,
-        barHeight: bar.current.offsetHeight,
-        panelHeight: panel.current.offsetHeight,
+        barWidth: barWidth + border + edge,
+        barHeight: barHeight + border,
+        panelHeight: panelHeight + border,
       });
     };
     const observer = new ResizeObserver(send);
@@ -57,17 +64,19 @@ export function App() {
   }, [settings.side, settings.screen, open]);
 
   return (
-    <main className="dock" data-side={settings.side} data-open={open || undefined} {...hover}>
-      <Bar ref={bar} projects={dock.projects} offline={dock.error !== null} />
-      <Panel
-        ref={panel}
-        dock={dock}
-        open={open}
-        pinned={settings.pinned}
-        now={now}
-        settings={<SettingsView settings={settings} repos={dock.repos} update={update} />}
-        onPin={() => update({ pinned: !settings.pinned })}
-      />
+    <main className="dock" data-side={settings.side} data-open={open || undefined}>
+      <div className="surface" ref={surface} {...hover}>
+        <Bar ref={bar} projects={dock.projects} offline={dock.error !== null} />
+        <Panel
+          ref={panel}
+          dock={dock}
+          open={open}
+          pinned={settings.pinned}
+          now={now}
+          settings={<SettingsView settings={settings} repos={dock.repos} update={update} />}
+          onPin={() => update({ pinned: !settings.pinned })}
+        />
+      </div>
     </main>
   );
 }
