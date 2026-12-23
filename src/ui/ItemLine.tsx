@@ -1,4 +1,3 @@
-import { timeLeft } from "../domain/fold";
 import type { Item } from "../domain/model";
 import { openLink } from "../platform";
 import { Glyph } from "./Marks";
@@ -88,7 +87,7 @@ export function QueuedLine({ item }: { item: Item }) {
   );
 }
 
-/** Finished work: a check whose ring empties during the time the line stays. */
+/** Finished work: a check, and less weight than what is still moving. */
 export function DoneLine({ item, now }: Props) {
   return (
     <button
@@ -98,18 +97,7 @@ export function DoneLine({ item, now }: Props) {
       title={fullTitle(item)}
       onClick={open(item)}
     >
-      <svg className="seal" viewBox="0 0 18 18" width="18" height="18" fill="none" aria-hidden="true">
-        <circle cx="9" cy="9" r="8" />
-        <circle
-          className="seal-left"
-          cx="9"
-          cy="9"
-          r="8"
-          pathLength="1"
-          strokeDashoffset={1 - timeLeft(item, now)}
-        />
-        <path d="m5.8 9.3 2.2 2.2 4.2-4.7" />
-      </svg>
+      <Glyph kind="done" />
       <span className="row">
         <span className="item-title">{item.title}</span>
         <span className="item-time">{elapsed(item.since, now)}</span>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { colorNewProjects } from "./domain/identity";
 import { tally } from "./domain/tally";
 import { onAppEvent, setDockLayout } from "./platform";
 import { useSettings } from "./state/settings";
@@ -6,7 +7,6 @@ import { useDock } from "./state/useDock";
 import { useNotifications } from "./state/useNotifications";
 import { Bar } from "./ui/Bar";
 import { Panel } from "./ui/Panel";
-import { SettingsView } from "./ui/SettingsView";
 import { useOpen } from "./ui/useOpen";
 
 /** Ticks every second while someone is looking. */
@@ -32,16 +32,23 @@ export function App() {
     () => onAppEvent("dock:toggle", () => update({ pinned: !settings.pinned })),
     [settings.pinned, update],
   );
+  useEffect(() => {
+    const colors = colorNewProjects(dock.projects?.map((p) => p.repo) ?? [], settings.colors);
+    if (colors !== settings.colors) update({ colors });
+  }, [dock.projects, settings.colors, update]);
   const surface = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
 
   // The surface moves between the real sizes of the bar and the panel, and Rust needs them to follow the pointer.
   useLayoutEffect(() => {
+    let tallest = 0;
     const send = () => {
       if (!surface.current || !bar.current || !panel.current) return;
       const { offsetWidth: barWidth, offsetHeight: barHeight } = bar.current;
-      const panelHeight = panel.current.offsetHeight;
+      // A shorter page must not slip away from under the pointer: that would close the dock. Pinned, it cannot close.
+      tallest = open && !settings.pinned ? Math.max(tallest, panel.current.offsetHeight) : 0;
+      const panelHeight = tallest || panel.current.offsetHeight;
       surface.current.style.setProperty("--bar-height", `${barHeight}px`);
       surface.current.style.setProperty("--panel-height", `${panelHeight}px`);
       // Up to the screen edge, so that throwing the pointer against it works.
@@ -62,7 +69,7 @@ export function App() {
     if (panel.current) observer.observe(panel.current);
     send();
     return () => observer.disconnect();
-  }, [settings.side, settings.screen, open]);
+  }, [settings.side, settings.screen, settings.pinned, open]);
 
   const marks = tally(dock.projects ?? [], open ? now : (dock.syncedAt ?? now));
 
@@ -75,10 +82,9 @@ export function App() {
           dock={dock}
           marks={marks}
           open={open}
-          pinned={settings.pinned}
           now={now}
-          settings={<SettingsView settings={settings} repos={dock.repos} update={update} />}
-          onPin={() => update({ pinned: !settings.pinned })}
+          settings={settings}
+          update={update}
         />
       </div>
     </main>

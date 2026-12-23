@@ -11,9 +11,10 @@ A thin bar sits on the edge of the screen. Move the pointer onto it to see every
 
 ## Use
 
-- **Bar:** how many tasks are in each state, for all projects. Red triangle: something failed. Red question mark: a task needs you. Amber blocks: coding. Blue ring: in review. Green check: finished in the last 30 minutes.
+- **Bar:** how many tasks are in each state, for all projects. Red square: something failed. Red bubble: a task needs you. Amber ring: coding, with one segment per task. Dotted blue ring: in review. Green check: finished in the last 30 minutes.
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
+- **Crayon:** next to a project name. Changes its color or stops following it.
 - **Settings:** side, screen, start with Windows, notifications, followed repos, and sample data to try the dock.
 
 Repos with the labels `ready`, `in-progress` and `blocked` are followed automatically.

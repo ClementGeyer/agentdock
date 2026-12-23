@@ -3,9 +3,9 @@
 
 :root {
   color-scheme: dark;
-  --surface: #141619;
-  --block: #191c1f;
-  --sunken: #111316;
+  --surface: #111215;
+  --block: #181a1e;
+  --sunken: #131518;
   --raised: #1c1f23;
   --line: #2a2e34;
   --text: #eceef0;
@@ -87,6 +87,26 @@ button {
   --tone: var(--merged);
 }
 
+[data-color="indigo"] {
+  --hue: 275;
+}
+[data-color="violet"] {
+  --hue: 310;
+}
+[data-color="pink"] {
+  --hue: 345;
+}
+[data-color="lime"] {
+  --hue: 118;
+}
+[data-color="teal"] {
+  --hue: 195;
+}
+[data-color="grey"] {
+  --hue: 260;
+  --chroma: 0.12;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -112,9 +132,10 @@ button {
   margin-inline: 5px;
   overflow: hidden;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: 17px;
   transition:
+    border-radius var(--close) var(--glide) 40ms,
     width var(--close) var(--glide) 40ms,
     height var(--close) var(--glide) 40ms;
 }
@@ -122,7 +143,9 @@ button {
 [data-open] .surface {
   width: var(--panel-width);
   height: var(--panel-height);
+  border-radius: 14px;
   transition:
+    border-radius var(--open) var(--glide),
     width var(--open) var(--glide),
     height var(--open) var(--glide);
 }
@@ -151,8 +174,8 @@ button {
   width: var(--bar-width);
   padding: 5px 0;
   display: grid;
-  justify-items: stretch;
-  gap: 1px;
+  justify-items: center;
+  gap: 7px;
   transition: opacity 120ms linear 170ms;
 }
 
@@ -161,25 +184,61 @@ button {
   transition: opacity 50ms linear;
 }
 
-/* One mark per state, each with its own shape. Stacked on the bar, in a row at the top of the panel. */
+/* One family of round tokens: the number is always white and in the middle, the color only draws the outline.
+   What needs Clément is the only filled shape. Stacked on the bar, in a row at the top of the panel. */
 
 .mark {
+  position: relative;
   display: grid;
-  justify-items: center;
-  gap: 3px;
-  font: 550 11px / 1 var(--mono);
-  color: var(--tone);
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 
-.bar .mark {
-  padding: 7px 0 6px;
+.token {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
 }
 
-/* The two marks that ask for something are filled blocks: visible without looking for them. */
-.bar .mark:is([data-kind="broken"], [data-kind="answer"]) {
-  margin: 0 4px 2px;
+.token svg {
+  position: absolute;
+  inset: 0;
+  rotate: -90deg;
+  stroke: var(--tone);
+  stroke-width: 1.5;
+}
+
+.mark:is([data-kind="broken"], [data-kind="answer"]) .token {
   border-radius: 7px;
-  background: color-mix(in oklab, var(--tone) 20%, var(--surface));
+  background: var(--tone);
+  color: #1d0a08;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* A speech bubble: someone waits for an answer. */
+.mark[data-kind="answer"] .token {
+  border-radius: 11px 11px 11px 3px;
+}
+
+.token-quiet {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+  color: var(--muted);
+}
+
+.token-quiet .glyph {
+  width: 11px;
+  height: 11px;
+  color: var(--tone);
 }
 
 .glyph {
@@ -198,44 +257,21 @@ button {
   stroke-width: 1.5;
 }
 
-/* One block per running task: the busier the team, the taller the stack. */
-.stack {
-  display: grid;
-  grid-template-columns: 6px 6px;
-  gap: 2px;
-  padding-bottom: 1px;
-}
-
-/* An odd block is centered on its row. */
-.stack i:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-  justify-self: center;
-}
-
-.stack i {
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--tone);
-}
-
 .marks {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
 }
 
-.marks .mark {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+.marks .token-quiet {
+  gap: 4px;
+  font-size: 12px;
 }
 
-.marks .stack {
-  display: flex;
-  padding: 0;
+.marks .token-quiet .glyph {
+  width: 14px;
+  height: 14px;
 }
 
 .marks-quiet {
@@ -243,10 +279,10 @@ button {
 }
 
 .bar-quiet {
-  width: 12px;
-  height: 2px;
-  margin: 13px auto;
-  border-radius: 1px;
+  width: 4px;
+  height: 16px;
+  margin: 8px auto;
+  border-radius: 2px;
   background: var(--faint);
 }
 
@@ -329,28 +365,53 @@ h1 {
 
 .project {
   margin: 0 8px 10px;
-  border: 1px solid oklch(0.36 0.035 var(--hue));
+  border: 1px solid oklch(0.36 calc(0.035 * var(--chroma, 1)) var(--hue));
   border-radius: 10px;
   background: var(--block);
 }
 
 /* Stays in sight while its tasks scroll. */
-.project-name {
+.project-band {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: block;
-  width: 100%;
-  padding: 6px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: oklch(0.88 0.07 var(--hue));
-  background: oklch(0.29 0.04 var(--hue));
+  display: flex;
+  background: oklch(0.29 calc(0.04 * var(--chroma, 1)) var(--hue));
   border-radius: 9px 9px 0 0;
 }
 
+.project-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 6px 12px;
+  font-weight: 600;
+  color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
+}
+
 .project-name:hover {
-  background: oklch(0.34 0.05 var(--hue));
+  color: var(--text);
+}
+
+/* Opens the page of a project. Quiet until the pointer comes near. */
+.crayon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
+  opacity: 0.45;
+}
+
+.crayon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.crayon:is(:hover, :focus-visible) {
+  opacity: 1;
 }
 
 .item {
@@ -479,9 +540,7 @@ h1 {
 }
 
 .item-done {
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 0 7px;
-  padding: 3px 12px 3px 10px;
+  padding-block: 3px;
 }
 
 .item-done .item-title {
@@ -495,32 +554,24 @@ h1 {
   color: var(--faint);
 }
 
-.seal {
-  grid-column: 1;
-  grid-row: 1 / 3;
-  align-self: center;
-  stroke: var(--merged);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+/* The rest of the day: a number and an arrow, no words. */
+.more-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  padding: 1px 0;
+  font: 11px / 1 var(--mono);
+  color: var(--faint);
 }
 
-.item-done > .seal {
-  grid-column: 1;
+.more-done:hover {
+  color: var(--text);
 }
 
-.seal circle {
-  fill: color-mix(in oklab, var(--merged) 14%, transparent);
-  stroke: color-mix(in oklab, var(--merged) 22%, transparent);
-}
-
-.seal .seal-left {
-  fill: none;
-  stroke: var(--merged);
-  stroke-linecap: butt;
-  stroke-dasharray: 1;
-  transform: rotate(-90deg);
-  transform-origin: center;
+.more-done[aria-expanded="true"] svg {
+  rotate: 180deg;
 }
 
 /* The bottom edge of the line. */
@@ -597,14 +648,23 @@ h1 {
   color: var(--faint);
 }
 
-.idle button::before {
+.idle-project {
+  display: flex;
+}
+
+.idle .crayon {
+  width: 20px;
+  color: inherit;
+}
+
+.idle button:first-child::before {
   content: "";
   display: inline-block;
   width: 6px;
   height: 6px;
   margin-inline-end: 6px;
   border-radius: 2px;
-  background: oklch(0.6 0.09 var(--hue));
+  background: oklch(0.6 calc(0.09 * var(--chroma, 1)) var(--hue));
 }
 
 .idle button:hover {
@@ -696,12 +756,53 @@ h1 {
   outline: 2px solid var(--review);
 }
 
-h2 {
-  margin-top: 8px;
-  padding: 14px 16px 2px;
-  font-size: 13px;
-  font-weight: 550;
-  border-top: 1px solid var(--line);
+.swatches {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: oklch(0.6 calc(0.11 * var(--chroma, 1)) var(--hue)) content-box;
+  padding: 2px;
+}
+
+.swatches label:hover .swatch {
+  border-color: var(--faint);
+}
+
+.swatches input:checked + .swatch {
+  border-color: var(--text);
+}
+
+.swatches input:focus-visible + .swatch {
+  outline: 2px solid var(--review);
+}
+
+.setting-link {
+  color: inherit;
+}
+
+.setting-link span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.setting-link svg {
+  color: var(--faint);
+}
+
+.setting-link:hover {
+  background: var(--raised);
 }
 
 .hint {

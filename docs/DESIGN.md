@@ -22,14 +22,16 @@ State is never shown by color alone: there is always a word or a shape. The shap
 
 | Mark | Meaning |
 | --- | --- |
-| Triangle with "!" | Something failed |
-| Disc with "?" | Waits for an answer |
-| Amber blocks, one per task up to five | Coding |
-| Half-filled ring | In review |
-| Check | Finished in the last 30 minutes |
+| Filled red square, "!" | Something failed |
+| Filled red speech bubble, "?" | Waits for an answer |
+| Amber ring, one segment per task up to eight | Coding |
+| Dotted blue ring | In review |
+| Green check | Finished in the last 30 minutes |
 | Three lines | Queue, only when nothing else happens |
 
-Projects have their own colors, muted and far from the state colors: violet, teal, pink, lime. They only appear on the name band, the border and the dot of an idle project.
+They are one family: 22 px, one line weight, a white number in the middle. Only what needs Clément is filled. Finished work and the queue have no outline, so they step back.
+
+Projects have their own colors, muted and far from the state colors: indigo, violet, pink, lime, teal, and grey by choice only. A new project gets a random one, and its page offers all six. They only appear on the name band, the border and the dot of an idle project.
 
 ## Layout & responsive
 
@@ -48,7 +50,9 @@ Collapsed: a 40 px bar that counts, without names. No headline either: the panel
 - `Marks`: the counts by state, on the bar and at the top of the panel
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
 - `ActiveLine`: work under way, in two rows, with the four-step track (queued, coding, review, merged) on its bottom edge. One row when more than three tasks are active. Tasks that need Clément always keep their reason
-- `DoneLine`: finished work, in a sunken tray. The ring of its check empties during the 30 minutes it stays, then it folds into "done today"
+- `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day opens from a number and an arrow
 - `.counter`: the queue, or older work, as a number that opens on click
 - `.idle`: every project with nothing to show, on one line
+- `ProjectView`: the page of a project, behind the crayon on its band. What concerns one project goes there, never in the settings
+- `Toggle`, `Choice` in `src/ui/controls.tsx`
 - `.setting`, `.choice`, `.button`, `.problem` in `src/styles.css`
