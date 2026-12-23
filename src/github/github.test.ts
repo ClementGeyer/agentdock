@@ -1,0 +1,31 @@
+import { expect, test } from "vitest";
+import { liveQuery } from "./queries";
+import { nextDelay } from "./schedule";
+
+const NOW = Date.parse("2026-12-23T12:00:00Z");
+const inMinutes = (m: number) => new Date(NOW + m * 60_000).toISOString();
+const delay = (o: Partial<Parameters<typeof nextDelay>[0]>) =>
+  nextDelay({ active: true, failures: 0, rate: null, now: NOW, ...o });
+
+test("repo names travel as variables", () => {
+  const { query, variables } = liveQuery(["o/app", "o/site"]);
+  expect(variables).toEqual({ o0: "o", n0: "app", o1: "o", n1: "site" });
+  expect(query).not.toContain("app");
+  expect(query.trimStart().startsWith("query")).toBe(true);
+});
+
+test("refreshes faster while something is running", () => {
+  expect(delay({ active: true })).toBe(10_000);
+  expect(delay({ active: false })).toBe(30_000);
+});
+
+test("backs off after failures, up to five minutes", () => {
+  expect([1, 2, 3, 20].map((failures) => delay({ failures }))).toEqual([10_000, 20_000, 40_000, 300_000]);
+});
+
+test("slows down to keep part of the rate limit for other tools", () => {
+  const rate = (remaining: number) => ({ cost: 5, remaining, resetAt: inMinutes(60) });
+  expect(delay({ rate: rate(4900) })).toBe(10_000);
+  expect(delay({ rate: rate(1500) })).toBe(36_000);
+  expect(delay({ rate: rate(900) })).toBe(300_000);
+});
