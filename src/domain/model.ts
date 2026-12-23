@@ -1,0 +1,52 @@
+export type Stage = "attention" | "coding" | "review" | "queued" | "merged" | "backlog";
+
+export type CheckState = "passed" | "failed" | "running";
+
+export interface Check {
+  name: string;
+  state: CheckState;
+  url: string | null;
+}
+
+export interface Progress {
+  done: number;
+  total: number;
+  current: string | null;
+}
+
+/** One line of the dock: an issue followed to its merge, or a pull request without an issue. */
+export interface Item {
+  key: string;
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  stage: Stage;
+  /** Short state in words, e.g. "Checks running". */
+  status: string;
+  /** Why it is in this state, when that helps. */
+  detail: string | null;
+  since: string;
+  progress: Progress | null;
+  pull: { number: number; url: string } | null;
+  checks: Check[];
+  runUrl: string | null;
+}
+
+export interface FeedEvent {
+  id: string;
+  at: string;
+  repo: string;
+  kind: "issue" | "coding" | "pull" | "merged" | "closed" | "failed";
+  text: string;
+  title: string;
+  url: string;
+}
+
+export interface Project {
+  repo: string;
+  name: string;
+  url: string;
+  items: Item[];
+  backlog: number;
+}
