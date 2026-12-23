@@ -1,0 +1,69 @@
+import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
+
+/** Builders shared by the tests. */
+export const NOW = Date.parse("2026-12-23T12:00:00Z");
+export const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+export const issue = (number: number, labels: string[] = [], more: Partial<RawIssue> = {}): RawIssue => ({
+  number,
+  title: `Issue ${number}`,
+  url: `https://github.com/o/app/issues/${number}`,
+  createdAt: ago(300),
+  updatedAt: ago(30),
+  closedAt: null,
+  labels: { nodes: labels.map((name) => ({ name })) },
+  comments: { nodes: [] },
+  ...more,
+});
+
+export const check = (name: string, conclusion: string | null): RawCheck => ({
+  __typename: "CheckRun",
+  name,
+  status: conclusion ? "COMPLETED" : "IN_PROGRESS",
+  conclusion,
+  detailsUrl: null,
+});
+
+export const pull = (number: number, checks: RawCheck[] = [], more: Partial<RawPull> = {}): RawPull => ({
+  number,
+  title: `PR ${number}`,
+  url: `https://github.com/o/app/pull/${number}`,
+  state: "OPEN",
+  isDraft: false,
+  createdAt: ago(20),
+  updatedAt: ago(10),
+  mergedAt: null,
+  headRefName: "feature",
+  baseRefName: "debug",
+  body: "",
+  mergeable: "MERGEABLE",
+  closingIssuesReferences: { nodes: [] },
+  reviewThreads: { nodes: [] },
+  commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] },
+  ...more,
+});
+
+export const run = (id: number, title: string, more: Partial<RawRun> = {}): RawRun => ({
+  id,
+  name: "Claude Code",
+  display_title: title,
+  head_branch: "debug",
+  status: "in_progress",
+  conclusion: null,
+  created_at: ago(6),
+  run_started_at: ago(6),
+  updated_at: ago(1),
+  html_url: `https://github.com/o/app/actions/runs/${id}`,
+  ...more,
+});
+
+export const repo = (more: Partial<RepoData> = {}): RepoData => ({
+  repo: "o/app",
+  url: "https://github.com/o/app",
+  openIssues: [],
+  closedIssues: [],
+  openPulls: [],
+  closedPulls: [],
+  runs: [],
+  ...more,
+});
