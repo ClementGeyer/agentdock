@@ -1,0 +1,16 @@
+# Instructions for Claude
+
+@BRIEF.md
+
+You start with no memory of earlier conversations. What the next Claude needs to know must be written in this repo or in the issue.
+
+Read `docs/ARCHITECTURE.md` before touching code and `docs/DESIGN.md` before touching anything visible. `BRIEF.md` only changes when Clément asks for it.
+
+## Rules
+
+- One issue, one branch, one PR into `debug`. Only Clément promotes `debug` to `main`. The PR body contains `Closes #<number>`.
+- The app is read-only: never add a GitHub mutation or a write request.
+- The GitHub token stays in Rust. Never send it to the web page, log it or save it to disk.
+- Run `npm run lint`, `npm test` and `npm run build`, plus `cargo clippy` and `cargo test` in `src-tauri/` when Rust changes.
+- Add tests for the behavior you change. Stage logic lives in pure functions so it can be tested without GitHub.
+- Update `docs/ARCHITECTURE.md` in the same PR as the code.
