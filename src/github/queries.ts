@@ -1,0 +1,70 @@
+export const WORKFLOW_LABELS = ["ready", "in-progress", "blocked"] as const;
+
+export const DISCOVER = `query Discover {
+  viewer {
+    login
+    repositories(first: 100, isArchived: false, ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: { field: PUSHED_AT, direction: DESC }) {
+      nodes {
+        nameWithOwner
+        isTemplate
+        pushedAt
+        ready: label(name: "ready") { id }
+        progress: label(name: "in-progress") { id }
+        blocked: label(name: "blocked") { id }
+      }
+    }
+  }
+}`;
+
+const REPO = `fragment Repo on Repository {
+  nameWithOwner
+  url
+  openIssues: issues(first: 30, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    nodes { ...IssueLine comments(last: 4) { nodes { author { login } body createdAt } } }
+  }
+  closedIssues: issues(first: 15, states: CLOSED, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    nodes { ...IssueLine }
+  }
+  openPulls: pullRequests(first: 10, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    nodes {
+      ...PullLine
+      mergeable
+      reviewThreads(first: 30) { nodes { isResolved isOutdated } }
+      commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 30) { nodes {
+        __typename
+        ... on CheckRun { name status conclusion detailsUrl }
+        ... on StatusContext { context state targetUrl }
+      } } } } } }
+    }
+  }
+  closedPulls: pullRequests(first: 15, states: [MERGED, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }) {
+    nodes { ...PullLine }
+  }
+}
+fragment IssueLine on Issue {
+  number title url createdAt updatedAt closedAt
+  labels(first: 10) { nodes { name } }
+}
+fragment PullLine on PullRequest {
+  number title url state isDraft createdAt updatedAt mergedAt headRefName baseRefName body
+  closingIssuesReferences(first: 5) { nodes { number } }
+}`;
+
+/** One request for every followed repo. Names are passed as variables, never pasted into the query. */
+export function liveQuery(repos: string[]) {
+  const variables: Record<string, string> = {};
+  const parameters: string[] = [];
+  const fields = repos.map((repo, i) => {
+    const [owner = "", name = ""] = repo.split("/");
+    variables[`o${i}`] = owner;
+    variables[`n${i}`] = name;
+    parameters.push(`$o${i}: String!`, `$n${i}: String!`);
+    return `r${i}: repository(owner: $o${i}, name: $n${i}) { ...Repo }`;
+  });
+  const query = `query Live(${parameters.join(", ")}) {
+  rateLimit { cost remaining resetAt }
+  ${fields.join("\n  ")}
+}
+${REPO}`;
+  return { query, variables };
+}

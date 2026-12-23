@@ -1,0 +1,69 @@
+/** Shapes returned by GitHub, limited to what the queries ask for. */
+export interface RawComment {
+  author: { login: string } | null;
+  body: string;
+  createdAt: string;
+}
+
+export interface RawIssue {
+  number: number;
+  title: string;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  labels: { nodes: { name: string }[] };
+  comments?: { nodes: RawComment[] };
+}
+
+export type RawCheck =
+  | {
+      __typename: "CheckRun";
+      name: string;
+      status: string;
+      conclusion: string | null;
+      detailsUrl: string | null;
+    }
+  | { __typename: "StatusContext"; context: string; state: string; targetUrl: string | null };
+
+export interface RawPull {
+  number: number;
+  title: string;
+  url: string;
+  state: "OPEN" | "CLOSED" | "MERGED";
+  isDraft: boolean;
+  createdAt: string;
+  updatedAt: string;
+  mergedAt: string | null;
+  headRefName: string;
+  baseRefName: string;
+  body: string;
+  mergeable?: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  closingIssuesReferences: { nodes: { number: number }[] };
+  reviewThreads?: { nodes: { isResolved: boolean; isOutdated: boolean }[] };
+  commits?: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: RawCheck[] } } | null } }[] };
+}
+
+/** A workflow run, from the REST API. */
+export interface RawRun {
+  id: number;
+  name: string;
+  display_title: string;
+  head_branch: string | null;
+  status: string;
+  conclusion: string | null;
+  created_at: string;
+  run_started_at: string | null;
+  updated_at: string;
+  html_url: string;
+}
+
+export interface RepoData {
+  repo: string;
+  url: string;
+  openIssues: RawIssue[];
+  closedIssues: RawIssue[];
+  openPulls: RawPull[];
+  closedPulls: RawPull[];
+  runs: RawRun[];
+}
