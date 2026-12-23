@@ -3,6 +3,7 @@ import { fold } from "../domain/fold";
 import type { Item, Project } from "../domain/model";
 import { openLink } from "../platform";
 import { ActiveLine, DoneLine, QueuedLine } from "./ItemLine";
+import { ChevronIcon } from "./icons";
 import { queueCounter } from "./words";
 
 interface Props {
@@ -15,9 +16,9 @@ interface Props {
 /** A project and its tasks, in one block with its own color. */
 export function ProjectSection({ project, hue, crowded, now }: Props) {
   const [queueOpen, setQueueOpen] = useState(false);
-  const [olderOpen, setOlderOpen] = useState(false);
-  const { active, queued, fresh, older } = fold(project, now);
-  const done = (item: Item) => <DoneLine key={item.key} item={item} now={now} />;
+  const [doneOpen, setDoneOpen] = useState(false);
+  const { active, queued, done, moreDone } = fold(project, now);
+  const line = (item: Item) => <DoneLine key={item.key} item={item} now={now} />;
 
   return (
     <section className="project" aria-label={project.name} style={{ "--hue": hue } as CSSProperties}>
@@ -38,21 +39,23 @@ export function ProjectSection({ project, hue, crowded, now }: Props) {
         </button>
       )}
       {queueOpen && queued.map((item) => <QueuedLine key={item.key} item={item} />)}
-      {fresh.length + older.length > 0 && (
+      {done.length + moreDone.length > 0 && (
         <div className="finished">
-          {fresh.map(done)}
-          {older.length > 0 && (
+          {done.map(line)}
+          {doneOpen && moreDone.map(line)}
+          {moreDone.length > 0 && (
             <button
               type="button"
-              className="counter"
-              aria-expanded={olderOpen}
-              onClick={() => setOlderOpen(!olderOpen)}
+              className="more-done"
+              aria-expanded={doneOpen}
+              aria-label={`${moreDone.length} more finished today`}
+              title={`${moreDone.length} more finished today`}
+              onClick={() => setDoneOpen(!doneOpen)}
             >
-              {older.length}
-              {fresh.length > 0 && " more"} done today
+              {!doneOpen && `+${moreDone.length}`}
+              <ChevronIcon />
             </button>
           )}
-          {olderOpen && older.map(done)}
         </div>
       )}
     </section>

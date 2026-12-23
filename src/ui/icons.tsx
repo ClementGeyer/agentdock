@@ -25,3 +25,4 @@ export const SettingsIcon = icon(
   </>,
 );
 export const BackIcon = icon(<path d="M9.5 3.5 5 8l4.5 4.5" />);
+export const ChevronIcon = icon(<path d="m4.5 6.5 3.5 3.5 3.5-3.5" />);

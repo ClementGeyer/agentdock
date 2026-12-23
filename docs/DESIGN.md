@@ -48,7 +48,7 @@ Collapsed: a 40 px bar that counts, without names. No headline either: the panel
 - `Marks`: the counts by state, on the bar and at the top of the panel
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
 - `ActiveLine`: work under way, in two rows, with the four-step track (queued, coding, review, merged) on its bottom edge. One row when more than three tasks are active. Tasks that need Clément always keep their reason
-- `DoneLine`: finished work, in a sunken tray. The ring of its check empties during the 30 minutes it stays, then it folds into "done today"
+- `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day opens from a number and an arrow
 - `.counter`: the queue, or older work, as a number that opens on click
 - `.idle`: every project with nothing to show, on one line
 - `.setting`, `.choice`, `.button`, `.problem` in `src/styles.css`

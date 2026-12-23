@@ -1,15 +1,12 @@
 import type { Item, Project } from "./model";
 
 const JUST_DONE = 30 * 60_000;
+const DONE_SHOWN = 3;
 const ROOMY = 3;
 
 /** Finished work stays readable for half an hour before it folds into "done today". */
 export const isJustDone = (item: Item, now: number) =>
   item.stage === "merged" && now - Date.parse(item.since) < JUST_DONE;
-
-/** How much of that half hour is left, from 1 to 0. */
-export const timeLeft = (item: Item, now: number) =>
-  Math.min(1, Math.max(0, 1 - (now - Date.parse(item.since)) / JUST_DONE));
 
 const isActive = (item: Item) => item.stage !== "queued" && item.stage !== "merged";
 
@@ -18,18 +15,20 @@ export interface Folded {
   active: Item[];
   /** Behind a counter. */
   queued: Item[];
-  fresh: Item[];
-  /** Behind a counter. */
-  older: Item[];
+  /** The latest ones that just finished. */
+  done: Item[];
+  /** The rest of the day, behind a counter. */
+  moreDone: Item[];
 }
 
 export function fold(project: Project, now: number): Folded {
   const merged = project.items.filter((i) => i.stage === "merged");
+  const done = merged.filter((i) => isJustDone(i, now)).slice(0, DONE_SHOWN);
   return {
     active: project.items.filter(isActive),
     queued: project.items.filter((i) => i.stage === "queued"),
-    fresh: merged.filter((i) => isJustDone(i, now)),
-    older: merged.filter((i) => !isJustDone(i, now)),
+    done,
+    moreDone: merged.filter((i) => !done.includes(i)),
   };
 }
 

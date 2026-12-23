@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { ago, issue, NOW, pull, repo } from "./fixtures";
-import { fold, isCrowded, isIdle, timeLeft } from "./fold";
+import { fold, isCrowded, isIdle } from "./fold";
 import type { Item } from "./model";
 import { buildProject } from "./stage";
 
@@ -17,14 +17,18 @@ const project = buildProject(
 const numbers = (now: number) =>
   Object.values(fold(project, now)).map((items: Item[]) => items.map((i) => i.number));
 
-test("splits a project into active, queued, just finished and older", () => {
+test("splits a project into active, queued, just finished and the rest", () => {
   expect(numbers(NOW)).toEqual([[1], [2, 3, 4], [5, 6], [7]]);
   expect(numbers(NOW + 30 * 60_000)).toEqual([[1], [2, 3, 4], [], [5, 6, 7]]);
 });
 
-test("the time a finished task has left", () => {
-  const at = (minutes: number) => timeLeft({ since: ago(minutes) } as Item, NOW);
-  expect([-1, 0, 15, 30, 90].map(at)).toEqual([1, 1, 0.5, 0, 0]);
+test("shows the three latest finished tasks, the rest waits behind the counter", () => {
+  const busy = buildProject(repo({ closedIssues: [5, 1, 4, 2, 3].map((n) => done(n, n)) }), NOW);
+  const { done: shown, moreDone } = fold(busy, NOW);
+  expect([shown, moreDone].map((items) => items.map((i) => i.number))).toEqual([
+    [1, 2, 3],
+    [4, 5],
+  ]);
 });
 
 test("a project is idle once its last finished task folds", () => {
