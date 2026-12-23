@@ -1,0 +1,27 @@
+import type { ReactNode } from "react";
+
+const icon = (children: ReactNode) => () => (
+  <svg
+    viewBox="0 0 16 16"
+    width="16"
+    height="16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {children}
+  </svg>
+);
+
+export const PinIcon = icon(<path d="M6 2.5h4l-.6 4 2.1 2.3H4.5l2.1-2.3L6 2.5ZM8 8.8v4.7" />);
+export const SettingsIcon = icon(
+  <>
+    <path d="M2.5 5h5M11.5 5h2M2.5 11h2M8.5 11h5" />
+    <circle cx="9.5" cy="5" r="1.8" />
+    <circle cx="6.5" cy="11" r="1.8" />
+  </>,
+);
+export const BackIcon = icon(<path d="M9.5 3.5 5 8l4.5 4.5" />);

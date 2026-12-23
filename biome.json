@@ -1,6 +1,28 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "files": { "includes": ["src/**", "*.ts", "*.json", "src-tauri/*.json", "src-tauri/capabilities/**"] },
-  "formatter": { "indentStyle": "space", "lineWidth": 110 },
-  "linter": { "enabled": true }
+  "files": {
+    "includes": ["src/**", "*.ts", "*.json", "src-tauri/*.json", "src-tauri/capabilities/**"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 110
+  },
+  "linter": {
+    "enabled": true
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.css"],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noImportantStyles": "off"
+          },
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    }
+  ]
 }
