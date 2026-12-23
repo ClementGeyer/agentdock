@@ -29,7 +29,7 @@ State is never shown by color alone: there is always a word or a shape. The shap
 | Check | Finished in the last 30 minutes |
 | Three lines | Queue, only when nothing else happens |
 
-Projects have their own colors, muted and far from the state colors: violet, teal, pink, lime. They only appear on the name band, the border and the dot of an idle project.
+Projects have their own colors, muted and far from the state colors: indigo, violet, pink, lime, teal, and grey by choice only. They can be picked in the settings. They only appear on the name band, the border and the dot of an idle project.
 
 ## Layout & responsive
 

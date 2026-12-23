@@ -1,5 +1,6 @@
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { type ReactNode, useEffect, useState } from "react";
+import { PROJECT_COLORS, type ProjectColor } from "../domain/identity";
 import type { RepoChoice } from "../github/client";
 import { countScreens, inApp, type Side } from "../platform";
 import type { Settings } from "../state/settings";
@@ -8,6 +9,8 @@ import { isFollowed } from "../state/useDock";
 interface Props {
   settings: Settings;
   repos: RepoChoice[];
+  /** The followed projects and the color each one has now. */
+  colors: Map<string, ProjectColor>;
   update: (change: Partial<Settings>) => void;
 }
 
@@ -57,6 +60,40 @@ function Choice<T extends string | number | null>(props: {
   );
 }
 
+function ColorPicker(props: {
+  repo: string;
+  chosen: ProjectColor | undefined;
+  current: ProjectColor;
+  onChange: (color: ProjectColor | undefined) => void;
+}) {
+  const name = props.repo.split("/")[1] ?? props.repo;
+  return (
+    <fieldset className="setting">
+      <legend>{`Color of ${name}`}</legend>
+      <span className="color-name" data-color={props.current} aria-hidden="true">
+        {name}
+      </span>
+      <span className="swatches">
+        {[undefined, ...PROJECT_COLORS].map((color) => (
+          <label key={color ?? "auto"} title={color ?? "automatic"}>
+            <input
+              type="radio"
+              name={`color-${props.repo}`}
+              className="sr-only"
+              aria-label={color ?? "automatic"}
+              checked={props.chosen === color}
+              onChange={() => props.onChange(color)}
+            />
+            <span className="swatch" data-color={color}>
+              {!color && "Auto"}
+            </span>
+          </label>
+        ))}
+      </span>
+    </fieldset>
+  );
+}
+
 function useAutostart() {
   const [on, setOn] = useState(false);
   useEffect(() => {
@@ -69,7 +106,7 @@ function useAutostart() {
   return [on, change] as const;
 }
 
-export function SettingsView({ settings, repos, update }: Props) {
+export function SettingsView({ settings, repos, colors, update }: Props) {
   const [autostart, setAutostart] = useAutostart();
   const [search, setSearch] = useState("");
   const [screens, setScreens] = useState(1);
@@ -118,6 +155,20 @@ export function SettingsView({ settings, repos, update }: Props) {
       >
         Sample data
       </Toggle>
+
+      {colors.size > 0 && <h2>Project colors</h2>}
+      {[...colors].map(([repo, current]) => (
+        <ColorPicker
+          key={repo}
+          repo={repo}
+          chosen={settings.colors[repo]}
+          current={current}
+          onChange={(color) => {
+            const { [repo]: _, ...others } = settings.colors;
+            update({ colors: color ? { ...others, [repo]: color } : others });
+          }}
+        />
+      ))}
 
       <h2>Followed repos</h2>
       <p className="hint">Repos with the labels ready, in-progress and blocked are followed by default.</p>

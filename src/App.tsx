@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { projectColors } from "./domain/identity";
 import { tally } from "./domain/tally";
 import { onAppEvent, setDockLayout } from "./platform";
 import { useSettings } from "./state/settings";
@@ -65,6 +66,7 @@ export function App() {
   }, [settings.side, settings.screen, open]);
 
   const marks = tally(dock.projects ?? [], open ? now : (dock.syncedAt ?? now));
+  const colors = projectColors(dock.projects?.map((p) => p.repo) ?? [], settings.colors);
 
   return (
     <main className="dock" data-side={settings.side} data-open={open || undefined}>
@@ -74,10 +76,11 @@ export function App() {
           ref={panel}
           dock={dock}
           marks={marks}
+          colors={colors}
           open={open}
           pinned={settings.pinned}
           now={now}
-          settings={<SettingsView settings={settings} repos={dock.repos} update={update} />}
+          settings={<SettingsView settings={settings} repos={dock.repos} colors={colors} update={update} />}
           onPin={() => update({ pinned: !settings.pinned })}
         />
       </div>

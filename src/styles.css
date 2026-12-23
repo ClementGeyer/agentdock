@@ -87,6 +87,26 @@ button {
   --tone: var(--merged);
 }
 
+[data-color="indigo"] {
+  --hue: 275;
+}
+[data-color="violet"] {
+  --hue: 310;
+}
+[data-color="pink"] {
+  --hue: 345;
+}
+[data-color="lime"] {
+  --hue: 118;
+}
+[data-color="teal"] {
+  --hue: 195;
+}
+[data-color="grey"] {
+  --hue: 260;
+  --chroma: 0.12;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -329,7 +349,7 @@ h1 {
 
 .project {
   margin: 0 8px 10px;
-  border: 1px solid oklch(0.36 0.035 var(--hue));
+  border: 1px solid oklch(0.36 calc(0.035 * var(--chroma, 1)) var(--hue));
   border-radius: 10px;
   background: var(--block);
 }
@@ -344,13 +364,13 @@ h1 {
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 600;
-  color: oklch(0.88 0.07 var(--hue));
-  background: oklch(0.29 0.04 var(--hue));
+  color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
+  background: oklch(0.29 calc(0.04 * var(--chroma, 1)) var(--hue));
   border-radius: 9px 9px 0 0;
 }
 
 .project-name:hover {
-  background: oklch(0.34 0.05 var(--hue));
+  background: oklch(0.34 calc(0.05 * var(--chroma, 1)) var(--hue));
 }
 
 .item {
@@ -594,7 +614,7 @@ h1 {
   height: 6px;
   margin-inline-end: 6px;
   border-radius: 2px;
-  background: oklch(0.6 0.09 var(--hue));
+  background: oklch(0.6 calc(0.09 * var(--chroma, 1)) var(--hue));
 }
 
 .idle button:hover {
@@ -683,6 +703,55 @@ h1 {
 }
 
 .choice input:focus-visible + span {
+  outline: 2px solid var(--review);
+}
+
+.color-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
+}
+
+.swatches {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: oklch(0.6 calc(0.11 * var(--chroma, 1)) var(--hue)) content-box;
+  padding: 2px;
+}
+
+.swatch:not([data-color]) {
+  width: auto;
+  margin-inline-end: 4px;
+  padding: 0 7px;
+  background: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.swatches label:hover .swatch {
+  border-color: var(--faint);
+}
+
+.swatches input:checked + .swatch {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.swatches input:focus-visible + .swatch {
   outline: 2px solid var(--review);
 }
 

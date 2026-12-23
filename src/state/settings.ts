@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { ProjectColor } from "../domain/identity";
 import type { Side } from "../platform";
 
 export interface Settings {
@@ -10,6 +11,8 @@ export interface Settings {
   sample: boolean;
   /** Repos switched on or off by hand. The others follow the workflow labels. */
   follow: Record<string, boolean>;
+  /** Colors picked by hand. The other projects get one automatically. */
+  colors: Record<string, ProjectColor>;
 }
 
 export const DEFAULTS: Settings = {
@@ -19,6 +22,7 @@ export const DEFAULTS: Settings = {
   notifications: true,
   sample: false,
   follow: {},
+  colors: {},
 };
 
 const KEY = "agentdock:settings";

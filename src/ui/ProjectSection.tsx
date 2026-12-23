@@ -1,5 +1,6 @@
-import { type CSSProperties, useState } from "react";
+import { useState } from "react";
 import { fold } from "../domain/fold";
+import type { ProjectColor } from "../domain/identity";
 import type { Item, Project } from "../domain/model";
 import { openLink } from "../platform";
 import { ActiveLine, DoneLine, QueuedLine } from "./ItemLine";
@@ -8,20 +9,20 @@ import { queueCounter } from "./words";
 
 interface Props {
   project: Project;
-  hue: number;
+  color: ProjectColor | undefined;
   crowded: boolean;
   now: number;
 }
 
 /** A project and its tasks, in one block with its own color. */
-export function ProjectSection({ project, hue, crowded, now }: Props) {
+export function ProjectSection({ project, color, crowded, now }: Props) {
   const [queueOpen, setQueueOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const { active, queued, done, moreDone } = fold(project, now);
   const line = (item: Item) => <DoneLine key={item.key} item={item} now={now} />;
 
   return (
-    <section className="project" aria-label={project.name} style={{ "--hue": hue } as CSSProperties}>
+    <section className="project" aria-label={project.name} data-color={color}>
       <button type="button" className="project-name" onClick={() => openLink(project.url)}>
         {project.name}
       </button>

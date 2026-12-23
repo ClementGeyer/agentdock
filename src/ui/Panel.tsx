@@ -1,10 +1,10 @@
-import { type CSSProperties, type ReactNode, type Ref, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { isCrowded, isIdle } from "../domain/fold";
+import type { ProjectColor } from "../domain/identity";
 import type { Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { useDock } from "../state/useDock";
 import { BackIcon, PinIcon, SettingsIcon } from "./icons";
-import { projectHues } from "./identity";
 import { Marks } from "./Marks";
 import { Problem } from "./Problem";
 import { ProjectSection } from "./ProjectSection";
@@ -15,6 +15,7 @@ interface Props {
   ref: Ref<HTMLElement>;
   dock: ReturnType<typeof useDock>;
   marks: Tally[];
+  colors: Map<string, ProjectColor>;
   open: boolean;
   pinned: boolean;
   now: number;
@@ -22,12 +23,11 @@ interface Props {
   onPin: () => void;
 }
 
-export function Panel({ ref, dock, marks, open, pinned, now, settings, onPin }: Props) {
+export function Panel({ ref, dock, marks, colors, open, pinned, now, settings, onPin }: Props) {
   const [view, setView] = useState<View>("work");
   const { projects, error } = dock;
   const busy = (projects ?? []).filter((p) => !isIdle(p, now));
   const idle = (projects ?? []).filter((p) => isIdle(p, now));
-  const hues = projectHues((projects ?? []).map((p) => p.repo));
   const crowded = isCrowded(busy);
 
   const work = () => {
@@ -50,7 +50,7 @@ export function Panel({ ref, dock, marks, open, pinned, now, settings, onPin }: 
     return (
       <>
         {busy.map((p) => (
-          <ProjectSection key={p.repo} project={p} hue={hues.get(p.repo) ?? 0} crowded={crowded} now={now} />
+          <ProjectSection key={p.repo} project={p} color={colors.get(p.repo)} crowded={crowded} now={now} />
         ))}
         {idle.length > 0 && (
           <div className="idle">
@@ -59,7 +59,7 @@ export function Panel({ ref, dock, marks, open, pinned, now, settings, onPin }: 
               <button
                 type="button"
                 key={p.repo}
-                style={{ "--hue": hues.get(p.repo) } as CSSProperties}
+                data-color={colors.get(p.repo)}
                 onClick={() => openLink(p.url)}
               >
                 {p.name}
