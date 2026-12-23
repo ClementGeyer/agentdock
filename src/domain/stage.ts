@@ -9,8 +9,7 @@ const hasLabel = (issue: RawIssue, name: string) => issue.labels.nodes.some((l) 
 const isRecent = (at: string | null, now: number) => at !== null && now - Date.parse(at) < DAY;
 
 /** Claude's coding workflow, not its review or auto-merge ones. Skipped runs are comments that did not call Claude. */
-export const isCodingRun = (run: RawRun) =>
-  /^claude( code)?$/i.test(run.name) && run.conclusion !== "skipped";
+const isCodingRun = (run: RawRun) => /^claude( code)?$/i.test(run.name) && run.conclusion !== "skipped";
 
 /** Issues a pull request belongs to. GitHub only links them when the PR targets the default branch. */
 export function linkedIssues(pull: RawPull): number[] {

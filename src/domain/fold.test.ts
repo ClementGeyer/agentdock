@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { ago, issue, NOW, pull, repo } from "./fixtures";
-import { fold } from "./fold";
+import { fold, isCrowded, isIdle, timeLeft } from "./fold";
+import type { Item } from "./model";
 import { buildProject } from "./stage";
 
 const done = (number: number, minutes: number) => issue(number, [], { closedAt: ago(minutes) });
@@ -13,14 +14,29 @@ const project = buildProject(
   NOW,
 );
 
-test("finished work stays for 30 minutes, after what is live and queued", () => {
-  const { shown, hidden } = fold(project, NOW);
-  expect(shown.map((i) => i.number)).toEqual([1, 2, 3, 5, 6]);
-  expect(hidden).toBe("1 more queued, 1 more done today");
+const numbers = (now: number) =>
+  Object.values(fold(project, now)).map((items: Item[]) => items.map((i) => i.number));
+
+test("splits a project into active, queued, just finished and older", () => {
+  expect(numbers(NOW)).toEqual([[1], [2, 3, 4], [5, 6], [7]]);
+  expect(numbers(NOW + 30 * 60_000)).toEqual([[1], [2, 3, 4], [], [5, 6, 7]]);
 });
 
-test("then it folds by itself", () => {
-  const { shown, hidden } = fold(project, NOW + 30 * 60_000);
-  expect(shown.map((i) => i.number)).toEqual([1, 2, 3]);
-  expect(hidden).toBe("1 more queued, 3 done today");
+test("the time a finished task has left", () => {
+  const at = (minutes: number) => timeLeft({ since: ago(minutes) } as Item, NOW);
+  expect([-1, 0, 15, 30, 90].map(at)).toEqual([1, 1, 0.5, 0, 0]);
+});
+
+test("a project is idle once its last finished task folds", () => {
+  const finished = buildProject(repo({ closedIssues: [done(5, 3)] }), NOW);
+  expect([isIdle(finished, NOW), isIdle(finished, NOW + 30 * 60_000)]).toEqual([false, true]);
+  expect(isIdle(buildProject(repo(), NOW), NOW)).toBe(true);
+  expect(isIdle(buildProject(repo({ openIssues: [issue(1, ["ready"])] }), NOW), NOW)).toBe(false);
+});
+
+test("more than three active tasks, in all projects, are a crowd", () => {
+  const busy = (...n: number[]) =>
+    buildProject(repo({ openIssues: n.map((i) => issue(i, ["in-progress"])) }), NOW);
+  expect([isCrowded([busy(1, 2), busy(3)]), isCrowded([busy(1, 2), busy(3, 4)])]).toEqual([false, true]);
+  expect(isCrowded([project])).toBe(false);
 });

@@ -1,7 +1,7 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { useEffect, useRef } from "react";
-import { newsworthy } from "../domain/feed";
 import type { Item, Project } from "../domain/model";
+import { newsworthy } from "../domain/news";
 import { inApp } from "../platform";
 
 /** Above this, one summary is kinder than a pile of notifications. */

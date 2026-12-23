@@ -43,16 +43,6 @@ export interface Item {
   runUrl: string | null;
 }
 
-export interface FeedEvent {
-  id: string;
-  at: string;
-  repo: string;
-  kind: "issue" | "coding" | "pull" | "merged" | "closed" | "failed";
-  text: string;
-  title: string;
-  url: string;
-}
-
 export interface Project {
   repo: string;
   name: string;

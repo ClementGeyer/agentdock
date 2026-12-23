@@ -23,6 +23,10 @@ const MARK_WORDS: Record<MarkKind, [one: string, many: string]> = {
 export const markLabel = (kind: MarkKind, count: number) =>
   `${count} ${MARK_WORDS[kind][count === 1 ? 0 : 1]}`;
 
+/** "3 more tasks in queue" */
+export const queueCounter = (count: number, more: boolean) =>
+  `${count}${more ? " more" : ""} ${MARK_WORDS.queued[count === 1 ? 0 : 1]}`;
+
 export const agentName = (agent: Agent) => [agent.name, agent.model].filter(Boolean).join(" ");
 
 /** The number of the page a click opens: the PR once it exists, the issue before. */

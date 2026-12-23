@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Item, Stage } from "../domain/model";
-import { elapsed, fullTitle, markLabel, reference, trackFill } from "./words";
+import { elapsed, fullTitle, markLabel, queueCounter, reference, trackFill } from "./words";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const before = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -33,6 +33,13 @@ test("marks have words for tooltips and screen readers", () => {
   expect([markLabel("answer", 1), markLabel("coding", 3)]).toEqual([
     "1 task needs you",
     "3 tasks being coded",
+  ]);
+});
+
+test("the queue counter", () => {
+  expect([queueCounter(3, true), queueCounter(1, false)]).toEqual([
+    "3 more tasks in queue",
+    "1 task in queue",
   ]);
 });
 

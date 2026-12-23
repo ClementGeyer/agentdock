@@ -1,14 +1,15 @@
-import { type ReactNode, type Ref, useState } from "react";
-import { leadStage } from "../domain/stage";
+import { type CSSProperties, type ReactNode, type Ref, useState } from "react";
+import { isCrowded, isIdle } from "../domain/fold";
 import type { Tally } from "../domain/tally";
+import { openLink } from "../platform";
 import type { useDock } from "../state/useDock";
-import { Feed } from "./Feed";
 import { BackIcon, PinIcon, SettingsIcon } from "./icons";
+import { projectHues } from "./identity";
 import { Marks } from "./Marks";
 import { Problem } from "./Problem";
 import { ProjectSection } from "./ProjectSection";
 
-type View = "work" | "activity" | "settings";
+type View = "work" | "settings";
 
 interface Props {
   ref: Ref<HTMLElement>;
@@ -23,9 +24,11 @@ interface Props {
 
 export function Panel({ ref, dock, marks, open, pinned, now, settings, onPin }: Props) {
   const [view, setView] = useState<View>("work");
-  const { projects, feed, error } = dock;
-  const busy = (projects ?? []).filter((p) => leadStage(p) !== null);
-  const quiet = (projects ?? []).filter((p) => leadStage(p) === null);
+  const { projects, error } = dock;
+  const busy = (projects ?? []).filter((p) => !isIdle(p, now));
+  const idle = (projects ?? []).filter((p) => isIdle(p, now));
+  const hues = projectHues((projects ?? []).map((p) => p.repo));
+  const crowded = isCrowded(busy);
 
   const work = () => {
     if (!projects) {
@@ -47,13 +50,22 @@ export function Panel({ ref, dock, marks, open, pinned, now, settings, onPin }: 
     return (
       <>
         {busy.map((p) => (
-          <ProjectSection key={p.repo} project={p} now={now} />
+          <ProjectSection key={p.repo} project={p} hue={hues.get(p.repo) ?? 0} crowded={crowded} now={now} />
         ))}
-        {quiet.length > 0 && (
-          <p className="quiet">
-            {busy.length > 0 ? "Quiet: " : "Nothing is running in "}
-            {quiet.map((p) => p.name).join(", ")}
-          </p>
+        {idle.length > 0 && (
+          <div className="idle">
+            <span>{idle.length} idle</span>
+            {idle.map((p) => (
+              <button
+                type="button"
+                key={p.repo}
+                style={{ "--hue": hues.get(p.repo) } as CSSProperties}
+                onClick={() => openLink(p.url)}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
         )}
       </>
     );
@@ -73,6 +85,7 @@ export function Panel({ ref, dock, marks, open, pinned, now, settings, onPin }: 
           <div className="marks">
             <Marks marks={marks} />
             {projects && marks.length === 0 && <span className="marks-quiet">Nothing running</span>}
+            {dock.sample && <span className="sample">Sample data</span>}
           </div>
         )}
         <button
@@ -97,27 +110,11 @@ export function Panel({ ref, dock, marks, open, pinned, now, settings, onPin }: 
           </button>
         )}
       </header>
-      {view !== "settings" && (
-        <nav>
-          <button type="button" aria-current={view === "work" || undefined} onClick={() => setView("work")}>
-            Work
-          </button>
-          <button
-            type="button"
-            aria-current={view === "activity" || undefined}
-            onClick={() => setView("activity")}
-          >
-            Activity
-          </button>
-          {dock.sample && <span className="sample">Sample data</span>}
-        </nav>
-      )}
       <div className="scroll">
         {error && view !== "settings" && (
           <Problem error={error} syncedAt={dock.syncedAt} now={now} onRetry={dock.refresh} />
         )}
         {view === "work" && work()}
-        {view === "activity" && <Feed events={feed} now={now} />}
         {view === "settings" && settings}
       </div>
     </section>

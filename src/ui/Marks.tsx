@@ -5,7 +5,8 @@ import { markLabel } from "./words";
 /** Above this the stack stops growing and the number says the rest. */
 const STACK = 5;
 
-const SHAPES: Record<Exclude<MarkKind, "coding">, ReactNode> = {
+const SHAPES: Record<MarkKind, ReactNode> = {
+  coding: <rect x="4" y="4" width="6" height="6" rx="2" fill="currentColor" />,
   broken: (
     <>
       <path d="M7 1.6 13 12.2H1Z" fill="currentColor" stroke="currentColor" />
@@ -28,7 +29,7 @@ const SHAPES: Record<Exclude<MarkKind, "coding">, ReactNode> = {
   queued: <path d="M2.5 4h9M2.5 7h9M2.5 10h5" stroke="currentColor" />,
 };
 
-export function Glyph({ kind }: { kind: Exclude<MarkKind, "coding"> }) {
+export function Glyph({ kind }: { kind: MarkKind }) {
   return (
     <svg className="glyph" viewBox="0 0 14 14" width="14" height="14" fill="none" aria-hidden="true">
       {SHAPES[kind]}

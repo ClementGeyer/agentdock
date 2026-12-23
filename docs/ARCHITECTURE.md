@@ -17,8 +17,10 @@
 
 ## From GitHub data to lines
 
-- `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/feed.ts` builds the activity list and picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
-- `src/domain/fold.ts` decides which lines a project shows and which it folds.
+- `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/news.ts` picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
+- `src/domain/fold.ts` decides which lines a project shows, which go behind a counter, when a project is idle and when tasks take one row each.
+- `src/domain/tally.ts` counts tasks by state across all projects. The bar and the top of the panel draw the same result with `src/ui/Marks.tsx`.
+- `src/ui/identity.ts` gives each project its color. There are four, so a fifth project shares one.
 - `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list.
 - `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team: used in a browser and by the "Sample data" setting.
 

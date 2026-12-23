@@ -4,7 +4,7 @@
 
 ## Look & feel
 
-A precise instrument, not a dashboard. Quiet when nothing happens; the only movement on screen means real activity. Dark graphite surfaces, hairline borders, no gradients on text, no cards inside cards.
+A precise instrument, not a dashboard. Quiet when nothing happens; the only movement on screen means real activity. Dark graphite surfaces, hairline borders, no gradients on text, no cards inside cards: the project is the only block.
 
 ## Colors & fonts
 
@@ -18,11 +18,22 @@ Geist for text, Geist Mono for numbers and references. Color is reserved for sta
 | Needs you | red |
 | Merged | green |
 
-State is never shown by color alone: there is always a word or a shape.
+State is never shown by color alone: there is always a word or a shape. The shapes are in `Marks.tsx`:
+
+| Mark | Meaning |
+| --- | --- |
+| Triangle with "!" | Something failed |
+| Disc with "?" | Waits for an answer |
+| Amber blocks, one per task up to five | Coding |
+| Half-filled ring | In review |
+| Check | Finished in the last 30 minutes |
+| Three lines | Queue, only when nothing else happens |
+
+Projects have their own colors, muted and far from the state colors: violet, teal, pink, lime. They only appear on the name band, the border and the dot of an idle project.
 
 ## Layout & responsive
 
-Collapsed: a 40 px bar. Open: a 400 px panel. Text stays readable at 100% to 200% Windows scaling.
+Collapsed: a 40 px bar that counts, without names. No headline either: the panel starts with the same marks as the bar, in a row. Open: a 400 px panel. Text stays readable at 100% to 200% Windows scaling.
 
 ## Motion
 
@@ -34,8 +45,10 @@ Collapsed: a 40 px bar. Open: a 400 px panel. Text stays readable at 100% to 200
 
 ## Components to reuse
 
-- `ItemLine`: one issue. Title and time, state and progress, AI and numbers, then the four-step track (queued, coding, review, merged) that fills with real progress
-- `.item-done`: finished work, smaller, for 30 minutes. Then it folds into "done today"
-- `ProjectSection`: a project and its lines
-- `Bar`: the closed dock
+- `Marks`: the counts by state, on the bar and at the top of the panel
+- `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
+- `ActiveLine`: work under way, in two rows, with the four-step track (queued, coding, review, merged) on its bottom edge. One row when more than three tasks are active. Tasks that need Clément always keep their reason
+- `DoneLine`: finished work, in a sunken tray. The ring of its check empties during the 30 minutes it stays, then it folds into "done today"
+- `.counter`: the queue, or older work, as a number that opens on click
+- `.idle`: every project with nothing to show, on one line
 - `.setting`, `.choice`, `.button`, `.problem` in `src/styles.css`
