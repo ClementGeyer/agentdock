@@ -28,6 +28,29 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
       </button>
     );
   }
+  if (item.stage === "merged") {
+    return (
+      <button
+        type="button"
+        className="item item-done"
+        data-stage="merged"
+        title={item.title}
+        onClick={() => openLink(target)}
+      >
+        <span className="row">
+          <span className="item-title">{item.title}</span>
+          <span className="item-time">{elapsed(item.since, now)}</span>
+        </span>
+        <span className="row">
+          <span className="item-status">
+            <strong>{item.status}</strong> {item.detail}
+            {item.agent && <span className="item-detail">{agentName(item.agent)}</span>}
+          </span>
+          <span className="item-ref">{reference}</span>
+        </span>
+      </button>
+    );
+  }
   const what = current ?? item.detail;
   return (
     <button
@@ -54,15 +77,13 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
         <span className="item-agent">{item.agent ? agentName(item.agent) : ""}</span>
         <span className="item-ref">{reference}</span>
       </span>
-      {item.stage !== "merged" && (
-        <span className="track" aria-hidden="true">
-          {STEPS.map((name, i) => (
-            <span key={name} data-current={i === step || undefined}>
-              <i style={{ transform: `scaleX(${fill[i]})` }} />
-            </span>
-          ))}
-        </span>
-      )}
+      <span className="track" aria-hidden="true">
+        {STEPS.map((name, i) => (
+          <span key={name} data-current={i === step || undefined}>
+            <i style={{ transform: `scaleX(${fill[i]})` }} />
+          </span>
+        ))}
+      </span>
     </button>
   );
 }
