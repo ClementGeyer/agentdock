@@ -1,5 +1,5 @@
-import { isJustDone } from "../domain/fold";
-import type { Agent, Item, Project, Stage } from "../domain/model";
+import type { Agent, Item, Stage } from "../domain/model";
+import type { MarkKind } from "../domain/tally";
 
 /** 45s, 12m, 3h, 2d. Seconds are only useful while something runs. */
 export function elapsed(since: string, now: number, seconds = false): string {
@@ -11,27 +11,17 @@ export function elapsed(since: string, now: number, seconds = false): string {
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
 
-/** The headline of the panel, most important first. */
-export function summary(projects: Project[], now: number): string {
-  const count = (stage: Stage) => projects.flatMap((p) => p.items).filter((i) => i.stage === stage).length;
-  const attention = count("attention");
-  const parts = [
-    attention > 0 && `${attention} need${attention === 1 ? "s" : ""} you`,
-    count("coding") > 0 && `${count("coding")} coding`,
-    count("review") > 0 && `${count("review")} in review`,
-  ].filter((p) => p !== false);
-  if (parts.length > 0) return parts.join(", ");
-  const done = projects.flatMap((p) => p.items).filter((i) => isJustDone(i, now)).length;
-  const rest = [done > 0 && `${done} just done`, count("queued") > 0 && `${count("queued")} queued`];
-  return rest.filter(Boolean).join(", ") || "All quiet";
-}
+const MARK_WORDS: Record<MarkKind, [one: string, many: string]> = {
+  broken: ["task failed", "tasks failed"],
+  answer: ["task needs you", "tasks need you"],
+  coding: ["task being coded", "tasks being coded"],
+  review: ["task in review", "tasks in review"],
+  done: ["task just finished", "tasks just finished"],
+  queued: ["task in queue", "tasks in queue"],
+};
 
-/** Two letters that stand for a project on the bar: "velo-noir" gives VN. */
-export function monogram(name: string): string {
-  const words = name.split(/[-_. ]+/).filter((w) => /[a-z]/i.test(w));
-  const letters = words.length > 1 ? words.map((w) => w[0]).join("") : (words[0] ?? name);
-  return letters.slice(0, 2).toUpperCase();
-}
+export const markLabel = (kind: MarkKind, count: number) =>
+  `${count} ${MARK_WORDS[kind][count === 1 ? 0 : 1]}`;
 
 export const agentName = (agent: Agent) => [agent.name, agent.model].filter(Boolean).join(" ");
 

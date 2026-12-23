@@ -63,7 +63,8 @@ button {
   outline-offset: -2px;
 }
 
-[data-stage="queued"] {
+[data-stage="queued"],
+[data-kind="queued"] {
   --tone: var(--queued);
 }
 [data-stage="coding"],
@@ -71,15 +72,16 @@ button {
   --tone: var(--coding);
 }
 [data-stage="review"],
-[data-kind="pull"] {
+[data-kind="review"] {
   --tone: var(--review);
 }
 [data-stage="attention"],
-[data-kind="failed"] {
+[data-kind="broken"],
+[data-kind="answer"] {
   --tone: var(--attention);
 }
 [data-stage="merged"],
-[data-kind="merged"] {
+[data-kind="done"] {
   --tone: var(--merged);
 }
 
@@ -157,43 +159,82 @@ button {
   transition: opacity 50ms linear;
 }
 
-.bar-project {
-  position: relative;
-  height: 28px;
+/* One mark per state, each with its own shape. Stacked on the bar, in a row at the top of the panel. */
+
+.mark {
   display: grid;
-  place-items: center;
-  font: 500 10.5px / 1 var(--mono);
-  color: var(--muted);
+  justify-items: center;
+  gap: 3px;
+  font: 550 11px / 1 var(--mono);
+  color: var(--tone);
 }
 
-.bar-project::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  width: 2px;
-  height: 14px;
-  border-radius: 1px;
+.bar .mark {
+  padding: 7px 0 6px;
+}
+
+/* The two marks that ask for something are filled blocks: visible without looking for them. */
+.bar .mark:is([data-kind="broken"], [data-kind="answer"]) {
+  margin: 0 4px 2px;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--tone) 20%, var(--surface));
+}
+
+.glyph {
+  flex: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.glyph [fill="currentColor"] {
+  stroke-width: 1;
+}
+
+.glyph-cut {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+/* One block per running task: the busier the team, the taller the stack. */
+.stack {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 1px;
+}
+
+.stack i {
+  width: 14px;
+  height: 4px;
+  border-radius: 1.5px;
   background: var(--tone);
 }
 
-.bar-project:not([data-stage="queued"]) {
-  color: var(--text);
+.marks {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
-.bar-project[data-stage="attention"] {
-  color: var(--attention);
+.marks .mark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
 }
 
-.bar-project[data-stage="attention"]::before {
-  height: 20px;
-  width: 3px;
+.marks .stack {
+  grid-auto-flow: column;
+  padding: 0;
 }
 
-.bar-more {
-  height: 20px;
-  display: grid;
-  place-items: center;
-  font: 10px / 1 var(--mono);
+.marks .stack i {
+  width: 4px;
+  height: 13px;
+}
+
+.marks-quiet {
   color: var(--faint);
 }
 

@@ -28,6 +28,8 @@ export interface Item {
   title: string;
   url: string;
   stage: Stage;
+  /** Something failed, as opposed to a question waiting for an answer. */
+  broken: boolean;
   /** Short state in words, e.g. "Checks running". */
   status: string;
   /** Why it is in this state, when that helps. */

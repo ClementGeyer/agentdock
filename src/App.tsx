@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { tally } from "./domain/tally";
 import { onAppEvent, setDockLayout } from "./platform";
 import { useSettings } from "./state/settings";
 import { useDock } from "./state/useDock";
@@ -63,13 +64,16 @@ export function App() {
     return () => observer.disconnect();
   }, [settings.side, settings.screen, open]);
 
+  const marks = tally(dock.projects ?? [], open ? now : (dock.syncedAt ?? now));
+
   return (
     <main className="dock" data-side={settings.side} data-open={open || undefined}>
       <div className="surface" ref={surface} {...hover}>
-        <Bar ref={bar} projects={dock.projects} offline={dock.error !== null} now={dock.syncedAt ?? now} />
+        <Bar ref={bar} marks={marks} offline={dock.error !== null} />
         <Panel
           ref={panel}
           dock={dock}
+          marks={marks}
           open={open}
           pinned={settings.pinned}
           now={now}

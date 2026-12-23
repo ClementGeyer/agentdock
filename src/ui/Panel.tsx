@@ -1,17 +1,19 @@
 import { type ReactNode, type Ref, useState } from "react";
 import { leadStage } from "../domain/stage";
+import type { Tally } from "../domain/tally";
 import type { useDock } from "../state/useDock";
 import { Feed } from "./Feed";
 import { BackIcon, PinIcon, SettingsIcon } from "./icons";
+import { Marks } from "./Marks";
 import { Problem } from "./Problem";
 import { ProjectSection } from "./ProjectSection";
-import { summary } from "./words";
 
 type View = "work" | "activity" | "settings";
 
 interface Props {
   ref: Ref<HTMLElement>;
   dock: ReturnType<typeof useDock>;
+  marks: Tally[];
   open: boolean;
   pinned: boolean;
   now: number;
@@ -19,7 +21,7 @@ interface Props {
   onPin: () => void;
 }
 
-export function Panel({ ref, dock, open, pinned, now, settings, onPin }: Props) {
+export function Panel({ ref, dock, marks, open, pinned, now, settings, onPin }: Props) {
   const [view, setView] = useState<View>("work");
   const { projects, feed, error } = dock;
   const busy = (projects ?? []).filter((p) => leadStage(p) !== null);
@@ -68,7 +70,10 @@ export function Panel({ ref, dock, open, pinned, now, settings, onPin }: Props) 
             <h1>Settings</h1>
           </>
         ) : (
-          <h1>{projects ? summary(projects, now) : "agentdock"}</h1>
+          <div className="marks">
+            <Marks marks={marks} />
+            {projects && marks.length === 0 && <span className="marks-quiet">Nothing running</span>}
+          </div>
         )}
         <button
           type="button"

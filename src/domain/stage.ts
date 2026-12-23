@@ -55,7 +55,7 @@ function readCheck(raw: RawCheck): Check {
   };
 }
 
-type State = Pick<Item, "stage" | "status" | "detail" | "since">;
+type State = Pick<Item, "stage" | "status" | "detail" | "since"> & { broken?: boolean };
 
 const names = (checks: Check[]) => checks.map((c) => c.name).join(", ");
 
@@ -75,9 +75,9 @@ function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): Sta
       : at("review", "Draft");
   }
   const failed = checks.filter((c) => c.state === "failed");
-  if (failed.length > 0) return at("attention", "Checks failed", names(failed));
+  if (failed.length > 0) return { ...at("attention", "Checks failed", names(failed)), broken: true };
   if (pull.mergeable === "CONFLICTING") {
-    return at("attention", "Merge conflict", `with ${pull.baseRefName}`);
+    return { ...at("attention", "Merge conflict", `with ${pull.baseRefName}`), broken: true };
   }
   const running = checks.filter((c) => c.state === "running");
   if (running.length > 0) return at("review", "Checks running", names(running));
@@ -95,7 +95,7 @@ function issueState(issue: RawIssue, run: RawRun | undefined): State {
   if (hasLabel(issue, "in-progress")) {
     if (run && ["failure", "timed_out", "startup_failure"].includes(run.conclusion ?? "")) {
       const detail = "Often a usage limit, retried later";
-      return { stage: "attention", status: "Run failed", detail, since: run.updated_at };
+      return { stage: "attention", status: "Run failed", detail, since: run.updated_at, broken: true };
     }
     return { stage: "coding", status: "In progress", detail: null, since };
   }
@@ -137,6 +137,7 @@ export function buildProject(data: RepoData, now: number): Project {
     number: source.number,
     title: source.title,
     url: source.url,
+    broken: false,
     agent: null as Item["agent"],
     progress: null,
     checks: [] as Check[],
