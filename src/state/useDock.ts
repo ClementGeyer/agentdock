@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { buildFeed } from "../domain/feed";
-import type { FeedEvent, Project } from "../domain/model";
+import type { Project } from "../domain/model";
 import { buildProject, sortProjects } from "../domain/stage";
 import { asGitHubError, discover, fetchLive, type GitHubError, type RepoChoice } from "../github/client";
 import { nextDelay } from "../github/schedule";
@@ -15,20 +14,18 @@ const SAMPLE_EVERY = 1_000;
 export interface DockState {
   /** Null until the first answer. */
   projects: Project[] | null;
-  feed: FeedEvent[];
   repos: RepoChoice[];
   syncedAt: number | null;
   error: GitHubError | null;
 }
 
-const EMPTY: DockState = { projects: null, feed: [], repos: [], syncedAt: null, error: null };
+const EMPTY: DockState = { projects: null, repos: [], syncedAt: null, error: null };
 
 export const isFollowed = (choice: RepoChoice, follow: Settings["follow"]) =>
   follow[choice.repo] ?? choice.auto;
 
 const read = (data: RepoData[], now: number) => ({
   projects: sortProjects(data.map((d) => buildProject(d, now))),
-  feed: buildFeed(data),
   syncedAt: now,
   error: null,
 });

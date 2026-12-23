@@ -28,6 +28,8 @@ export interface Item {
   title: string;
   url: string;
   stage: Stage;
+  /** Something failed, as opposed to a question waiting for an answer. */
+  broken: boolean;
   /** Short state in words, e.g. "Checks running". */
   status: string;
   /** Why it is in this state, when that helps. */
@@ -39,16 +41,6 @@ export interface Item {
   pull: { number: number; url: string } | null;
   checks: Check[];
   runUrl: string | null;
-}
-
-export interface FeedEvent {
-  id: string;
-  at: string;
-  repo: string;
-  kind: "issue" | "coding" | "pull" | "merged" | "closed" | "failed";
-  text: string;
-  title: string;
-  url: string;
 }
 
 export interface Project {

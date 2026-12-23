@@ -11,7 +11,7 @@ A thin bar sits on the edge of the screen. Move the pointer onto it to see every
 
 ## Use
 
-- **Bar:** two letters per active project. Red needs you, amber is coding, blue is in review, grey is queued.
+- **Bar:** how many tasks are in each state, for all projects. Red triangle: something failed. Red question mark: a task needs you. Amber blocks: coding. Blue ring: in review. Green check: finished in the last 30 minutes.
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
 - **Settings:** side, screen, start with Windows, notifications, followed repos, and sample data to try the dock.
