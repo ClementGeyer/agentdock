@@ -14,6 +14,12 @@ export interface Progress {
   current: string | null;
 }
 
+export interface Agent {
+  name: string;
+  /** Only when GitHub says it. */
+  model: string | null;
+}
+
 /** One line of the dock: an issue followed to its merge, or a pull request without an issue. */
 export interface Item {
   key: string;
@@ -27,6 +33,8 @@ export interface Item {
   /** Why it is in this state, when that helps. */
   detail: string | null;
   since: string;
+  /** The AI on the task. Null for a person, or when unknown. */
+  agent: Agent | null;
   progress: Progress | null;
   pull: { number: number; url: string } | null;
   checks: Check[];

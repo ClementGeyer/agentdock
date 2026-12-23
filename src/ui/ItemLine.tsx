@@ -1,6 +1,6 @@
 import type { Item } from "../domain/model";
 import { openLink } from "../platform";
-import { elapsed, trackFill, trackStep } from "./words";
+import { agentName, elapsed, trackFill, trackStep } from "./words";
 
 const STEPS = ["queued", "coding", "review", "merged"];
 
@@ -46,12 +46,13 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
           <strong>{item.status}</strong>
           {what && <span className="item-detail">{what}</span>}
         </span>
-        <span className="item-ref">
-          {item.progress && (
-            <span className="item-steps">{`${item.progress.done}/${item.progress.total}`}</span>
-          )}
-          {reference}
-        </span>
+        {item.progress && (
+          <span className="item-steps">{`${item.progress.done}/${item.progress.total}`}</span>
+        )}
+      </span>
+      <span className="row">
+        <span className="item-agent">{item.agent ? agentName(item.agent) : ""}</span>
+        <span className="item-ref">{reference}</span>
       </span>
       {item.stage !== "merged" && (
         <span className="track" aria-hidden="true">

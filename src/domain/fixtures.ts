@@ -28,6 +28,7 @@ export const pull = (number: number, checks: RawCheck[] = [], more: Partial<RawP
   number,
   title: `PR ${number}`,
   url: `https://github.com/o/app/pull/${number}`,
+  author: null,
   state: "OPEN",
   isDraft: false,
   createdAt: ago(20),
@@ -65,5 +66,6 @@ export const repo = (more: Partial<RepoData> = {}): RepoData => ({
   openPulls: [],
   closedPulls: [],
   runs: [],
+  workflow: null,
   ...more,
 });

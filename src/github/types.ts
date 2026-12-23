@@ -30,6 +30,7 @@ export interface RawPull {
   number: number;
   title: string;
   url: string;
+  author: { login: string } | null;
   state: "OPEN" | "CLOSED" | "MERGED";
   isDraft: boolean;
   createdAt: string;
@@ -39,6 +40,8 @@ export interface RawPull {
   baseRefName: string;
   body: string;
   mergeable?: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  /** The last commits, for the AI that signed them. */
+  signatures?: { nodes: { commit: { message: string } }[] };
   closingIssuesReferences: { nodes: { number: number }[] };
   reviewThreads?: { nodes: { isResolved: boolean; isOutdated: boolean }[] };
   commits?: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: RawCheck[] } } | null } }[] };
@@ -66,4 +69,6 @@ export interface RepoData {
   openPulls: RawPull[];
   closedPulls: RawPull[];
   runs: RawRun[];
+  /** The repo's claude.yml, which says the model it starts. */
+  workflow: string | null;
 }

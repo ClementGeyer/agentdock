@@ -10,6 +10,8 @@ const STEPS = [
   "Run lint, tests and build",
 ];
 
+const WORKFLOW = "--model claude-opus-5-6";
+
 const site = (name: string) => `https://github.com/sample/${name}`;
 
 export function sampleData(now: number, startedAt: number): RepoData[] {
@@ -52,6 +54,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
     number,
     title,
     url: `${site(repo)}/pull/${number}`,
+    author: { login: "claude" },
     state: "OPEN",
     isDraft: false,
     createdAt: at(9),
@@ -63,6 +66,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
     mergeable: "MERGEABLE",
     closingIssuesReferences: { nodes: [] },
     reviewThreads: { nodes: [] },
+    signatures: { nodes: [{ commit: { message: "Co-Authored-By: Claude Opus 5.6 <sample>" } }] },
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] },
     ...more,
   });
@@ -108,6 +112,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
       }),
     ],
     runs: [],
+    workflow: WORKFLOW,
   };
   if (phase === "merged") {
     live.closedIssues.unshift(issue("northbeam", 13, contact, [], { closedAt: since(62) }));
@@ -151,6 +156,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
       openPulls: [],
       closedPulls: [],
       runs: [],
+      workflow: WORKFLOW,
     },
     {
       repo: "sample/maison-verre",
@@ -164,6 +170,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
       openPulls: [],
       closedPulls: [],
       runs: [coding("maison-verre", 902, "Gallery with keyboard navigation", at(7))],
+      workflow: WORKFLOW,
     },
     {
       repo: "sample/portfolio",
@@ -173,6 +180,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
       openPulls: [],
       closedPulls: [],
       runs: [],
+      workflow: WORKFLOW,
     },
   ];
 }

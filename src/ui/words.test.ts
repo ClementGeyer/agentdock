@@ -14,6 +14,7 @@ const item = (stage: Stage, more: Partial<Item> = {}): Item => ({
   status: "",
   detail: null,
   since: before(0),
+  agent: null,
   progress: null,
   pull: null,
   checks: [],

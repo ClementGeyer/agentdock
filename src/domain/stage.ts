@@ -1,4 +1,5 @@
 import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
+import { pullAgent, workflowAgent } from "./agent";
 import type { Check, Item, Progress, Project, Stage } from "./model";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -87,14 +88,14 @@ function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): Sta
 
 function issueState(issue: RawIssue, run: RawRun | undefined): State {
   if (run && run.status !== "completed") {
-    const status = run.status === "in_progress" ? "Claude is coding" : "Claude is starting";
+    const status = run.status === "in_progress" ? "Coding" : "Starting";
     return { stage: "coding", status, detail: null, since: run.run_started_at ?? run.created_at };
   }
   const since = issue.updatedAt;
   if (hasLabel(issue, "in-progress")) {
     if (run && ["failure", "timed_out", "startup_failure"].includes(run.conclusion ?? "")) {
       const detail = "Often a usage limit, retried later";
-      return { stage: "attention", status: "Claude's run failed", detail, since: run.updated_at };
+      return { stage: "attention", status: "Run failed", detail, since: run.updated_at };
     }
     return { stage: "coding", status: "In progress", detail: null, since };
   }
@@ -121,6 +122,8 @@ export function buildProject(data: RepoData, now: number): Project {
       .map(readCheck)
       .filter((c) => c.name !== "auto-merge");
 
+  const started = workflowAgent(data.workflow);
+
   const claimed = new Set<number>();
   const pullFor = (issue: RawIssue, pulls: RawPull[]) => {
     const linked = pulls.filter((p) => linkedIssues(p).includes(issue.number));
@@ -134,6 +137,7 @@ export function buildProject(data: RepoData, now: number): Project {
     number: source.number,
     title: source.title,
     url: source.url,
+    agent: null as Item["agent"],
     progress: null,
     checks: [] as Check[],
     pull: null as Item["pull"],
@@ -164,6 +168,8 @@ export function buildProject(data: RepoData, now: number): Project {
     items.push({
       ...base(issue),
       ...state,
+      // A run or a comment is Claude's, even before there is a commit to sign.
+      agent: (pull && pullAgent(pull)) ?? ((issueRun || last) && state.stage !== "queued" ? started : null),
       progress: state.stage === "coding" && !pull && last ? readProgress(last.body) : null,
       checks,
       pull: pull ? { number: pull.number, url: pull.url } : null,
@@ -181,6 +187,7 @@ export function buildProject(data: RepoData, now: number): Project {
       status: merged ? "Merged" : "Closed",
       detail: merged ? `into ${merged.baseRefName}` : null,
       since: issue.closedAt ?? issue.updatedAt,
+      agent: merged ? pullAgent(merged) : null,
       pull: merged ? { number: merged.number, url: merged.url } : null,
     });
   }
@@ -195,6 +202,7 @@ export function buildProject(data: RepoData, now: number): Project {
       items.push({
         ...base(pull),
         ...pullState(pull, checks, running),
+        agent: pullAgent(pull) ?? (running ? started : null),
         checks,
         pull: self,
         runUrl: running?.html_url ?? null,
@@ -207,6 +215,7 @@ export function buildProject(data: RepoData, now: number): Project {
         status: "Merged",
         detail,
         since: pull.mergedAt,
+        agent: pullAgent(pull),
         pull: self,
       });
     }
