@@ -1,3 +1,4 @@
+mod dock;
 mod github;
 
 pub fn run() {
@@ -10,7 +11,16 @@ pub fn run() {
             None,
         ))
         .manage(github::GitHub::new())
-        .invoke_handler(tauri::generate_handler![github::github_query, github::github_runs])
+        .manage(dock::Dock::default())
+        .setup(|app| {
+            dock::watch(app.handle().clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            github::github_query,
+            github::github_runs,
+            dock::dock_layout
+        ])
         .run(tauri::generate_context!())
         .expect("agentdock could not start");
 }

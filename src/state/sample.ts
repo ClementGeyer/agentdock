@@ -1,0 +1,178 @@
+import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
+
+/** A pretend AI team at work. One issue goes from queued to merged every LOOP seconds. */
+const LOOP = 80;
+const STEPS = [
+  "Read the brief and the design doc",
+  "Build the contact form",
+  "Validate the fields on the server",
+  "Add tests",
+  "Run lint, tests and build",
+];
+
+const site = (name: string) => `https://github.com/sample/${name}`;
+
+export function sampleData(now: number, startedAt: number): RepoData[] {
+  const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  const second = Math.floor((now - startedAt) / 1000) % LOOP;
+  const since = (from: number) => new Date(now - (second - from) * 1000).toISOString();
+
+  const issue = (
+    repo: string,
+    number: number,
+    title: string,
+    labels: string[],
+    more: Partial<RawIssue> = {},
+  ) => ({
+    number,
+    title,
+    url: `${site(repo)}/issues/${number}`,
+    createdAt: at(200 - number),
+    updatedAt: at(12),
+    closedAt: null,
+    labels: { nodes: labels.map((name) => ({ name })) },
+    comments: { nodes: [] },
+    ...more,
+  });
+  const check = (name: string, done: boolean): RawCheck => ({
+    __typename: "CheckRun",
+    name,
+    status: done ? "COMPLETED" : "IN_PROGRESS",
+    conclusion: done ? "SUCCESS" : null,
+    detailsUrl: null,
+  });
+  const pull = (
+    repo: string,
+    number: number,
+    of: number,
+    title: string,
+    checks: RawCheck[],
+    more: Partial<RawPull> = {},
+  ): RawPull => ({
+    number,
+    title,
+    url: `${site(repo)}/pull/${number}`,
+    state: "OPEN",
+    isDraft: false,
+    createdAt: at(9),
+    updatedAt: at(3),
+    mergedAt: null,
+    headRefName: `claude/issue-${of}-sample`,
+    baseRefName: "debug",
+    body: `Closes #${of}`,
+    mergeable: "MERGEABLE",
+    closingIssuesReferences: { nodes: [] },
+    reviewThreads: { nodes: [] },
+    commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] },
+    ...more,
+  });
+  const coding = (repo: string, id: number, title: string, startedAtIso: string): RawRun => ({
+    id,
+    name: "Claude Code",
+    display_title: title,
+    head_branch: "debug",
+    status: "in_progress",
+    conclusion: null,
+    created_at: startedAtIso,
+    run_started_at: startedAtIso,
+    updated_at: startedAtIso,
+    html_url: `${site(repo)}/actions/runs/${id}`,
+  });
+  const checklist = (done: number) => ({
+    nodes: [
+      {
+        author: { login: "claude" },
+        body: STEPS.map((s, i) => `- [${i < done ? "x" : " "}] ${s}`).join("\n"),
+        createdAt: at(6),
+      },
+    ],
+  });
+
+  const contact = "Contact page with a form that emails the studio";
+  const phase = second < 8 ? "queued" : second < 40 ? "coding" : second < 62 ? "review" : "merged";
+  const live: RepoData = {
+    repo: "sample/northbeam",
+    url: site("northbeam"),
+    openIssues: [
+      issue("northbeam", 14, "Case study template", ["ready"]),
+      issue("northbeam", 15, "Newsletter signup in the footer", ["ready"]),
+      issue("northbeam", 16, "Open Graph images for every page", ["ready"]),
+    ],
+    closedIssues: [issue("northbeam", 11, "Pricing calculator", [], { closedAt: at(47) })],
+    openPulls: [],
+    closedPulls: [
+      pull("northbeam", 12, 11, "Pricing calculator", [], {
+        state: "MERGED",
+        mergedAt: at(47),
+        createdAt: at(58),
+      }),
+    ],
+    runs: [],
+  };
+  if (phase === "merged") {
+    live.closedIssues.unshift(issue("northbeam", 13, contact, [], { closedAt: since(62) }));
+    live.closedPulls.unshift(
+      pull("northbeam", 17, 13, contact, [], { state: "MERGED", createdAt: since(40), mergedAt: since(62) }),
+    );
+  } else {
+    const done = Math.min(Math.floor((second - 8) / 7), 4);
+    live.openIssues.push(
+      issue("northbeam", 13, contact, [phase === "queued" ? "ready" : "in-progress"], {
+        comments: checklist(Math.max(done, 0)),
+      }),
+    );
+    if (phase === "coding") live.runs.push(coding("northbeam", 901, contact, since(8)));
+    if (phase === "review") {
+      const checks = [
+        check("ci", second > 48),
+        check("claude-review", second > 56),
+        check("Vercel", second > 52),
+      ];
+      live.openPulls.push(
+        pull("northbeam", 17, 13, contact, checks, { createdAt: since(40), updatedAt: since(40) }),
+      );
+    }
+  }
+
+  const question = "Should bookings be paid online or on site? The brief does not say.";
+  return [
+    live,
+    {
+      repo: "sample/velo-noir",
+      url: site("velo-noir"),
+      openIssues: [
+        issue("velo-noir", 8, "Book a test ride", ["blocked"], {
+          comments: { nodes: [{ author: { login: "claude" }, body: question, createdAt: at(18) }] },
+          updatedAt: at(18),
+        }),
+        issue("velo-noir", 9, "Bike comparison table", ["ready"]),
+      ],
+      closedIssues: [],
+      openPulls: [],
+      closedPulls: [],
+      runs: [],
+    },
+    {
+      repo: "sample/maison-verre",
+      url: site("maison-verre"),
+      openIssues: [
+        issue("maison-verre", 5, "Gallery with keyboard navigation", ["in-progress"], {
+          comments: checklist(3),
+        }),
+      ],
+      closedIssues: [],
+      openPulls: [],
+      closedPulls: [],
+      runs: [coding("maison-verre", 902, "Gallery with keyboard navigation", at(7))],
+    },
+    {
+      repo: "sample/portfolio",
+      url: site("portfolio"),
+      openIssues: [],
+      closedIssues: [],
+      openPulls: [],
+      closedPulls: [],
+      runs: [],
+    },
+  ];
+}

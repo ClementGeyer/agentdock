@@ -15,6 +15,16 @@
 - `src/github/queries.ts` asks for all followed repos in one request. `src/github/schedule.ts` decides when to ask again: 10 s when something runs, 30 s otherwise, slower near the rate limit or after errors.
 - `gh event listen` pushes events without polling, but it is a preview, covers pull requests only and its subscriptions last 24 hours. Worth another look later.
 
+## From GitHub data to lines
+
+- `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/feed.ts` builds the activity list and picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
+- `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team: used in a browser and by the "Sample data" setting.
+
+## The window
+
+- It always has the size of the open panel and lets clicks through while closed. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
+- The page sends the real size of the bar and panel with `dock_layout`, so empty space never blocks a click.
+
 ## Pitfalls
 
 - Workflow runs started by a comment carry the title of the issue or PR, not its number or branch.
