@@ -1,6 +1,6 @@
 import type { Item } from "../domain/model";
 import { openLink } from "../platform";
-import { agentName, elapsed, trackFill, trackStep } from "./words";
+import { agentName, elapsed, fullTitle, reference, trackFill, trackStep } from "./words";
 
 const STEPS = ["queued", "coding", "review", "merged"];
 
@@ -11,10 +11,6 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
   const step = trackStep(item);
   // The most useful page for its state: the PR once it exists, the issue before.
   const target = item.pull?.url ?? item.url;
-  const reference =
-    item.pull && item.pull.number !== item.number
-      ? `#${item.number} → #${item.pull.number}`
-      : `#${item.number}`;
   if (item.stage === "queued") {
     return (
       <button type="button" className="item item-queued" data-stage="queued" onClick={() => openLink(target)}>
@@ -22,7 +18,7 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
           <span className="item-title">{item.title}</span>
           <span className="item-ref">
             {item.status === "Next" ? "next " : "queued "}
-            {reference}
+            {reference(item)}
           </span>
         </span>
       </button>
@@ -34,7 +30,7 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
         type="button"
         className="item item-done"
         data-stage="merged"
-        title={item.title}
+        title={fullTitle(item)}
         onClick={() => openLink(target)}
       >
         <span className="row">
@@ -43,10 +39,9 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
         </span>
         <span className="row">
           <span className="item-status">
-            <strong>{item.status}</strong> {item.detail}
+            {reference(item)} <strong>{item.status}</strong> {item.detail}
             {item.agent && <span className="item-detail">{agentName(item.agent)}</span>}
           </span>
-          <span className="item-ref">{reference}</span>
         </span>
       </button>
     );
@@ -57,7 +52,7 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
       type="button"
       className="item"
       data-stage={item.stage}
-      title={item.title}
+      title={fullTitle(item)}
       onClick={() => openLink(target)}
     >
       <span className="row">
@@ -75,7 +70,7 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
       </span>
       <span className="row">
         <span className="item-agent">{item.agent ? agentName(item.agent) : ""}</span>
-        <span className="item-ref">{reference}</span>
+        <span className="item-ref">{reference(item)}</span>
       </span>
       <span className="track" aria-hidden="true">
         {STEPS.map((name, i) => (
