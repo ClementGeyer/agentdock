@@ -24,6 +24,14 @@ State is never shown by color alone: there is always a word or a shape.
 
 Collapsed: a 40 px bar. Open: a 400 px panel. Text stays readable at 100% to 200% Windows scaling.
 
+## Motion
+
+- The dock is one surface. The bar grows into the panel and shrinks back: never two shapes crossing.
+- Only the size of the surface moves. What is inside keeps its size and its place in the corner.
+- Words leave before the edge reaches them and arrive once there is room.
+- Fast start, long soft landing, no bounce: `--glide`, 340 ms to open, 260 ms to close.
+- With reduced motion, everything happens at once.
+
 ## Components to reuse
 
 - `ItemLine`: one issue, with the four-step track (queued, coding, review, merged) that fills with real progress

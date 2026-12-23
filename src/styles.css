@@ -15,7 +15,14 @@
   --attention: #ff7a70;
   --merged: #63c98f;
   --mono: "Geist Mono Variable", ui-monospace, monospace;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Settles softly, without overshoot. */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  /* The dock opening and closing: gathers speed for an instant, then a long soft landing. */
+  --glide: cubic-bezier(0.3, 0.15, 0, 1);
+  --open: 340ms;
+  --close: 260ms;
+  --bar-width: 32px;
+  --panel-width: 394px;
   font:
     13px / 1.4 "Geist Variable",
     "Segoe UI",
@@ -84,33 +91,70 @@ button {
   clip-path: inset(50%);
 }
 
-/* The bar */
+/* One surface that is the bar when closed and the panel when open. Only its size moves: the bar and the panel
+   inside always keep their own size and their place in the corner, so nothing squeezes or reflows. */
 
 .dock {
   position: relative;
 }
 
-.bar {
+.surface {
   position: absolute;
   top: 0;
   right: 0;
-  width: 34px;
+  box-sizing: content-box;
+  width: var(--bar-width);
+  height: var(--bar-height);
   margin-inline: 5px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transition:
+    width var(--close) var(--glide) 40ms,
+    height var(--close) var(--glide) 40ms;
+}
+
+[data-open] .surface {
+  width: var(--panel-width);
+  height: var(--panel-height);
+  transition:
+    width var(--open) var(--glide),
+    height var(--open) var(--glide);
+}
+
+[data-side="left"] .surface {
+  right: auto;
+  left: 0;
+}
+
+.bar,
+.panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  will-change: opacity;
+}
+
+[data-side="left"] :is(.bar, .panel) {
+  right: auto;
+  left: 0;
+}
+
+/* The bar */
+
+.bar {
+  width: var(--bar-width);
   padding: 5px 0;
   display: grid;
   justify-items: stretch;
   gap: 1px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  transition:
-    opacity 120ms,
-    translate 260ms var(--ease);
+  transition: opacity 120ms linear 170ms;
 }
 
-[data-side="left"] .bar {
-  right: auto;
-  left: 0;
+[data-open] .bar {
+  opacity: 0;
+  transition: opacity 50ms linear;
 }
 
 .bar-project {
@@ -161,53 +205,27 @@ button {
   background: var(--faint);
 }
 
-.bar[data-offline] {
-  border-style: dashed;
-  border-color: var(--faint);
-}
-
-[data-open] .bar {
-  opacity: 0;
+.bar-offline {
+  width: 14px;
+  margin: 12px auto;
+  border-top: 2px dotted var(--muted);
 }
 
 /* The panel */
 
 .panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: calc(100% - 20px);
-  max-height: 100%;
-  margin-inline: 8px;
+  width: var(--panel-width);
+  max-height: calc(100vh - 2px);
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
-  visibility: hidden;
   opacity: 0;
-  translate: 28px 0;
-  transition:
-    opacity 120ms,
-    translate 180ms ease-in,
-    visibility 0s 180ms;
-}
-
-[data-side="left"] .panel {
-  right: auto;
-  left: 0;
-  translate: -28px 0;
+  /* The words leave before the edge reaches them, and arrive once there is room for them. */
+  transition: opacity 70ms linear;
 }
 
 [data-open] .panel {
-  visibility: visible;
   opacity: 1;
-  translate: 0 0;
-  transition:
-    opacity 120ms,
-    translate 260ms var(--ease),
-    visibility 0s;
+  transition: opacity 160ms linear 110ms;
 }
 
 header {
@@ -431,6 +449,12 @@ nav button[aria-current] {
   width: 34%;
   background: linear-gradient(90deg, transparent, var(--tone), transparent);
   animation: run 1.8s linear infinite;
+}
+
+/* The panel stays painted while closed, ready to open. It must not work for nothing. */
+.dock:not([data-open]) .track ::after,
+.dock:not([data-open]) .loading i {
+  animation-play-state: paused;
 }
 
 @keyframes run {

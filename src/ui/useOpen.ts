@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { inApp, onAppEvent } from "../platform";
 
 /** Long enough to ignore a pointer that only passes by. */
-const OPEN_AFTER = 120;
-const CLOSE_AFTER = 320;
+const OPEN_AFTER = 60;
+const CLOSE_AFTER = 220;
 
 /** The dock is open while the pointer is on it, or while it is pinned. */
 export function useOpen(pinned: boolean, unpin: () => void) {
