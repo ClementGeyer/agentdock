@@ -4,7 +4,7 @@ import type { ProjectColor } from "../domain/identity";
 import type { Item, Project } from "../domain/model";
 import { openLink } from "../platform";
 import { ActiveLine, DoneLine, QueuedLine } from "./ItemLine";
-import { ChevronIcon } from "./icons";
+import { ChevronIcon, CrayonIcon } from "./icons";
 import { queueCounter } from "./words";
 
 interface Props {
@@ -12,10 +12,11 @@ interface Props {
   color: ProjectColor | undefined;
   crowded: boolean;
   now: number;
+  onEdit: () => void;
 }
 
 /** A project and its tasks, in one block with its own color. */
-export function ProjectSection({ project, color, crowded, now }: Props) {
+export function ProjectSection({ project, color, crowded, now, onEdit }: Props) {
   const [queueOpen, setQueueOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const { active, queued, done, moreDone } = fold(project, now);
@@ -23,9 +24,20 @@ export function ProjectSection({ project, color, crowded, now }: Props) {
 
   return (
     <section className="project" aria-label={project.name} data-color={color}>
-      <button type="button" className="project-name" onClick={() => openLink(project.url)}>
-        {project.name}
-      </button>
+      <div className="project-band">
+        <button type="button" className="project-name" onClick={() => openLink(project.url)}>
+          {project.name}
+        </button>
+        <button
+          type="button"
+          className="crayon"
+          aria-label={`Customize ${project.name}`}
+          title="Customize"
+          onClick={onEdit}
+        >
+          <CrayonIcon />
+        </button>
+      </div>
       {active.map((item) => (
         <ActiveLine key={item.key} item={item} now={now} compact={crowded && item.stage !== "attention"} />
       ))}

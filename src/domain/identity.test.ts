@@ -1,21 +1,22 @@
 import { expect, test } from "vitest";
-import { type ProjectColor, projectColors } from "./identity";
+import { colorNewProjects, type ProjectColor } from "./identity";
 
 const REPOS = ["o/a", "o/b", "o/c", "o/d", "o/e"];
 
-test("five projects get five colors, whatever their order", () => {
-  const colors = projectColors(REPOS);
-  expect(new Set(colors.values()).size).toBe(5);
-  for (const [repo, color] of projectColors([...REPOS].reverse())) expect(colors.get(repo)).toBe(color);
+test("new projects get a random color that no other project has, while there are some left", () => {
+  for (const random of [() => 0, () => 0.5, () => 0.99]) {
+    expect(new Set(Object.values(colorNewProjects(REPOS, {}, random))).size).toBe(5);
+  }
+  expect(colorNewProjects(["o/a"], {}, () => 0)).not.toEqual(colorNewProjects(["o/a"], {}, () => 0.99));
 });
 
-test("a chosen color wins, and the automatic ones avoid it", () => {
-  const colors = projectColors(REPOS.slice(0, 4), { "o/d": "teal" });
-  expect(colors.get("o/d")).toBe("teal");
-  expect(new Set(colors.values()).size).toBe(4);
+test("a project keeps its color when others arrive", () => {
+  const colors = { "o/d": "grey", "o/a": "teal" } as const;
+  expect(colorNewProjects(["o/a", "o/d"], colors)).toBe(colors);
+  expect(colorNewProjects(REPOS, colors)).toMatchObject(colors);
 });
 
-test("an unknown saved color becomes automatic", () => {
-  const colors = projectColors(["o/a"], { "o/a": "gold" as ProjectColor });
-  expect(colors).toEqual(projectColors(["o/a"]));
+test("a saved color that no longer exists is replaced", () => {
+  const colors = colorNewProjects(["o/a"], { "o/a": "gold" as ProjectColor }, () => 0);
+  expect(colors).toEqual({ "o/a": "indigo" });
 });

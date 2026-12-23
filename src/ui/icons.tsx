@@ -26,3 +26,7 @@ export const SettingsIcon = icon(
 );
 export const BackIcon = icon(<path d="M9.5 3.5 5 8l4.5 4.5" />);
 export const ChevronIcon = icon(<path d="m4.5 6.5 3.5 3.5 3.5-3.5" />);
+export const NextIcon = icon(<path d="M6.5 3.5 11 8l-4.5 4.5" />);
+export const CrayonIcon = icon(
+  <path d="m3 13 .7-3.1 6.9-6.9a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2l-6.9 6.9L3 13ZM9.4 4.2l2.4 2.4" />,
+);

@@ -22,14 +22,16 @@ State is never shown by color alone: there is always a word or a shape. The shap
 
 | Mark | Meaning |
 | --- | --- |
-| Triangle with "!" | Something failed |
-| Disc with "?" | Waits for an answer |
-| Amber blocks, one per task up to five | Coding |
-| Half-filled ring | In review |
-| Check | Finished in the last 30 minutes |
+| Filled red square, "!" | Something failed |
+| Filled red speech bubble, "?" | Waits for an answer |
+| Amber ring, one segment per task up to eight | Coding |
+| Dotted blue ring | In review |
+| Green check | Finished in the last 30 minutes |
 | Three lines | Queue, only when nothing else happens |
 
-Projects have their own colors, muted and far from the state colors: indigo, violet, pink, lime, teal, and grey by choice only. They can be picked in the settings. They only appear on the name band, the border and the dot of an idle project.
+They are one family: 22 px, one line weight, a white number in the middle. Only what needs Clément is filled. Finished work and the queue have no outline, so they step back.
+
+Projects have their own colors, muted and far from the state colors: indigo, violet, pink, lime, teal, and grey by choice only. A new project gets a random one, and its page offers all six. They only appear on the name band, the border and the dot of an idle project.
 
 ## Layout & responsive
 
@@ -51,4 +53,6 @@ Collapsed: a 40 px bar that counts, without names. No headline either: the panel
 - `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day opens from a number and an arrow
 - `.counter`: the queue, or older work, as a number that opens on click
 - `.idle`: every project with nothing to show, on one line
+- `ProjectView`: the page of a project, behind the crayon on its band. What concerns one project goes there, never in the settings
+- `Toggle`, `Choice` in `src/ui/controls.tsx`
 - `.setting`, `.choice`, `.button`, `.problem` in `src/styles.css`

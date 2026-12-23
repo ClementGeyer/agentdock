@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { ProjectColor } from "../domain/identity";
+import type { ProjectColors } from "../domain/identity";
 import type { Side } from "../platform";
 
 export interface Settings {
@@ -11,8 +11,8 @@ export interface Settings {
   sample: boolean;
   /** Repos switched on or off by hand. The others follow the workflow labels. */
   follow: Record<string, boolean>;
-  /** Colors picked by hand. The other projects get one automatically. */
-  colors: Record<string, ProjectColor>;
+  /** Random when a project first appears, then changed by hand. */
+  colors: ProjectColors;
 }
 
 export const DEFAULTS: Settings = {
