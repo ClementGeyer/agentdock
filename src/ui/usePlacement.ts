@@ -17,6 +17,12 @@ export function previewPlacement(position: Position | null): Placement {
   return { up: position?.anchor !== "top", pivot: pivots[position?.align ?? "right"], shown: true };
 }
 
+/** Reads a CSS time. The build shortens "260ms" to ".26s", even in a custom property. */
+export function milliseconds(time: string) {
+  const value = Number.parseFloat(time);
+  return time.trim().endsWith("ms") ? value : value * 1000;
+}
+
 /** A free bar keeps its center, so the window moves when its width changes. The bar glides there instead of jumping. */
 function glide(surface: HTMLElement, x: number, y: number) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -24,7 +30,7 @@ function glide(surface: HTMLElement, x: number, y: number) {
   surface.animate(
     { translate: [`${-x}px ${-y}px`, "0px 0px"] },
     {
-      duration: Number.parseFloat(style.getPropertyValue("--close")),
+      duration: milliseconds(style.getPropertyValue("--close")),
       easing: style.getPropertyValue("--glide"),
     },
   );

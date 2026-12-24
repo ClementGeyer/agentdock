@@ -51,3 +51,4 @@
 - Workflow runs started by a comment carry the title of the issue or PR, not its number or branch.
 - Any comment starts a "Claude Code" run that is then skipped. Ignore skipped runs.
 - GitHub links a PR to its issue only when the PR targets the default branch.
+- The build shortens CSS values, even in custom properties: `--close: 260ms` ships as `.26s`. Code that reads a time goes through `milliseconds` in `usePlacement.ts`. `npm run dev` does not shorten, so the difference only shows in the built app.
