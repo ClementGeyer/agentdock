@@ -364,7 +364,15 @@ h1 {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
-  padding: 8px 0;
+  padding-bottom: 8px;
+}
+
+/* The gap under the header scrolls away with the list. As padding, it would hold the sticky project names 8 px too
+   low, with tasks showing above them. */
+.scroll::before {
+  content: "";
+  display: block;
+  height: 8px;
 }
 
 /* Projects and their lines */

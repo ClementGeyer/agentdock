@@ -30,3 +30,9 @@ test.each(SURFACES)("words and controls stand out on --%s", (surface) => {
     expect(contrast(edge, surface), edge).toBeGreaterThanOrEqual(3);
   }
 });
+
+test("the list has no padding above it, which would hold the sticky project names too low", () => {
+  const list = /\.scroll \{([^}]*)\}/.exec(css)?.[1];
+  expect(list).toContain("padding-bottom: 8px;");
+  expect(list).not.toMatch(/padding(-top|-block)?:/);
+});
