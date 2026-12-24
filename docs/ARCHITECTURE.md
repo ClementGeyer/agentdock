@@ -31,6 +31,7 @@
 - The gap is in two places that must agree: `--gap` in `styles.css` and `GAP` in `dock.rs`.
 - `settings.side` is still saved and shown in the settings, but it no longer moves the dock.
 - `App.tsx` measures the bar and the panel and gives their sizes to CSS, which animates the surface between them. The width of the bar is rounded to an even number: the bar and the panel share a center, and half a pixel would make the words tremble. While the pointer holds the dock open, the surface never gets shorter: it would slip away from under the pointer and close.
+- `src/ui/Tooltip.tsx` draws the tooltips of the header icons inside the panel, because the window cuts native ones and `.surface` cuts what crosses its edge. CSS shows them on hover and keyboard focus. The component drops the pill below the icon when the left is too narrow, and hides it on Escape, which still closes the dock.
 - To measure smoothness, start a build with another `identifier` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334`, then record `requestAnimationFrame`. Expect one frame per screen refresh.
 
 ## Pitfalls

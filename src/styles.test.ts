@@ -20,7 +20,7 @@ function contrast(a: string, b: string) {
   return Math.max(x, y) / Math.min(x, y);
 }
 
-const SURFACES = ["surface", "block", "sunken", "raised"];
+const SURFACES = ["surface", "block", "sunken", "raised", "pill"];
 
 test.each(SURFACES)("words and controls stand out on --%s", (surface) => {
   for (const words of ["text", "muted", "faint"]) {

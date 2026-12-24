@@ -8,7 +8,7 @@ import { DEFAULTS } from "../state/settings";
 import { Panel } from "./Panel";
 import { AsleepIcon, DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
 
-const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false) => {
+const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned = false) => {
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
   return renderToStaticMarkup(
     createElement(Panel, {
@@ -17,7 +17,7 @@ const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false) => {
       marks: tally(projects ?? [], NOW),
       open: true,
       now: NOW,
-      settings: { ...DEFAULTS, colors: { "o/portfolio_2026": "teal" } },
+      settings: { ...DEFAULTS, pinned, colors: { "o/portfolio_2026": "teal" } },
       update: () => {},
     }),
   );
@@ -83,4 +83,26 @@ test("the header says when the data is a sample", () => {
   expect(count(header(draw([BUSY], true)), "Sample data")).toBe(1);
   expect(count(header(draw(ASLEEP, true)), "Sample data")).toBe(1);
   expect(draw([BUSY])).not.toContain("Sample data");
+});
+
+test("the header icons say what they do in a pill of the panel, never in a native tooltip", () => {
+  // Each button with the pill that describes it.
+  const icons = (html: string) =>
+    [
+      ...header(html).matchAll(
+        /<button([^>]*class="icon"[^>]*)>.*?<\/button><span role="tooltip" id="([^"]+)">([^<]+)</g,
+      ),
+    ].map(([, button = "", id, words]) => {
+      expect(button).toContain(`aria-describedby="${id}"`);
+      expect(button).not.toContain("title=");
+      return [/aria-label="([^"]+)"/.exec(button)?.[1], /aria-pressed="([^"]+)"/.exec(button)?.[1], words];
+    });
+  expect(icons(draw(ASLEEP))).toEqual([
+    ["Keep open", "false", "Keep open"],
+    ["Settings", undefined, "Settings"],
+  ]);
+  expect(icons(draw(ASLEEP, false, true))).toEqual([
+    ["Keep open", "true", "Close when the pointer leaves"],
+    ["Settings", undefined, "Settings"],
+  ]);
 });

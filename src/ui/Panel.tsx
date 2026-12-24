@@ -13,6 +13,7 @@ import { ReposView } from "./ReposView";
 import { SettingsView } from "./SettingsView";
 import { StateCount } from "./StateCount";
 import { AsleepIcon } from "./StatusIcons";
+import { Tooltip } from "./Tooltip";
 import { asleepLabel, markLabel } from "./words";
 
 type View = "work" | "settings" | "repos" | { project: string };
@@ -127,26 +128,23 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
             {dock.sample && <span className="sample">Sample data</span>}
           </div>
         )}
-        <button
-          type="button"
-          className="icon"
-          aria-pressed={settings.pinned}
-          aria-label="Keep open"
-          title={settings.pinned ? "Close when the pointer leaves" : "Keep open"}
-          onClick={() => update({ pinned: !settings.pinned })}
-        >
-          <PinIcon />
-        </button>
-        {!title && (
+        <Tooltip label={settings.pinned ? "Close when the pointer leaves" : "Keep open"}>
           <button
             type="button"
             className="icon"
-            aria-label="Settings"
-            title="Settings"
-            onClick={() => setView("settings")}
+            aria-pressed={settings.pinned}
+            aria-label="Keep open"
+            onClick={() => update({ pinned: !settings.pinned })}
           >
-            <SettingsIcon />
+            <PinIcon />
           </button>
+        </Tooltip>
+        {!title && (
+          <Tooltip label="Settings">
+            <button type="button" className="icon" aria-label="Settings" onClick={() => setView("settings")}>
+              <SettingsIcon />
+            </button>
+          </Tooltip>
         )}
       </header>
       <div className="scroll">

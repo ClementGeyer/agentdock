@@ -51,18 +51,19 @@ The closed bar and the top of the panel sum everything up in three states at mos
 | `--block` | `#0B0B0F` | Project blocks |
 | `--sunken` | `#030304` | Tray of finished work |
 | `--raised` | `#141419` | Fill under the pointer, and of fields and messages |
+| `--pill` | `#18181F` | Fill of the tooltips |
 | `--rim` | `#7C828E` | 1 px outline all around, and the dividers of the bar at 0.6 |
 | `--rim-dim` | `#4A4F59` | Outline of the asleep pill |
 | `--line` | `#2A2D33` | Hairlines and dividers |
 | `--line-dim` | `#26282E` | Top edge of the tray |
-| `--control-line` | `#6E7480` | Outline of buttons and fields |
+| `--control-line` | `#6E7480` | Outline of buttons, fields and tooltips |
 | `--silver` | `#C8CDD6` | Outline under the pointer |
 | `--focus` | `#E2E6EC` | 2 px keyboard focus ring, everywhere |
 | `--text` | `#F5F7FA` | Titles and counts |
 | `--muted` | `#A1A7B3` | Second level: reasons, the words of the asleep pill |
 | `--faint` | `#8A909C` | Third level: times, references, hints |
 
-Words keep at least 4.5:1 on all four fills, and the outline of controls 3:1. `styles.test.ts` checks it. No glow, no shadow.
+Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `styles.test.ts` checks it. No glow, no shadow.
 
 ## Layout & responsive
 
@@ -103,4 +104,5 @@ Text stays readable at 100% to 200% Windows scaling.
 - `.asleep-row`: a project with nothing to show, on one row
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
 - `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. The crayon only shows while the pointer is on its band or row, or when the keyboard is on it
+- `Tooltip`: the words of a header icon, in a pill inside the panel that opens to the left of the icon. Never a native `title` there: the edge of the window cuts it
 - `.setting`, `.choice`, `.button`, `.problem` in `src/styles.css`
