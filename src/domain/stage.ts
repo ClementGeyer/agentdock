@@ -1,6 +1,6 @@
 import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
 import { pullAgent, workflowAgent } from "./agent";
-import type { Check, Item, Progress, Project, Stage } from "./model";
+import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
 
 const DAY = 24 * 60 * 60 * 1000;
 const STAGE_ORDER: Stage[] = ["attention", "coding", "review", "queued", "merged", "backlog"];
@@ -122,6 +122,9 @@ export function buildProject(data: RepoData, now: number): Project {
       .filter((c) => c.name !== "auto-merge");
 
   const started = workflowAgent(data.workflow);
+  // Only the workflow knows the effort, wherever the rest of the agent comes from.
+  const withEffort = (agent: Agent | null): Agent | null =>
+    agent?.name === started.name ? { ...agent, effort: started.effort } : agent;
 
   const claimed = new Set<number>();
   const pullFor = (issue: RawIssue, pulls: RawPull[]) => {
@@ -169,7 +172,9 @@ export function buildProject(data: RepoData, now: number): Project {
       ...base(issue),
       ...state,
       // A run or a comment is Claude's, even before there is a commit to sign.
-      agent: (pull && pullAgent(pull)) ?? ((issueRun || last) && state.stage !== "queued" ? started : null),
+      agent: withEffort(
+        (pull && pullAgent(pull)) ?? ((issueRun || last) && state.stage !== "queued" ? started : null),
+      ),
       progress: state.stage === "coding" && !pull && last ? readProgress(last.body) : null,
       checks,
       pull: pull ? { number: pull.number, url: pull.url } : null,
@@ -187,7 +192,7 @@ export function buildProject(data: RepoData, now: number): Project {
       status: merged ? "Merged" : "Closed",
       detail: merged ? `into ${merged.baseRefName}` : null,
       since: issue.closedAt ?? issue.updatedAt,
-      agent: merged ? pullAgent(merged) : null,
+      agent: merged ? withEffort(pullAgent(merged)) : null,
       pull: merged ? { number: merged.number, url: merged.url } : null,
     });
   }
@@ -202,7 +207,7 @@ export function buildProject(data: RepoData, now: number): Project {
       items.push({
         ...base(pull),
         ...pullState(pull, checks, running),
-        agent: pullAgent(pull) ?? (running ? started : null),
+        agent: withEffort(pullAgent(pull) ?? (running ? started : null)),
         checks,
         pull: self,
         runUrl: running?.html_url ?? null,
@@ -215,7 +220,7 @@ export function buildProject(data: RepoData, now: number): Project {
         status: "Merged",
         detail,
         since: pull.mergedAt,
-        agent: pullAgent(pull),
+        agent: withEffort(pullAgent(pull)),
         pull: self,
       });
     }

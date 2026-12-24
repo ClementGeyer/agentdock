@@ -18,6 +18,8 @@ export interface Agent {
   name: string;
   /** Only when GitHub says it. */
   model: string | null;
+  /** The effort level configured for Claude, e.g. "xhigh". Null when there is none, and for any other AI. */
+  effort: string | null;
 }
 
 /** One line of the dock: an issue followed to its merge, or a pull request without an issue. */

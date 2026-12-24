@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 import type { Item, Stage } from "../domain/model";
-import { asleepLabel, elapsed, fullTitle, markLabel, queueCounter, reference, trackFill } from "./words";
+import {
+  agentName,
+  asleepLabel,
+  elapsed,
+  fullTitle,
+  markLabel,
+  queueCounter,
+  reference,
+  trackFill,
+} from "./words";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const before = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -45,6 +54,14 @@ test("the queue counter", () => {
     "3 more tasks in queue",
     "1 task in queue",
   ]);
+});
+
+test("an AI goes by its name, its model and its effort", () => {
+  const name = (model: string | null, effort: string | null) => agentName({ name: "Claude", model, effort });
+  expect(name("Opus 5.6", "xhigh")).toBe("Claude Opus 5.6 · xhigh");
+  expect(name("Opus 5.6", null)).toBe("Claude Opus 5.6");
+  expect(name(null, "xhigh")).toBe("Claude");
+  expect(name(null, null)).toBe("Claude");
 });
 
 test("a task goes by its PR number once it has one", () => {

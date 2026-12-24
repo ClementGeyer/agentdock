@@ -21,7 +21,7 @@
 - `src/domain/fold.ts` decides which lines a project shows, which go behind a counter, when a project is idle ("asleep" on screen) and when tasks take one row each.
 - `src/domain/tally.ts` counts tasks by state across all projects. `segments()` folds the result into three states, drawn by `src/ui/StateCount.tsx` on the closed bar (`Bar.tsx`) and at the top of the panel (`Panel.tsx`). The first tally is the most urgent one: the panel also says it in words.
 - `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
-- `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list.
+- `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list. The effort is never in a commit: it comes from `--effort` in the same `claude.yml`, else `CLAUDE_CODE_EFFORT_LEVEL`, else `effortLevel` in its settings. `stage.ts` gives it to every Claude agent, wherever its model comes from, and to no other AI.
 - `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team: used in a browser and by the "Sample data" setting.
 
 ## The window

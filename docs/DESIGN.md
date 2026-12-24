@@ -80,6 +80,8 @@ Open: the bar grows downward from the same center into a panel, 396 px wide with
 - One block per busy project.
 - "3 asleep", then one 32 px row per asleep project: crescent, project dot, name, "Asleep". A row never wraps, a long name is cut.
 
+A task line shows the AI, its model and, when configured, its effort: `Claude Opus 5.6 · xhigh`. One-row lines and tasks that need Clément only name the AI.
+
 Text stays readable at 100% to 200% Windows scaling.
 
 ## Motion

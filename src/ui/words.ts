@@ -30,7 +30,9 @@ export const asleepLabel = (count: number) => (count > 0 ? `${count} asleep` : "
 export const queueCounter = (count: number, more: boolean) =>
   `${count}${more ? " more" : ""} ${MARK_WORDS.queued[count === 1 ? 0 : 1]}`;
 
-export const agentName = (agent: Agent) => [agent.name, agent.model].filter(Boolean).join(" ");
+/** "Claude Opus 5.6 · xhigh". An effort says nothing without its model. */
+export const agentName = ({ name, model, effort }: Agent) =>
+  model ? `${name} ${model}${effort ? ` · ${effort}` : ""}` : name;
 
 /** The number of the page a click opens: the PR once it exists, the issue before. */
 export const reference = (item: Item) => (item.pull ? `PR #${item.pull.number}` : `#${item.number}`);
