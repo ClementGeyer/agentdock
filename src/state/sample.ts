@@ -10,7 +10,7 @@ const STEPS = [
   "Run lint, tests and build",
 ];
 
-const WORKFLOW = "--model claude-opus-5-6";
+const WORKFLOW = "--model claude-opus-5-6 --effort xhigh";
 
 const site = (name: string) => `https://github.com/sample/${name}`;
 

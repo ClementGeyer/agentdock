@@ -25,10 +25,31 @@ function claudeModel(id: string): string | null {
   return `${family} ${match[2]}${match[3] ? `.${match[3]}` : ""}`;
 }
 
+const EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultracode"];
+
+/** Where a workflow sets the effort: the flag, the env variable, then the settings. The first one found decides. */
+const EFFORT_FORMS = [
+  /(?:^|\s)--effort(?:=|\s+)["']?([^\s"']*)/m,
+  /\bCLAUDE_CODE_EFFORT_LEVEL["']?:[ \t]*["']?([^\s"',}]*)/,
+  /"effortLevel"\s*:\s*"([^"]*)/,
+];
+
+/** Null for anything that is not clearly a level, such as "auto" or an expression. */
+function claudeEffort(workflow: string | null): string | null {
+  const text = (workflow ?? "").replace(/(^|\s)#.*$/gm, ""); // An option in a comment is turned off.
+  const found = EFFORT_FORMS.map((form) => form.exec(text)).find((match) => match !== null);
+  const level = found?.[1]?.toLowerCase() ?? "";
+  return EFFORTS.includes(level) ? level : null;
+}
+
 /** The AI that the repo's own Claude workflow starts. */
 export function workflowAgent(workflow: string | null): Agent {
   const id = /--model[ =]+["']?([\w.:-]+)|^\s*model:\s*["']?([\w.:-]+)/m.exec(workflow ?? "");
-  return { name: "Claude", model: claudeModel(id?.[1] ?? id?.[2] ?? "") };
+  return {
+    name: "Claude",
+    model: claudeModel(id?.[1] ?? id?.[2] ?? ""),
+    effort: claudeEffort(workflow),
+  };
 }
 
 function signedBy(message: string): Agent | null {
@@ -39,12 +60,12 @@ function signedBy(message: string): Agent | null {
     if (!agent) continue;
     // "Claude Opus 5.5" names the model, "Claude Code" and "claude[bot]" do not.
     const model = /^Claude ([A-Z][a-z]+ \d+(?:\.\d+)?)\b/.exec(signature)?.[1] ?? null;
-    if (!found || (!found.model && model)) found = { name: agent.name, model };
+    if (!found || (!found.model && model)) found = { name: agent.name, model, effort: null };
   }
   return found;
 }
 
-/** The AI behind a pull request, or null for a person. The latest signed commit knows best. */
+/** The AI behind a pull request, or null for a person. The latest signed commit knows best, but never the effort. */
 export function pullAgent(pull: RawPull): Agent | null {
   const signed = (pull.signatures?.nodes ?? [])
     .map((n) => signedBy(n.commit.message))
@@ -55,5 +76,5 @@ export function pullAgent(pull: RawPull): Agent | null {
   const agent =
     AGENTS.find((a) => a.account.test(pull.author?.login ?? "")) ??
     AGENTS.find((a) => a.branch.test(pull.headRefName));
-  return agent ? { name: agent.name, model: null } : null;
+  return agent ? { name: agent.name, model: null, effort: null } : null;
 }

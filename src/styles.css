@@ -572,6 +572,7 @@ header > .icon:first-child {
 
 .item-agent {
   font-size: 12px;
+  white-space: nowrap;
   color: var(--faint);
 }
 

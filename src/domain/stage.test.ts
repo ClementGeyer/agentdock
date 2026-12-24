@@ -64,7 +64,7 @@ describe("an issue without a pull request", () => {
       stage: "attention",
       status: "Blocked",
       detail: "Which payment provider? See the brief",
-      agent: { name: "Claude", model: null },
+      agent: { name: "Claude", model: null, effort: null },
     });
   });
 
@@ -151,6 +151,7 @@ test("names the AI while it codes, on its PR and once merged", () => {
   expect(only({ openIssues: [working], runs: [run(1, "Issue 1")], workflow }).agent).toEqual({
     name: "Claude",
     model: "Opus 5.6",
+    effort: null,
   });
   const signed = { ...branch, signatures };
   expect(only({ openIssues: [working], openPulls: [pull(2, [], signed)], workflow }).agent?.model).toBe(
@@ -159,6 +160,46 @@ test("names the AI while it codes, on its PR and once merged", () => {
   const merged = pull(2, [], { ...signed, state: "MERGED", mergedAt: ago(5) });
   const closed = issue(1, [], { closedAt: ago(5) });
   expect(only({ closedIssues: [closed], closedPulls: [merged] }).agent?.model).toBe("Sonnet 5.5");
+});
+
+describe("the effort of the workflow", () => {
+  const workflow = "--model claude-opus-5-6 --effort xhigh";
+  const by = (name: string) => ({
+    signatures: { nodes: [{ commit: { message: `x\n\nCo-Authored-By: ${name} <a@b>` } }] },
+  });
+  const working = issue(1, ["in-progress"]);
+  const closed = issue(1, [], { closedAt: ago(5) });
+  const merged = { state: "MERGED" as const, mergedAt: ago(5) };
+
+  test("reaches a running issue before its first commit", () => {
+    expect(only({ openIssues: [working], runs: [run(1, "Issue 1")], workflow }).agent).toEqual({
+      name: "Claude",
+      model: "Opus 5.6",
+      effort: "xhigh",
+    });
+  });
+
+  // Each of the four places a signed pull request can show up.
+  const everywhere = (name: string) => [
+    only({ openIssues: [working], openPulls: [pull(2, [], { ...branch, ...by(name) })], workflow }),
+    only({
+      closedIssues: [closed],
+      closedPulls: [pull(2, [], { ...branch, ...by(name), ...merged })],
+      workflow,
+    }),
+    only({ openPulls: [pull(3, [], by(name))], workflow }),
+    only({ closedPulls: [pull(3, [], { ...by(name), ...merged })], workflow }),
+  ];
+
+  test("joins the model of a signed commit, open or merged, with or without an issue", () => {
+    const agent = { name: "Claude", model: "Sonnet 5.5", effort: "xhigh" };
+    expect(everywhere("Claude Sonnet 5.5").map((i) => i.agent)).toEqual([agent, agent, agent, agent]);
+  });
+
+  test("is never given to another AI", () => {
+    const agent = { name: "Codex", model: null, effort: null };
+    expect(everywhere("Codex").map((i) => i.agent)).toEqual([agent, agent, agent, agent]);
+  });
 });
 
 test("names no AI for queued work, or when nobody signed", () => {
