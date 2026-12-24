@@ -36,3 +36,20 @@ test("the list has no padding above it, which would hold the sticky project name
   expect(list).toContain("padding-bottom: 8px;");
   expect(list).not.toMatch(/padding(-top|-block)?:/);
 });
+
+test("the outlines are bright silver", () => {
+  const tokens = ["rim", "rim-dim", "control-line", "line", "focus", "divider", "silver"];
+  expect(tokens.map(color)).toEqual(["c2c9d6", "8a92a0", "a6aebc", "3a3f4a", "e6ebf2", "9aa2b0", "c8cdd6"]);
+  const divider = /\.bar-divider \{([^}]*)\}/.exec(css)?.[1];
+  expect(divider).toContain("background: var(--divider);");
+  expect(divider).toContain("opacity: 0.7;");
+});
+
+test("the closed bar is as wide as its content", () => {
+  // The rules of the capsule and of the asleep pill.
+  const rules = [...css.matchAll(/^\.bar(?:\[data-state="asleep"\])? \{([^}]*)\}/gm)].map(([, rule]) => rule);
+  expect(rules).toHaveLength(2);
+  expect(rules[0]).toContain("width: max-content;");
+  expect(rules[0]).toContain("padding: 0 12px;");
+  for (const rule of rules) expect(rule).not.toContain("min-width");
+});

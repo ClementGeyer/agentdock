@@ -2,13 +2,20 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { ago, check, issue, NOW, pull, repo } from "../domain/fixtures";
+import { lock } from "../domain/position";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
-import { DEFAULTS } from "../state/settings";
+import { DEFAULTS, type Settings } from "../state/settings";
 import { Panel } from "./Panel";
+import { SettingsView } from "./SettingsView";
 import { AsleepIcon, DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
 
-const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned = false) => {
+const draw = (
+  repos: Parameters<typeof repo>[0][] | null,
+  sample = false,
+  pinned = false,
+  position: Settings["position"] = null,
+) => {
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
   return renderToStaticMarkup(
     createElement(Panel, {
@@ -17,7 +24,7 @@ const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned
       marks: tally(projects ?? [], NOW),
       open: true,
       now: NOW,
-      settings: { ...DEFAULTS, pinned, colors: { "o/portfolio_2026": "teal" } },
+      settings: { ...DEFAULTS, pinned, position, colors: { "o/portfolio_2026": "teal" } },
       update: () => {},
     }),
   );
@@ -90,7 +97,7 @@ test("the header icons say what they do in a pill of the panel, never in a nativ
   const icons = (html: string) =>
     [
       ...header(html).matchAll(
-        /<button([^>]*class="icon"[^>]*)>.*?<\/button><span role="tooltip" id="([^"]+)">([^<]+)</g,
+        /<button([^>]*class="icon[ "][^>]*)>.*?<\/button><span role="tooltip" id="([^"]+)">([^<]+)</g,
       ),
     ].map(([, button = "", id, words]) => {
       expect(button).toContain(`aria-describedby="${id}"`);
@@ -98,11 +105,36 @@ test("the header icons say what they do in a pill of the panel, never in a nativ
       return [/aria-label="([^"]+)"/.exec(button)?.[1], /aria-pressed="([^"]+)"/.exec(button)?.[1], words];
     });
   expect(icons(draw(ASLEEP))).toEqual([
+    ["Lock position", "false", "Lock position"],
     ["Keep open", "false", "Keep open"],
     ["Settings", undefined, "Settings"],
   ]);
-  expect(icons(draw(ASLEEP, false, true))).toEqual([
+  expect(icons(draw(ASLEEP, false, true, lock(null, true)))).toEqual([
+    ["Unlock position", "true", "Unlock position"],
     ["Keep open", "true", "Close when the pointer leaves"],
     ["Settings", undefined, "Settings"],
   ]);
+});
+
+test("the settings offer two places and the lock, and no side of the screen", () => {
+  const settings = (position: Settings["position"]) => {
+    const html = renderToStaticMarkup(
+      createElement(SettingsView, {
+        settings: { ...DEFAULTS, position },
+        followed: 0,
+        update: () => {},
+        onRepos: () => {},
+      }),
+    );
+    expect(html).toContain("<legend>Position</legend>");
+    expect(html).not.toContain("Side of the screen");
+    const places = html.matchAll(/<input type="radio"([^>]*)\/><span>([^<]+)</g);
+    const locked = /Lock position.*?aria-checked="([^"]+)"/.exec(html)?.[1];
+    return [...[...places].map(([, input, label]) => [label, input?.includes('checked=""')]), locked];
+  };
+  const free = { anchor: "free", align: "free", x: 0.4, y: 0.4, locked: true } as const;
+  const top = { anchor: "top", align: "center", x: 0.5, y: 0, locked: false } as const;
+  expect(settings(null)).toEqual([["Bottom right", true], ["Top center", false], "false"]);
+  expect(settings(top)).toEqual([["Bottom right", false], ["Top center", true], "false"]);
+  expect(settings(free)).toEqual([["Bottom right", false], ["Top center", false], "true"]);
 });
