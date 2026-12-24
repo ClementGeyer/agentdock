@@ -19,7 +19,7 @@
 
 - `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/news.ts` picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
 - `src/domain/fold.ts` decides which lines a project shows, which go behind a counter, when a project is idle ("asleep" on screen) and when tasks take one row each.
-- `src/domain/tally.ts` counts tasks by state across all projects. The top of the panel draws the result with `src/ui/Marks.tsx`. `segments()` folds it into the three states of the closed bar, `src/ui/Bar.tsx`.
+- `src/domain/tally.ts` counts tasks by state across all projects. `segments()` folds the result into three states, drawn by `src/ui/StateCount.tsx` on the closed bar (`Bar.tsx`) and at the top of the panel (`Panel.tsx`). The first tally is the most urgent one: the panel also says it in words.
 - `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
 - `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list.
 - `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team: used in a browser and by the "Sample data" setting.

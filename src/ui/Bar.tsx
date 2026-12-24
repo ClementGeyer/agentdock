@@ -1,7 +1,8 @@
 import { Fragment, type Ref } from "react";
-import { type BarState, segments, type Tally } from "../domain/tally";
-import { AsleepIcon, DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
-import { asleepLabel, markLabel } from "./words";
+import { segments, type Tally } from "../domain/tally";
+import { StateCount } from "./StateCount";
+import { AsleepIcon } from "./StatusIcons";
+import { asleepLabel } from "./words";
 
 interface Props {
   ref?: Ref<HTMLDivElement>;
@@ -11,12 +12,6 @@ interface Props {
   offline: boolean;
   open: boolean;
 }
-
-const ICONS: Record<BarState, typeof DoneIcon> = {
-  input: NeedsInputIcon,
-  working: WorkingIcon,
-  done: DoneIcon,
-};
 
 /** The closed dock: what needs a look, how much is running and what just finished. */
 export function Bar({ ref, marks, asleep, offline, open }: Props) {
@@ -30,16 +25,7 @@ export function Bar({ ref, marks, asleep, offline, open }: Props) {
       </div>
     );
   }
-  const parts = segments(marks).map(({ state, count, marks: own }) => {
-    const Icon = ICONS[state];
-    return (
-      <span className="segment" key={state} data-waiting={own.every((m) => m.kind === "queued") || undefined}>
-        <Icon />
-        <span aria-hidden="true">{count}</span>
-        <span className="sr-only">{own.map((m) => markLabel(m.kind, m.count)).join(", ")}</span>
-      </span>
-    );
-  });
+  const parts = segments(marks).map((s) => <StateCount key={s.state} {...s} />);
   if (offline) {
     parts.push(
       <span className="bar-offline" key="offline">

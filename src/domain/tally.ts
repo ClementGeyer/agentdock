@@ -40,7 +40,7 @@ const SEGMENTS: [BarState, MarkKind[]][] = [
   ["done", ["done"]],
 ];
 
-/** The closed bar says less than the panel: three states at most, and only those with a count. */
+/** The bar and the top of the panel show three states at most, and only those with a count. */
 export const segments = (marks: Tally[]): Segment[] =>
   SEGMENTS.map(([state, kinds]) => {
     const own = marks.filter((m) => kinds.includes(m.kind));

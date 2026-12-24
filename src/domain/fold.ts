@@ -32,7 +32,7 @@ export function fold(project: Project, now: number): Folded {
   };
 }
 
-/** Nothing active, queued or just finished: a name on the shared line is enough. */
+/** Nothing active, queued or just finished: one row is enough. */
 export const isIdle = (project: Project, now: number) =>
   project.items.every((i) => i.stage === "merged" && !isJustDone(i, now));
 

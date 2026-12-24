@@ -1,16 +1,19 @@
 import { type Ref, useState } from "react";
 import { isCrowded, isIdle } from "../domain/fold";
-import type { Tally } from "../domain/tally";
+import { segments, type Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
 import { isFollowed, type useDock } from "../state/useDock";
-import { BackIcon, CrayonIcon, PinIcon, SettingsIcon } from "./icons";
-import { Marks } from "./Marks";
+import { Crayon } from "./controls";
+import { BackIcon, PinIcon, SettingsIcon } from "./icons";
 import { Problem } from "./Problem";
 import { ProjectSection } from "./ProjectSection";
 import { ProjectView } from "./ProjectView";
 import { ReposView } from "./ReposView";
 import { SettingsView } from "./SettingsView";
+import { StateCount } from "./StateCount";
+import { AsleepIcon } from "./StatusIcons";
+import { asleepLabel, markLabel } from "./words";
 
 type View = "work" | "settings" | "repos" | { project: string };
 
@@ -39,6 +42,8 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
   const busy = (projects ?? []).filter((p) => !isIdle(p, now));
   const idle = (projects ?? []).filter((p) => isIdle(p, now));
   const crowded = isCrowded(busy);
+  // The most urgent one.
+  const lead = marks[0];
 
   const work = () => {
     if (!projects) {
@@ -70,25 +75,20 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
           />
         ))}
         {idle.length > 0 && (
-          <div className="idle">
-            <span>{idle.length} idle</span>
+          <section className="asleep">
+            <h2>{asleepLabel(idle.length)}</h2>
             {idle.map((p) => (
-              <span className="idle-project" key={p.repo} data-color={colors[p.repo]}>
-                <button type="button" onClick={() => openLink(p.url)}>
+              <div className="asleep-row" key={p.repo} data-color={colors[p.repo]}>
+                <AsleepIcon size={14} />
+                <i className="asleep-dot" />
+                <button type="button" className="asleep-name" onClick={() => openLink(p.url)}>
                   {p.name}
                 </button>
-                <button
-                  type="button"
-                  className="crayon"
-                  aria-label={`Customize ${p.name}`}
-                  title="Customize"
-                  onClick={() => setView({ project: p.repo })}
-                >
-                  <CrayonIcon />
-                </button>
-              </span>
+                <span className="asleep-tag">Asleep</span>
+                <Crayon project={p.name} onClick={() => setView({ project: p.repo })} />
+              </div>
             ))}
-          </div>
+          </section>
         )}
       </>
     );
@@ -106,8 +106,24 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
           </>
         ) : (
           <div className="marks">
-            <Marks marks={marks} />
-            {projects && marks.length === 0 && <span className="marks-quiet">Nothing running</span>}
+            {segments(marks).map((s) => (
+              <StateCount key={s.state} {...s} titled />
+            ))}
+            {/* The counts already say it to screen readers. */}
+            {lead && (
+              <strong className="headline" aria-hidden="true">
+                {markLabel(lead.kind, lead.count)}
+              </strong>
+            )}
+            {!lead && idle.length > 0 && (
+              <>
+                <AsleepIcon />
+                <p>
+                  <strong className="headline">All asleep</strong>
+                  <small>{asleepLabel(idle.length)}</small>
+                </p>
+              </>
+            )}
             {dock.sample && <span className="sample">Sample data</span>}
           </div>
         )}
