@@ -1,4 +1,20 @@
 import type { ReactNode } from "react";
+import { CrayonIcon } from "./icons";
+
+/** Opens the page of a project. In sight only while its row is under the pointer, or when the keyboard is on it. */
+export function Crayon({ project, onClick }: { project: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="crayon"
+      aria-label={`Customize ${project}`}
+      title="Customize"
+      onClick={onClick}
+    >
+      <CrayonIcon />
+    </button>
+  );
+}
 
 export function Toggle(props: {
   on: boolean;

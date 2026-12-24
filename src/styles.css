@@ -8,13 +8,15 @@
   --rim-dim: #4a4f59;
   --silver: #c8cdd6;
   --focus: #e2e6ec;
-  --block: #181a1e;
-  --sunken: #131518;
-  --raised: #1c1f23;
-  --line: #2a2e34;
-  --text: #eceef0;
-  --muted: #a0a7b0;
-  --faint: #7d8590;
+  --block: #0b0b0f;
+  --sunken: #030304;
+  --raised: #141419;
+  --line: #2a2d33;
+  --line-dim: #26282e;
+  --control-line: #6e7480;
+  --text: #f5f7fa;
+  --muted: #a1a7b3;
+  --faint: #8a909c;
   --queued: #8a929c;
   --coding: #f2b457;
   --review: #74a9f7;
@@ -70,25 +72,19 @@ button {
   outline-offset: -2px;
 }
 
-[data-stage="queued"],
-[data-kind="queued"] {
+[data-stage="queued"] {
   --tone: var(--queued);
 }
-[data-stage="coding"],
-[data-kind="coding"] {
+[data-stage="coding"] {
   --tone: var(--coding);
 }
-[data-stage="review"],
-[data-kind="review"] {
+[data-stage="review"] {
   --tone: var(--review);
 }
-[data-stage="attention"],
-[data-kind="broken"],
-[data-kind="answer"] {
+[data-stage="attention"] {
   --tone: var(--attention);
 }
-[data-stage="merged"],
-[data-kind="done"] {
+[data-stage="merged"] {
   --tone: var(--merged);
 }
 
@@ -152,7 +148,7 @@ button {
 [data-open] .surface {
   width: var(--panel-width);
   height: var(--panel-height);
-  border-radius: 14px;
+  border-radius: 18px;
   transition:
     border-color 120ms linear,
     width var(--open) var(--glide),
@@ -177,9 +173,15 @@ button {
 /* The bar: a capsule while something happens, a smaller pill when everything is asleep. The rim of the surface adds
    2 px to its width and height. */
 
+.bar,
+.segment {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .bar {
-  --text: #f5f7fa;
-  --muted: #a1a7b3;
   left: calc(50% - var(--bar-width) / 2);
   display: flex;
   align-items: center;
@@ -188,12 +190,7 @@ button {
   min-width: calc(244px - 2px);
   height: calc(30px - 2px);
   padding: 0 12px;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: var(--text);
   transition: opacity 120ms linear 170ms;
 }
 
@@ -207,14 +204,14 @@ button {
   color: var(--muted);
 }
 
-.bar svg {
-  flex: none;
-}
-
 .segment {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+:is(.bar, .marks, .asleep-row) svg {
+  flex: none;
 }
 
 .bar-divider {
@@ -244,63 +241,6 @@ button {
   transition: opacity 50ms linear;
 }
 
-/* One family of round tokens: the number is always white and in the middle, the color only draws the outline.
-   What needs Clément is the only filled shape. In a row at the top of the panel. */
-
-.mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-
-.token {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-}
-
-.token svg {
-  position: absolute;
-  inset: 0;
-  rotate: -90deg;
-  stroke: var(--tone);
-  stroke-width: 1.5;
-}
-
-.mark:is([data-kind="broken"], [data-kind="answer"]) .token {
-  border-radius: 7px;
-  background: var(--tone);
-  color: #1d0a08;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-/* A speech bubble: someone waits for an answer. */
-.mark[data-kind="answer"] .token {
-  border-radius: 11px 11px 11px 3px;
-}
-
-.token-quiet {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 14px;
-  color: var(--muted);
-}
-
-.token-quiet .glyph {
-  width: 11px;
-  height: 11px;
-  color: var(--tone);
-}
-
 .glyph {
   flex: none;
   stroke-width: 1.7;
@@ -315,27 +255,6 @@ button {
 .glyph-cut {
   stroke: var(--surface);
   stroke-width: 1.5;
-}
-
-.marks {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.marks .token-quiet {
-  gap: 4px;
-  font-size: 12px;
-}
-
-.marks .token-quiet .glyph {
-  width: 14px;
-  height: 14px;
-}
-
-.marks-quiet {
-  color: var(--faint);
 }
 
 /* The panel */
@@ -360,7 +279,46 @@ header {
   display: flex;
   align-items: center;
   gap: 2px;
+  min-height: 52px;
   padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The counts of the bar, then the most urgent one in words. */
+.marks {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.marks .segment {
+  gap: 5px;
+}
+
+.headline {
+  display: block;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Three counts, the words and "Sample data" only fit side by side when the words are smaller. */
+.segment ~ .headline:has(+ .sample) {
+  font-size: 13px;
+}
+
+.marks small {
+  display: block;
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--muted);
 }
 
 h1 {
@@ -396,6 +354,7 @@ h1 {
 }
 
 .sample {
+  flex: none;
   margin-inline: auto 6px;
   font-size: 12px;
   color: var(--muted);
@@ -405,7 +364,7 @@ h1 {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
-  padding: 0 0 8px;
+  padding: 8px 0;
 }
 
 /* Projects and their lines */
@@ -442,14 +401,14 @@ h1 {
   color: var(--text);
 }
 
-/* Opens the page of a project. Quiet until the pointer comes near. */
+/* Opens the page of a project. Hidden until the pointer is on its row, but always there for the keyboard. */
 .crayon {
   flex: none;
   display: grid;
   place-items: center;
   width: 34px;
   color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
-  opacity: 0.45;
+  opacity: 0;
 }
 
 .crayon svg {
@@ -457,8 +416,13 @@ h1 {
   height: 13px;
 }
 
-.crayon:is(:hover, :focus-visible) {
+:is(.project-band, .asleep-row):hover .crayon,
+.crayon:focus-visible {
   opacity: 1;
+}
+
+.crayon:hover {
+  color: var(--text);
 }
 
 .item {
@@ -582,7 +546,7 @@ h1 {
 .finished {
   padding: 3px 0;
   background: var(--sunken);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-dim);
   border-radius: 0 0 9px 9px;
 }
 
@@ -667,6 +631,7 @@ h1 {
 
 /* The bar and the panel stay painted while hidden, ready to come back. They must not work for nothing. */
 .dock[data-open] .bar .segment *,
+.dock:not([data-open]) .marks .segment *,
 .dock:not([data-open]) .track ::after,
 .dock:not([data-open]) .loading i {
   animation-play-state: paused;
@@ -686,37 +651,56 @@ h1 {
   color: var(--muted);
 }
 
-/* All the projects with nothing to show. */
-.idle {
+/* The projects with nothing to show, one per row. */
+.asleep {
+  padding-inline: 8px;
+}
+
+.asleep h2 {
+  padding: 2px 10px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.asleep-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  padding: 6px 18px 4px;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding-inline-start: 10px;
+  border-radius: 8px;
+}
+
+.asleep-row:hover {
+  background: var(--raised);
+}
+
+.asleep-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: oklch(0.6 calc(0.09 * var(--chroma, 1)) var(--hue));
+}
+
+.asleep-name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.asleep-tag {
+  flex: none;
   font-size: 12px;
   color: var(--faint);
 }
 
-.idle-project {
-  display: flex;
-}
-
-.idle .crayon {
-  width: 20px;
-  color: inherit;
-}
-
-.idle button:first-child::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-inline-end: 6px;
-  border-radius: 2px;
-  background: oklch(0.6 calc(0.09 * var(--chroma, 1)) var(--hue));
-}
-
-.idle button:hover {
-  color: var(--text);
+.asleep-row .crayon {
+  height: 100%;
 }
 
 /* Settings */
@@ -867,7 +851,7 @@ h1 {
   font: inherit;
   color: inherit;
   background: var(--raised);
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 8px;
 }
 
@@ -878,7 +862,7 @@ h1 {
 /* Problems and loading */
 
 .problem {
-  margin: 6px 10px 8px;
+  margin: 0 8px 10px;
   padding: 10px 12px;
   border-radius: 9px;
   background: var(--raised);
@@ -899,11 +883,11 @@ code {
 .button {
   padding: 5px 11px;
   border-radius: 7px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
 }
 
-.button:hover {
-  border-color: var(--faint);
+:is(.button, .search):hover {
+  border-color: var(--silver);
 }
 
 .loading {

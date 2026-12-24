@@ -3,8 +3,9 @@ import { fold } from "../domain/fold";
 import type { ProjectColor } from "../domain/identity";
 import type { Item, Project } from "../domain/model";
 import { openLink } from "../platform";
+import { Crayon } from "./controls";
 import { ActiveLine, DoneLine, QueuedLine } from "./ItemLine";
-import { ChevronIcon, CrayonIcon } from "./icons";
+import { ChevronIcon } from "./icons";
 import { queueCounter } from "./words";
 
 interface Props {
@@ -28,15 +29,7 @@ export function ProjectSection({ project, color, crowded, now, onEdit }: Props) 
         <button type="button" className="project-name" onClick={() => openLink(project.url)}>
           {project.name}
         </button>
-        <button
-          type="button"
-          className="crayon"
-          aria-label={`Customize ${project.name}`}
-          title="Customize"
-          onClick={onEdit}
-        >
-          <CrayonIcon />
-        </button>
+        <Crayon project={project.name} onClick={onEdit} />
       </div>
       {active.map((item) => (
         <ActiveLine key={item.key} item={item} now={now} compact={crowded && item.stage !== "attention"} />

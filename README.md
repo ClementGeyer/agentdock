@@ -12,10 +12,10 @@ A small bar floats at the top center of the screen. Move the pointer onto it to 
 ## Use
 
 - **Bar:** how many tasks are in each state, for all projects. Coral beacon: something failed or needs you. Slanted amber bars: coding, in review, or waiting in the queue when nothing else happens. Green dot: finished in the last 30 minutes. Crescent: every project is asleep. Dotted line: GitHub does not answer.
-- **Panel:** the same in detail. Red square: something failed. Red bubble: a task needs you. Amber ring: coding, with one segment per task. Dotted blue ring: in review. Green check: finished in the last 30 minutes.
+- **Panel:** the same counts, then every task. Red square: something failed. Red bubble: a task needs you. Amber dot: coding. Dotted blue ring: in review. Green check: finished. Projects with nothing to show are asleep, one per row at the bottom.
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
-- **Crayon:** next to a project name. Changes its color or stops following it.
+- **Crayon:** appears when the pointer is on a project name. Changes its color or stops following it.
 - **Settings:** screen, start with Windows, notifications, followed repos, and sample data to try the dock.
 
 Repos with the labels `ready`, `in-progress` and `blocked` are followed automatically.
