@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isIdle } from "./domain/fold";
 import { colorNewProjects } from "./domain/identity";
+import { isLocked, type Position } from "./domain/position";
 import { tally } from "./domain/tally";
 import { onAppEvent, setDockLayout } from "./platform";
 import { useSettings } from "./state/settings";
@@ -9,6 +10,7 @@ import { useNotifications } from "./state/useNotifications";
 import { Bar } from "./ui/Bar";
 import { Panel } from "./ui/Panel";
 import { useOpen } from "./ui/useOpen";
+import { usePlacement } from "./ui/usePlacement";
 
 /** Ticks every second while someone is looking. */
 function useNow(active: boolean) {
@@ -26,12 +28,19 @@ export function App() {
   const [settings, update] = useSettings();
   const dock = useDock(settings);
   const unpin = useCallback(() => update({ pinned: false }), [update]);
-  const { open, hover } = useOpen(settings.pinned, unpin);
+  const { open, dragging, handlers } = useOpen(settings.pinned, isLocked(settings.position), unpin);
   const now = useNow(open);
   useNotifications(dock.projects, settings.notifications);
   useEffect(
     () => onAppEvent("dock:toggle", () => update({ pinned: !settings.pinned })),
     [settings.pinned, update],
+  );
+  useEffect(
+    () =>
+      onAppEvent<[Position, number | null]>("dock:moved", ([position, screen]) =>
+        update({ position, screen }),
+      ),
+    [update],
   );
   useEffect(() => {
     const colors = colorNewProjects(dock.projects?.map((p) => p.repo) ?? [], settings.colors);
@@ -40,31 +49,32 @@ export function App() {
   const surface = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const tallest = useRef(0);
+  const { up, pivot, shown } = usePlacement(settings.position, surface);
 
   // The surface moves between the real sizes of the bar and the panel, and Rust needs them to follow the pointer.
   useLayoutEffect(() => {
-    let tallest = 0;
     const send = () => {
       if (!surface.current || !bar.current || !panel.current) return;
-      // Even, like the panel: they share a center, and half a pixel between them would make the words tremble.
+      // Even, like the panel: they can share a center, and half a pixel between them would make the words tremble.
       const barWidth = 2 * Math.ceil(bar.current.offsetWidth / 2);
       const barHeight = bar.current.offsetHeight;
       // A shorter page must not slip away from under the pointer: that would close the dock. Pinned, it cannot close.
-      tallest = open && !settings.pinned ? Math.max(tallest, panel.current.offsetHeight) : 0;
-      const panelHeight = tallest || panel.current.offsetHeight;
+      const { offsetHeight } = panel.current;
+      tallest.current = open && !settings.pinned ? Math.max(tallest.current, offsetHeight) : 0;
+      const panelHeight = tallest.current || offsetHeight;
       surface.current.style.setProperty("--bar-width", `${barWidth}px`);
       surface.current.style.setProperty("--bar-height", `${barHeight}px`);
       surface.current.style.setProperty("--panel-height", `${panelHeight}px`);
       const border = 2 * Number.parseFloat(getComputedStyle(surface.current).borderTopWidth);
-      // Up to the top of the screen, so that throwing the pointer against it works.
-      const gap = surface.current.offsetTop;
       setDockLayout({
         screen: settings.screen,
+        position: settings.position,
         open,
         barWidth: barWidth + border,
-        barHeight: gap + barHeight + border,
+        barHeight: barHeight + border,
         panelWidth: panel.current.offsetWidth + border,
-        panelHeight: gap + panelHeight + border,
+        panelHeight: panelHeight + border,
       });
     };
     const observer = new ResizeObserver(send);
@@ -72,7 +82,7 @@ export function App() {
     if (panel.current) observer.observe(panel.current);
     send();
     return () => observer.disconnect();
-  }, [settings.screen, settings.pinned, open]);
+  }, [settings.screen, settings.position, settings.pinned, open]);
 
   const projects = dock.projects ?? [];
   const seenAt = open ? now : (dock.syncedAt ?? now);
@@ -80,8 +90,15 @@ export function App() {
   const asleep = projects.filter((p) => isIdle(p, seenAt)).length;
 
   return (
-    <main className="dock" data-open={open || undefined}>
-      <div className="surface" ref={surface} {...hover}>
+    <main
+      className="dock"
+      data-open={open || undefined}
+      data-up={up || undefined}
+      data-hidden={!shown || undefined}
+      data-dragging={dragging || undefined}
+      style={{ "--pivot": pivot } as CSSProperties}
+    >
+      <div className="surface" ref={surface} {...handlers}>
         <Bar ref={bar} marks={marks} asleep={asleep} offline={dock.error !== null} open={open} />
         <Panel
           ref={panel}

@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
 import type { ProjectColors } from "../domain/identity";
-import type { Side } from "../platform";
+import { type Position, parsePosition } from "../domain/position";
 
 export interface Settings {
-  /** Saved, but it no longer moves the dock: it is always at the top center. */
-  side: Side;
+  /** Null is the default: bottom right, unlocked. */
+  position: Position | null;
   /** Screens are counted from left to right. Null is the main one. */
   screen: number | null;
   pinned: boolean;
@@ -17,7 +17,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  side: "right",
+  position: null,
   screen: null,
   pinned: false,
   notifications: true,
@@ -30,7 +30,9 @@ const KEY = "agentdock:settings";
 
 export function parseSettings(saved: string | null): Settings {
   try {
-    return { ...DEFAULTS, ...(JSON.parse(saved ?? "{}") as Partial<Settings>) };
+    // Older versions saved a side of the screen.
+    const { side: _side, ...kept } = JSON.parse(saved ?? "{}") as Partial<Settings> & { side?: unknown };
+    return { ...DEFAULTS, ...kept, position: parsePosition(kept.position) };
   } catch {
     return DEFAULTS;
   }

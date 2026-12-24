@@ -4,17 +4,19 @@
 :root {
   color-scheme: dark;
   --surface: #050507;
-  --rim: #7c828e;
-  --rim-dim: #4a4f59;
+  --rim: #c2c9d6;
+  --rim-dim: #8a92a0;
   --silver: #c8cdd6;
-  --focus: #e2e6ec;
+  --focus: #e6ebf2;
   --block: #0b0b0f;
   --sunken: #030304;
   --raised: #141419;
   --pill: #18181f;
-  --line: #2a2d33;
+  --line: #3a3f4a;
   --line-dim: #26282e;
-  --control-line: #6e7480;
+  --control-line: #a6aebc;
+  /* Between the counts of the bar. */
+  --divider: #9aa2b0;
   --text: #f5f7fa;
   --muted: #a1a7b3;
   --faint: #8a909c;
@@ -31,7 +33,7 @@
   --open: 340ms;
   --close: 260ms;
   --panel-width: 394px;
-  /* Above the dock. Rust adds it to the height of the window. */
+  /* Above or below the dock. Rust adds it to the height of the window. */
   --gap: 12px;
   font:
     13px / 1.4 "Geist Variable",
@@ -117,22 +119,36 @@ button {
   clip-path: inset(50%);
 }
 
-/* One surface that is the bar when closed and the panel when open. It hangs from the top center and only its size
-   moves: the bar and the panel inside always keep their own size and share that center, so nothing squeezes or
-   reflows. App.tsx measures them and sets --bar-width, --bar-height and --panel-height. */
+/* One surface that is the bar when closed and the panel when open. Only its edges move: the bar and the panel inside
+   always keep their own size and their place on the screen, so nothing squeezes or reflows. App.tsx measures them and
+   sets --bar-width, --bar-height and --panel-height. Rust says where the bar is along the panel (--pivot, from 0 on
+   the left to 1 on the right) and whether the panel grows upward (data-up). */
 
 .dock {
+  --up: 0;
   position: relative;
 }
 
+.dock[data-up] {
+  --up: 1;
+}
+
+/* On the dock and not on the surface: the pointer can leave the bar when the edge of the screen stops it. */
+.dock[data-dragging] {
+  cursor: grabbing;
+}
+
 .surface {
+  /* What the window has on each side of the panel, then what the panel has around the bar. */
+  --side: calc((100% - var(--panel-width) - 2px) / 2);
+  --around: calc(var(--panel-width) - var(--bar-width));
   position: absolute;
   top: var(--gap);
-  inset-inline: 0;
+  /* Each side moves on its own, so the one the bar is pinned to stays perfectly still. */
+  left: calc(var(--side) + var(--around) * var(--pivot));
+  right: calc(var(--side) + var(--around) * (1 - var(--pivot)));
   box-sizing: content-box;
-  width: var(--bar-width);
   height: var(--bar-height);
-  margin-inline: auto;
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--rim);
@@ -142,18 +158,32 @@ button {
   transition:
     border-color 120ms linear,
     border-radius 0s calc(var(--close) + 40ms),
-    width var(--close) var(--glide) 40ms,
+    left var(--close) var(--glide) 40ms,
+    right var(--close) var(--glide) 40ms,
     height var(--close) var(--glide) 40ms;
 }
 
+[data-up] .surface {
+  top: auto;
+  bottom: var(--gap);
+}
+
 [data-open] .surface {
-  width: var(--panel-width);
+  left: var(--side);
+  right: var(--side);
   height: var(--panel-height);
   border-radius: 18px;
   transition:
     border-color 120ms linear,
-    width var(--open) var(--glide),
+    left var(--open) var(--glide),
+    right var(--open) var(--glide),
     height var(--open) var(--glide);
+}
+
+/* While the bar changes place in the window. Not `visibility`, which would take the keyboard away. */
+[data-hidden] .surface {
+  opacity: 0;
+  transition: none;
 }
 
 .dock:not([data-open]) .surface:has([data-state="asleep"]) {
@@ -167,12 +197,11 @@ button {
 .bar,
 .panel {
   position: absolute;
-  top: 0;
   will-change: opacity;
 }
 
-/* The bar: a capsule while something happens, a smaller pill when everything is asleep. The rim of the surface adds
-   2 px to its width and height. */
+/* The bar: a capsule while something happens, a smaller pill when everything is asleep, both as wide as their content.
+   The rim of the surface adds 2 px to its width and height. */
 
 .bar,
 .segment {
@@ -183,12 +212,12 @@ button {
 }
 
 .bar {
-  left: calc(50% - var(--bar-width) / 2);
+  top: calc((100% - var(--bar-height)) * var(--up));
+  left: calc((100% - var(--bar-width)) * var(--pivot));
   display: flex;
   align-items: center;
   justify-content: center;
   width: max-content;
-  min-width: calc(244px - 2px);
   height: calc(30px - 2px);
   padding: 0 12px;
   white-space: nowrap;
@@ -197,9 +226,7 @@ button {
 
 .bar[data-state="asleep"] {
   gap: 6px;
-  min-width: 0;
   height: calc(24px - 2px);
-  padding: 0 11px;
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
@@ -219,8 +246,8 @@ button {
   width: 1px;
   height: 14px;
   margin: 0 10px;
-  background: var(--rim);
-  opacity: 0.6;
+  background: var(--divider);
+  opacity: 0.7;
 }
 
 .bar-offline {
@@ -261,7 +288,8 @@ button {
 /* The panel */
 
 .panel {
-  left: calc(50% - var(--panel-width) / 2);
+  top: calc((100% - var(--panel-height)) * var(--up));
+  left: calc((100% - var(--panel-width)) * var(--pivot));
   width: var(--panel-width);
   max-height: calc(100vh - var(--gap) - 2px);
   display: flex;
@@ -310,9 +338,8 @@ header {
   text-overflow: ellipsis;
 }
 
-/* Three counts, the words and "Sample data" only fit side by side when the words are smaller. */
-.segment ~ .headline:has(+ .sample) {
-  font-size: 13px;
+.marks p {
+  min-width: 0;
 }
 
 .marks small {
@@ -345,12 +372,16 @@ header > .icon:first-child {
   margin-inline-start: -10px;
 }
 
+.lock[aria-pressed="true"] {
+  color: var(--muted);
+}
+
 .icon:hover {
   background: var(--raised);
   color: var(--text);
 }
 
-.icon[aria-pressed="true"] {
+.icon[aria-pressed="true"]:not(.lock) {
   color: var(--coding);
 }
 

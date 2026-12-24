@@ -52,13 +52,14 @@ The closed bar and the top of the panel sum everything up in three states at mos
 | `--sunken` | `#030304` | Tray of finished work |
 | `--raised` | `#141419` | Fill under the pointer, and of fields and messages |
 | `--pill` | `#18181F` | Fill of the tooltips |
-| `--rim` | `#7C828E` | 1 px outline all around, and the dividers of the bar at 0.6 |
-| `--rim-dim` | `#4A4F59` | Outline of the asleep pill |
-| `--line` | `#2A2D33` | Hairlines and dividers |
+| `--rim` | `#C2C9D6` | 1 px outline all around |
+| `--rim-dim` | `#8A92A0` | Outline of the asleep pill |
+| `--divider` | `#9AA2B0` | Dividers between the counts of the bar, at 0.7 |
+| `--line` | `#3A3F4A` | Hairlines and dividers |
 | `--line-dim` | `#26282E` | Top edge of the tray |
-| `--control-line` | `#6E7480` | Outline of buttons, fields and tooltips |
+| `--control-line` | `#A6AEBC` | Outline of buttons, fields and tooltips |
 | `--silver` | `#C8CDD6` | Outline under the pointer |
-| `--focus` | `#E2E6EC` | 2 px keyboard focus ring, everywhere |
+| `--focus` | `#E6EBF2` | 2 px keyboard focus ring, everywhere |
 | `--text` | `#F5F7FA` | Titles and counts |
 | `--muted` | `#A1A7B3` | Second level: reasons, the words of the asleep pill |
 | `--faint` | `#8A909C` | Third level: times, references, hints |
@@ -67,16 +68,30 @@ Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `s
 
 ## Layout & responsive
 
-Collapsed: a Dynamic Island bar at the top center of the screen, 12 px below the top edge. It floats, so its outline runs all the way around.
+Collapsed: a Dynamic Island bar, at the bottom right by default: 12 px from the edge of the screen and 12 px above the taskbar, where it never covers the tabs of a browser. It floats, so its outline runs all the way around.
 
-- Active: a capsule of about 244 × 30 px, wider only when the counts need it. One segment per state that has a count, in the order of the table: a 16 px icon and its number, with a hairline divider between segments. A dotted line at the end means offline.
-- Asleep: a 24 px pill as wide as its words, with a 14 px crescent and "3 asleep", or "All asleep" when there is no project to count. Never while offline.
+- Active: a capsule 30 px high, as wide as its counts plus 12 px on each side. One segment per state that has a count, in the order of the table: a 16 px icon and its number, with a hairline divider between segments. A dotted line at the end means offline.
+- Asleep: a 24 px pill as wide as its words plus the same 12 px, with a 14 px crescent and "3 asleep", or "All asleep" when there is no project to count. Never while offline.
 
 No names and no headline.
 
-Open: the bar grows downward from the same center into a panel, 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. From top to bottom:
+The bar can be dragged anywhere inside the work area, on any screen, and always stays 12 px away from its edges. Dropped within 24 px of an edge, a corner or the center, it snaps there. Dragging starts after 5 px, with the `grabbing` cursor, and the panel does not open until the pointer has left the bar. "Lock position", in the header and in the settings, parks it.
 
-- A 52 px header with a divider under it. Busy: the icons and counts of the bar, then the most urgent one in words ("1 task needs you"). Everything asleep: the crescent, "All asleep" and the count under it.
+The bar opens toward the free space:
+
+| | The panel |
+| --- | --- |
+| At the bottom, or free in the lower half | Grows upward from the bottom edge of the bar |
+| At the top, or free in the upper half | Grows downward from its top edge |
+| On the right half | Shares the right edge of the bar |
+| On the left half | Shares its left edge |
+| Snapped to the center | Shares its center |
+
+An active capsule that gets wider or narrower keeps the side it is snapped to. Free, it keeps its center.
+
+Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is. From top to bottom:
+
+- A 52 px header with a divider under it. Busy: the icons and counts of the bar, then the most urgent one in words ("1 task needs you"). Everything asleep: the crescent, "All asleep" and the count under it. Then the icons: Lock, Pin, Settings. A locked padlock is `--muted`, a pressed pin is amber.
 - One block per busy project.
 - "3 asleep", then one 32 px row per asleep project: crescent, project dot, name, "Asleep". A row never wraps, a long name is cut.
 
@@ -86,10 +101,11 @@ Text stays readable at 100% to 200% Windows scaling.
 
 ## Motion
 
-- The dock is one surface. The bar grows downward from the top center into the panel and shrinks back: never two shapes crossing.
-- Only the size of the surface moves. What is inside keeps its size and its place under the top center.
+- The dock is one surface. The bar grows into the panel, toward the free space, and shrinks back: never two shapes crossing.
+- Only the edges of the surface move. What is inside keeps its size and its place on the screen, and so do the edges the bar and the panel share.
+- While dragged, the bar follows the pointer exactly, without easing.
 - Words leave before the edge reaches them and arrive once there is room.
-- Fast start, long soft landing, no bounce: `--glide`, 340 ms to open, 260 ms to close.
+- Fast start, long soft landing, no bounce: `--glide`, 340 ms to open, 260 ms to close. It starts 60 ms after the pointer arrives when the bar is locked, 300 ms when it is not, to leave the time to press it.
 - On the four state icons, only light changes, never the place: the working bars breathe (1.6 s) while something really runs, the outer ring of the beacon pulses (2.4 s). Done, asleep and a queue alone are still.
 - With reduced motion, everything happens at once and nothing loops.
 

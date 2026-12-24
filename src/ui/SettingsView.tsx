@@ -1,6 +1,7 @@
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { useEffect, useState } from "react";
-import { countScreens, inApp, type Side } from "../platform";
+import { isLocked, lock, moveTo, PLACES, type PlaceName, placeName } from "../domain/position";
+import { countScreens, inApp } from "../platform";
 import type { Settings } from "../state/settings";
 import { Choice, Toggle } from "./controls";
 import { NextIcon } from "./icons";
@@ -32,15 +33,22 @@ export function SettingsView({ settings, followed, update, onRepos }: Props) {
 
   return (
     <div className="settings">
-      <Choice<Side>
-        name="Side of the screen"
-        value={settings.side}
+      <Choice<PlaceName | null>
+        name="Position"
+        value={placeName(settings.position)}
         options={[
-          { value: "left", label: "Left" },
-          { value: "right", label: "Right" },
+          { value: "bottom-right", label: "Bottom right" },
+          { value: "top-center", label: "Top center" },
         ]}
-        onChange={(side) => update({ side })}
+        onChange={(place) => place && update({ position: moveTo(settings.position, PLACES[place]) })}
       />
+      <Toggle
+        on={isLocked(settings.position)}
+        onChange={(locked) => update({ position: lock(settings.position, locked) })}
+        hint="Unlocked, drag the closed bar anywhere"
+      >
+        Lock position
+      </Toggle>
       {screens > 1 && (
         <Choice<number | null>
           name="Screen"
