@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { ago, check, issue, NOW, pull, repo, run } from "./fixtures";
 import { buildProject } from "./stage";
-import { tally } from "./tally";
+import { type MarkKind, segments, tally } from "./tally";
 
 const read = (...repos: Parameters<typeof repo>[0][]) =>
   tally(
@@ -45,4 +45,17 @@ test("failures and conflicts are broken, questions and drafts wait for an answer
 test("the queue only counts when nothing else happens", () => {
   expect(read({ openIssues: [issue(1, ["ready"]), issue(2, ["ready"])] })).toEqual(["2 queued"]);
   expect(read({ closedIssues: [issue(6, [], { closedAt: ago(50) })] })).toEqual([]);
+});
+
+test("the closed bar folds the marks into needs input, working and done", () => {
+  const short = (...marks: [MarkKind, number][]) =>
+    segments(marks.map(([kind, count]) => ({ kind, count }))).map((s) => `${s.count} ${s.state}`);
+  expect(short(["broken", 1], ["answer", 2], ["coding", 3], ["review", 1], ["done", 5])).toEqual([
+    "3 input",
+    "4 working",
+    "5 done",
+  ]);
+  expect(short(["review", 2])).toEqual(["2 working"]);
+  expect(short(["queued", 2])).toEqual(["2 working"]);
+  expect(short()).toEqual([]);
 });

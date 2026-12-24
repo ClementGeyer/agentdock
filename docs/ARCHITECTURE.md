@@ -18,18 +18,19 @@
 ## From GitHub data to lines
 
 - `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/news.ts` picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
-- `src/domain/fold.ts` decides which lines a project shows, which go behind a counter, when a project is idle and when tasks take one row each.
-- `src/domain/tally.ts` counts tasks by state across all projects. The bar and the top of the panel draw the same result with `src/ui/Marks.tsx`.
+- `src/domain/fold.ts` decides which lines a project shows, which go behind a counter, when a project is idle ("asleep" on screen) and when tasks take one row each.
+- `src/domain/tally.ts` counts tasks by state across all projects. The top of the panel draws the result with `src/ui/Marks.tsx`. `segments()` folds it into the three states of the closed bar, `src/ui/Bar.tsx`.
 - `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
 - `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list.
 - `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team: used in a browser and by the "Sample data" setting.
 
 ## The window
 
-- It always has the size of the open panel and lets clicks through while closed. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
-- The page sends the real size of the bar and panel with `dock_layout`, so empty space never blocks a click.
-
-- `App.tsx` measures the bar and the panel and gives both heights to CSS, which animates the surface between them. While the pointer holds the dock open, the surface never gets shorter: it would slip away from under the pointer and close.
+- It sits at the top center of the chosen screen's work area. It always has the size of the open panel and lets clicks through while closed. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
+- The page sends the real size of the bar and panel with `dock_layout`, so empty space never blocks a click. Rust centers both in the window. Their heights include the 12 px gap above the dock, so that throwing the pointer against the top of the screen works.
+- The gap is in two places that must agree: `--gap` in `styles.css` and `GAP` in `dock.rs`.
+- `settings.side` is still saved and shown in the settings, but it no longer moves the dock.
+- `App.tsx` measures the bar and the panel and gives their sizes to CSS, which animates the surface between them. The width of the bar is rounded to an even number: the bar and the panel share a center, and half a pixel would make the words tremble. While the pointer holds the dock open, the surface never gets shorter: it would slip away from under the pointer and close.
 - To measure smoothness, start a build with another `identifier` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334`, then record `requestAnimationFrame`. Expect one frame per screen refresh.
 
 ## Pitfalls

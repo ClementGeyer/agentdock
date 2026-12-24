@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { isIdle } from "./domain/fold";
 import { colorNewProjects } from "./domain/identity";
 import { tally } from "./domain/tally";
 import { onAppEvent, setDockLayout } from "./platform";
@@ -45,23 +46,25 @@ export function App() {
     let tallest = 0;
     const send = () => {
       if (!surface.current || !bar.current || !panel.current) return;
-      const { offsetWidth: barWidth, offsetHeight: barHeight } = bar.current;
+      // Even, like the panel: they share a center, and half a pixel between them would make the words tremble.
+      const barWidth = 2 * Math.ceil(bar.current.offsetWidth / 2);
+      const barHeight = bar.current.offsetHeight;
       // A shorter page must not slip away from under the pointer: that would close the dock. Pinned, it cannot close.
       tallest = open && !settings.pinned ? Math.max(tallest, panel.current.offsetHeight) : 0;
       const panelHeight = tallest || panel.current.offsetHeight;
+      surface.current.style.setProperty("--bar-width", `${barWidth}px`);
       surface.current.style.setProperty("--bar-height", `${barHeight}px`);
       surface.current.style.setProperty("--panel-height", `${panelHeight}px`);
-      // Up to the screen edge, so that throwing the pointer against it works.
-      const style = getComputedStyle(surface.current);
-      const border = 2 * Number.parseFloat(style.borderTopWidth);
-      const edge = 2 * Number.parseFloat(style.marginRight);
+      const border = 2 * Number.parseFloat(getComputedStyle(surface.current).borderTopWidth);
+      // Up to the top of the screen, so that throwing the pointer against it works.
+      const gap = surface.current.offsetTop;
       setDockLayout({
-        side: settings.side,
         screen: settings.screen,
         open,
-        barWidth: barWidth + border + edge,
-        barHeight: barHeight + border,
-        panelHeight: panelHeight + border,
+        barWidth: barWidth + border,
+        barHeight: gap + barHeight + border,
+        panelWidth: panel.current.offsetWidth + border,
+        panelHeight: gap + panelHeight + border,
       });
     };
     const observer = new ResizeObserver(send);
@@ -69,14 +72,17 @@ export function App() {
     if (panel.current) observer.observe(panel.current);
     send();
     return () => observer.disconnect();
-  }, [settings.side, settings.screen, settings.pinned, open]);
+  }, [settings.screen, settings.pinned, open]);
 
-  const marks = tally(dock.projects ?? [], open ? now : (dock.syncedAt ?? now));
+  const projects = dock.projects ?? [];
+  const seenAt = open ? now : (dock.syncedAt ?? now);
+  const marks = tally(projects, seenAt);
+  const asleep = projects.filter((p) => isIdle(p, seenAt)).length;
 
   return (
-    <main className="dock" data-side={settings.side} data-open={open || undefined}>
+    <main className="dock" data-open={open || undefined}>
       <div className="surface" ref={surface} {...hover}>
-        <Bar ref={bar} marks={marks} offline={dock.error !== null} />
+        <Bar ref={bar} marks={marks} asleep={asleep} offline={dock.error !== null} open={open} />
         <Panel
           ref={panel}
           dock={dock}

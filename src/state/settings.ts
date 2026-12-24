@@ -3,6 +3,7 @@ import type { ProjectColors } from "../domain/identity";
 import type { Side } from "../platform";
 
 export interface Settings {
+  /** Saved, but it no longer moves the dock: it is always at the top center. */
   side: Side;
   /** Screens are counted from left to right. Null is the main one. */
   screen: number | null;

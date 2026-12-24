@@ -3,7 +3,11 @@
 
 :root {
   color-scheme: dark;
-  --surface: #111215;
+  --surface: #050507;
+  --rim: #7c828e;
+  --rim-dim: #4a4f59;
+  --silver: #c8cdd6;
+  --focus: #e2e6ec;
   --block: #181a1e;
   --sunken: #131518;
   --raised: #1c1f23;
@@ -23,8 +27,9 @@
   --glide: cubic-bezier(0.3, 0.15, 0, 1);
   --open: 340ms;
   --close: 260ms;
-  --bar-width: 32px;
   --panel-width: 394px;
+  /* Above the dock. Rust adds it to the height of the window. */
+  --gap: 12px;
   font:
     13px / 1.4 "Geist Variable",
     "Segoe UI",
@@ -61,7 +66,7 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--review);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 
@@ -115,8 +120,9 @@ button {
   clip-path: inset(50%);
 }
 
-/* One surface that is the bar when closed and the panel when open. Only its size moves: the bar and the panel
-   inside always keep their own size and their place in the corner, so nothing squeezes or reflows. */
+/* One surface that is the bar when closed and the panel when open. It hangs from the top center and only its size
+   moves: the bar and the panel inside always keep their own size and share that center, so nothing squeezes or
+   reflows. App.tsx measures them and sets --bar-width, --bar-height and --panel-height. */
 
 .dock {
   position: relative;
@@ -124,18 +130,21 @@ button {
 
 .surface {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: var(--gap);
+  inset-inline: 0;
   box-sizing: content-box;
   width: var(--bar-width);
   height: var(--bar-height);
-  margin-inline: 5px;
+  margin-inline: auto;
   overflow: hidden;
   background: var(--surface);
-  border: 1px solid rgb(255 255 255 / 0.09);
-  border-radius: 17px;
+  border: 1px solid var(--rim);
+  border-radius: 999px;
+  /* The radius of the panel already rounds the bar completely. It switches while the surface is as small as the bar:
+     moving through 999 px would draw an egg. */
   transition:
-    border-radius var(--close) var(--glide) 40ms,
+    border-color 120ms linear,
+    border-radius 0s calc(var(--close) + 40ms),
     width var(--close) var(--glide) 40ms,
     height var(--close) var(--glide) 40ms;
 }
@@ -145,38 +154,89 @@ button {
   height: var(--panel-height);
   border-radius: 14px;
   transition:
-    border-radius var(--open) var(--glide),
+    border-color 120ms linear,
     width var(--open) var(--glide),
     height var(--open) var(--glide);
 }
 
-[data-side="left"] .surface {
-  right: auto;
-  left: 0;
+.dock:not([data-open]) .surface:has([data-state="asleep"]) {
+  border-color: var(--rim-dim);
+}
+
+.dock:not([data-open]) .surface:hover {
+  border-color: var(--silver);
 }
 
 .bar,
 .panel {
   position: absolute;
   top: 0;
-  right: 0;
   will-change: opacity;
 }
 
-[data-side="left"] :is(.bar, .panel) {
-  right: auto;
-  left: 0;
-}
-
-/* The bar */
+/* The bar: a capsule while something happens, a smaller pill when everything is asleep. The rim of the surface adds
+   2 px to its width and height. */
 
 .bar {
-  width: var(--bar-width);
-  padding: 5px 0;
-  display: grid;
-  justify-items: center;
-  gap: 7px;
+  --text: #f5f7fa;
+  --muted: #a1a7b3;
+  left: calc(50% - var(--bar-width) / 2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: calc(244px - 2px);
+  height: calc(30px - 2px);
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text);
   transition: opacity 120ms linear 170ms;
+}
+
+.bar[data-state="asleep"] {
+  gap: 6px;
+  min-width: 0;
+  height: calc(24px - 2px);
+  padding: 0 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.bar svg {
+  flex: none;
+}
+
+.segment {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 10px;
+  background: var(--rim);
+  opacity: 0.6;
+}
+
+.bar-offline {
+  width: 14px;
+  border-top: 2px dotted var(--muted);
+}
+
+/* Only the light changes, never the place, and only while something really runs or waits for Clément. */
+.segment:not([data-waiting]) .status-breathe {
+  animation: wait 800ms ease-in-out infinite alternate;
+}
+
+.segment .status-pulse {
+  animation: wait 1.2s ease-in-out infinite alternate;
 }
 
 [data-open] .bar {
@@ -185,7 +245,7 @@ button {
 }
 
 /* One family of round tokens: the number is always white and in the middle, the color only draws the outline.
-   What needs Clément is the only filled shape. Stacked on the bar, in a row at the top of the panel. */
+   What needs Clément is the only filled shape. In a row at the top of the panel. */
 
 .mark {
   position: relative;
@@ -278,25 +338,12 @@ button {
   color: var(--faint);
 }
 
-.bar-quiet {
-  width: 4px;
-  height: 16px;
-  margin: 8px auto;
-  border-radius: 2px;
-  background: var(--faint);
-}
-
-.bar-offline {
-  width: 14px;
-  margin: 12px auto;
-  border-top: 2px dotted var(--muted);
-}
-
 /* The panel */
 
 .panel {
+  left: calc(50% - var(--panel-width) / 2);
   width: var(--panel-width);
-  max-height: calc(100vh - 2px);
+  max-height: calc(100vh - var(--gap) - 2px);
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -618,7 +665,8 @@ h1 {
   animation: run 1.8s linear infinite;
 }
 
-/* The panel stays painted while closed, ready to open. It must not work for nothing. */
+/* The bar and the panel stay painted while hidden, ready to come back. They must not work for nothing. */
+.dock[data-open] .bar .segment *,
 .dock:not([data-open]) .track ::after,
 .dock:not([data-open]) .loading i {
   animation-play-state: paused;
@@ -753,7 +801,7 @@ h1 {
 }
 
 .choice input:focus-visible + span {
-  outline: 2px solid var(--review);
+  outline: 2px solid var(--focus);
 }
 
 .swatches {
@@ -783,7 +831,7 @@ h1 {
 }
 
 .swatches input:focus-visible + .swatch {
-  outline: 2px solid var(--review);
+  outline: 2px solid var(--focus);
 }
 
 .setting-link {

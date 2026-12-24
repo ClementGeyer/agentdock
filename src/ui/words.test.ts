@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Item, Stage } from "../domain/model";
-import { elapsed, fullTitle, markLabel, queueCounter, reference, trackFill } from "./words";
+import { asleepLabel, elapsed, fullTitle, markLabel, queueCounter, reference, trackFill } from "./words";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const before = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -34,6 +34,10 @@ test("marks have words for tooltips and screen readers", () => {
     "1 task needs you",
     "3 tasks being coded",
   ]);
+});
+
+test("projects with nothing to show are asleep", () => {
+  expect([asleepLabel(3), asleepLabel(1), asleepLabel(0)]).toEqual(["3 asleep", "1 asleep", "All asleep"]);
 });
 
 test("the queue counter", () => {
