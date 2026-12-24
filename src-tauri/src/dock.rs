@@ -1,4 +1,4 @@
-//! Places the dock on the edge of the screen and tells the page when the pointer enters or leaves it.
+//! Places the dock at the top center of the screen and tells the page when the pointer enters or leaves it.
 //!
 //! The window always keeps the size of the open panel, and lets clicks through while the dock is closed.
 //! Resizing it on every hover would make the content jump.
@@ -11,19 +11,11 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, 
 
 const PANEL_WIDTH: f64 = 416.0;
 const PANEL_MAX_HEIGHT: f64 = 760.0;
-/// Leaves the title bar buttons of maximized windows reachable.
-const TOP: f64 = 72.0;
+/// Between the top of the screen and the dock. The page draws it, as `--gap`.
+const GAP: f64 = 12.0;
 const BOTTOM: f64 = 24.0;
 const TICK: Duration = Duration::from_millis(60);
 const TICKS_PER_PLACEMENT: u32 = 25;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Side {
-    Left,
-    #[default]
-    Right,
-}
 
 /// In physical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,16 +35,16 @@ impl Rect {
     }
 }
 
-/// What the page last asked for. Sizes are in logical pixels.
+/// What the page last asked for. Sizes are in logical pixels, and heights include the gap above the dock.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Layout {
-    side: Side,
     /// Position in the list of screens from left to right. The main one when absent or unplugged.
     screen: Option<usize>,
     open: bool,
     bar_width: f64,
     bar_height: f64,
+    panel_width: f64,
     panel_height: f64,
 }
 
@@ -70,39 +62,34 @@ pub fn dock_layout(dock: State<'_, Dock>, layout: Layout) {
     *dock.0.lock().unwrap_or_else(|e| e.into_inner()) = layout;
 }
 
-fn panel_rect(work: Rect, scale: f64, side: Side) -> Rect {
+/// The window: always as large as the open panel, at the top center of the work area.
+fn panel_rect(work: Rect, scale: f64) -> Rect {
     let px = |v: f64| (v * scale).round();
     let width = px(PANEL_WIDTH).min(work.width as f64) as u32;
-    let height = px(PANEL_MAX_HEIGHT)
-        .min(work.height as f64 - px(TOP + BOTTOM))
+    let height = px(GAP + PANEL_MAX_HEIGHT)
+        .min(work.height as f64 - px(BOTTOM))
         .max(1.0) as u32;
     Rect {
-        x: match side {
-            Side::Left => work.x,
-            Side::Right => work.x + work.width as i32 - width as i32,
-        },
-        y: work.y + px(TOP) as i32,
+        x: work.x + (work.width - width) as i32 / 2,
+        y: work.y,
         width,
         height,
     }
 }
 
-/// The part of the window that reacts to the pointer.
-fn live_rect(panel: Rect, scale: f64, layout: Layout) -> Rect {
+/// The part of the window that reacts to the pointer. It starts at the top of the screen, so that throwing the
+/// pointer against it works.
+fn live_rect(window: Rect, scale: f64, layout: Layout) -> Rect {
     let (width, height) = if layout.open {
-        (PANEL_WIDTH, layout.panel_height)
+        (layout.panel_width, layout.panel_height)
     } else {
         (layout.bar_width, layout.bar_height)
     };
-    let width = ((width * scale).round() as u32).min(panel.width);
-    let height = ((height * scale).round() as u32).min(panel.height);
-    let x = match layout.side {
-        Side::Left => panel.x,
-        Side::Right => panel.x + (panel.width - width) as i32,
-    };
+    let width = ((width * scale).round() as u32).min(window.width);
+    let height = ((height * scale).round() as u32).min(window.height);
     Rect {
-        x,
-        y: panel.y,
+        x: window.x + (window.width - width) as i32 / 2,
+        y: window.y,
         width,
         height,
     }
@@ -126,7 +113,7 @@ fn target(window: &WebviewWindow, layout: Layout) -> Option<(Rect, f64)> {
         height: area.size.height,
     };
     let scale = monitor.scale_factor();
-    Some((panel_rect(work, scale, layout.side), scale))
+    Some((panel_rect(work, scale), scale))
 }
 
 fn place(window: &WebviewWindow, rect: Rect) {
@@ -148,7 +135,7 @@ pub fn watch(app: AppHandle) {
             std::thread::sleep(TICK);
             let layout = app.state::<Dock>().layout();
             tick = (tick + 1) % TICKS_PER_PLACEMENT;
-            if spot != Some((layout.side, layout.screen)) || tick == 0 {
+            if spot != Some(layout.screen) || tick == 0 {
                 let wanted = target(&window, layout);
                 if wanted.is_some() && wanted != placed {
                     placed = wanted;
@@ -156,12 +143,12 @@ pub fn watch(app: AppHandle) {
                         place(&window, rect);
                     }
                 }
-                spot = Some((layout.side, layout.screen));
+                spot = Some(layout.screen);
             }
-            let (Some((panel, scale)), Ok(pointer)) = (placed, app.cursor_position()) else {
+            let (Some((rect, scale)), Ok(pointer)) = (placed, app.cursor_position()) else {
                 continue;
             };
-            let now = live_rect(panel, scale, layout).contains(pointer.x, pointer.y);
+            let now = live_rect(rect, scale, layout).contains(pointer.x, pointer.y);
             if inside != Some(now) {
                 inside = Some(now);
                 let _ = window.set_ignore_cursor_events(!now);
@@ -181,23 +168,20 @@ mod tests {
         width: 1920,
         height: 1032,
     };
+    /// The bar and the panel as the page measures them, with the gap above them.
     const CLOSED: Layout = Layout {
-        side: Side::Right,
         screen: None,
         open: false,
-        bar_width: 40.0,
-        bar_height: 200.0,
-        panel_height: 400.0,
+        bar_width: 244.0,
+        bar_height: 42.0,
+        panel_width: 396.0,
+        panel_height: 412.0,
     };
 
     #[test]
-    fn sits_on_the_chosen_edge() {
-        let right = panel_rect(WORK, 1.0, Side::Right);
-        assert_eq!(
-            (right.x, right.y, right.width, right.height),
-            (1504, 72, 416, 760)
-        );
-        assert_eq!(panel_rect(WORK, 1.0, Side::Left).x, 0);
+    fn sits_at_the_top_center() {
+        let rect = panel_rect(WORK, 1.0);
+        assert_eq!((rect.x, rect.y, rect.width, rect.height), (752, 0, 416, 772));
     }
 
     #[test]
@@ -208,21 +192,49 @@ mod tests {
             width: 1280,
             height: 680,
         };
-        let rect = panel_rect(work, 1.5, Side::Right);
-        assert_eq!((rect.x + rect.width as i32, rect.y), (0, 148));
-        assert_eq!(rect.height, 680 - 144);
+        let rect = panel_rect(work, 1.5);
+        assert_eq!((rect.x, rect.y), (-952, 40));
+        assert_eq!((rect.width, rect.height), (624, 680 - 36));
     }
 
     #[test]
     fn only_the_bar_reacts_while_closed() {
-        let panel = panel_rect(WORK, 1.0, Side::Right);
-        let bar = live_rect(panel, 1.0, CLOSED);
-        assert!(bar.contains(1919.0, 72.0));
-        assert!(bar.contains(1880.0, 271.0));
-        assert!(!bar.contains(1879.0, 100.0));
-        assert!(!bar.contains(1900.0, 272.0));
-        let open = live_rect(panel, 1.0, Layout { open: true, ..CLOSED });
-        assert!(open.contains(1510.0, 471.0));
-        assert!(!open.contains(1510.0, 472.0));
+        let bar = live_rect(panel_rect(WORK, 1.0), 1.0, CLOSED);
+        // Centered on the screen, from its very top.
+        assert!(bar.contains(960.0, 0.0));
+        assert!(bar.contains(838.0, 41.0));
+        assert!(bar.contains(1081.0, 41.0));
+        assert!(!bar.contains(837.0, 20.0));
+        assert!(!bar.contains(1082.0, 20.0));
+        assert!(!bar.contains(960.0, 42.0));
+    }
+
+    #[test]
+    fn the_asleep_pill_reacts_on_a_scaled_screen() {
+        let pill = Layout {
+            bar_width: 90.0,
+            bar_height: 36.0,
+            ..CLOSED
+        };
+        let live = live_rect(panel_rect(WORK, 1.5), 1.5, pill);
+        // 135 px around the center at 960: an odd width leans half a pixel to the left.
+        assert_eq!((live.x, live.y, live.width, live.height), (892, 0, 135, 54));
+    }
+
+    #[test]
+    fn the_open_panel_reacts_downward_from_the_same_center() {
+        let open = Layout { open: true, ..CLOSED };
+        let panel = live_rect(panel_rect(WORK, 1.0), 1.0, open);
+        assert!(panel.contains(762.0, 411.0));
+        assert!(panel.contains(1157.0, 0.0));
+        assert!(!panel.contains(761.0, 100.0));
+        assert!(!panel.contains(1158.0, 100.0));
+        assert!(!panel.contains(960.0, 412.0));
+        // Never beyond the window.
+        let tall = Layout {
+            panel_height: 2000.0,
+            ..open
+        };
+        assert_eq!(live_rect(panel_rect(WORK, 1.0), 1.0, tall).height, 772);
     }
 }

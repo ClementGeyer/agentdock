@@ -75,7 +75,7 @@ function Token({ kind, count }: Tally) {
   );
 }
 
-/** The same marks on the closed bar, stacked, and at the top of the panel, in a row. */
+/** The counts by state, in a row at the top of the panel. */
 export function Marks({ marks }: { marks: Tally[] }) {
   return marks.map(({ kind, count }) => (
     <span className="mark" key={kind} data-kind={kind} title={markLabel(kind, count)}>

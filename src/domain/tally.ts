@@ -24,3 +24,25 @@ export function tally(projects: Project[], now: number): Tally[] {
   const marks = ORDER.map(count).filter((m) => m.count > 0);
   return marks.length > 0 ? marks : [count("queued")].filter((m) => m.count > 0);
 }
+
+export type BarState = "input" | "working" | "done";
+
+export interface Segment {
+  state: BarState;
+  count: number;
+  /** What the count adds up, for the words. */
+  marks: Tally[];
+}
+
+const SEGMENTS: [BarState, MarkKind[]][] = [
+  ["input", ["broken", "answer"]],
+  ["working", ["coding", "review", "queued"]],
+  ["done", ["done"]],
+];
+
+/** The closed bar says less than the panel: three states at most, and only those with a count. */
+export const segments = (marks: Tally[]): Segment[] =>
+  SEGMENTS.map(([state, kinds]) => {
+    const own = marks.filter((m) => kinds.includes(m.kind));
+    return { state, count: own.reduce((sum, m) => sum + m.count, 0), marks: own };
+  }).filter((s) => s.count > 0);

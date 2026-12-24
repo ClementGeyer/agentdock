@@ -8,12 +8,13 @@ export const inApp = isTauri();
 
 export type Side = "left" | "right";
 
+/** Heights include the gap above the dock. */
 export interface DockLayout {
-  side: Side;
   screen: number | null;
   open: boolean;
   barWidth: number;
   barHeight: number;
+  panelWidth: number;
   panelHeight: number;
 }
 
