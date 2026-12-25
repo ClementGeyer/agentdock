@@ -26,6 +26,10 @@ export const markLabel = (kind: MarkKind, count: number) =>
 /** The projects with nothing to show. They are never called idle on screen. */
 export const asleepLabel = (count: number) => (count > 0 ? `${count} asleep` : "All asleep");
 
+/** The words of the crescent alone, when nothing else is going on: "All asleep, 3 asleep" */
+export const allAsleepLabel = (count: number) =>
+  count > 0 ? `All asleep, ${asleepLabel(count)}` : "All asleep";
+
 /** "3 more tasks in queue" */
 export const queueCounter = (count: number, more: boolean) =>
   `${count}${more ? " more" : ""} ${MARK_WORDS.queued[count === 1 ? 0 : 1]}`;

@@ -14,7 +14,7 @@ import { SettingsView } from "./SettingsView";
 import { StateCount } from "./StateCount";
 import { AsleepIcon } from "./StatusIcons";
 import { Tooltip } from "./Tooltip";
-import { asleepLabel, markLabel } from "./words";
+import { allAsleepLabel, asleepLabel } from "./words";
 
 type View = "work" | "settings" | "repos" | { project: string };
 
@@ -43,8 +43,7 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
   const busy = (projects ?? []).filter((p) => !isIdle(p, now));
   const idle = (projects ?? []).filter((p) => isIdle(p, now));
   const crowded = isCrowded(busy);
-  // The most urgent one.
-  const lead = marks[0];
+  const asleep = allAsleepLabel(idle.length);
 
   const work = () => {
     if (!projects) {
@@ -110,25 +109,12 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
             {segments(marks).map((s) => (
               <StateCount key={s.state} {...s} titled />
             ))}
-            {/* The counts already say it to screen readers. */}
-            {lead && (
-              <p>
-                <strong className="headline" aria-hidden="true">
-                  {markLabel(lead.kind, lead.count)}
-                </strong>
-                {dock.sample && <small>Sample data</small>}
-              </p>
-            )}
-            {!lead && idle.length > 0 && (
-              <>
+            {marks.length === 0 && idle.length > 0 && (
+              <span className="marks-asleep" role="img" aria-label={asleep} title={asleep}>
                 <AsleepIcon />
-                <p>
-                  <strong className="headline">All asleep</strong>
-                  <small>{asleepLabel(idle.length)}</small>
-                </p>
-              </>
+              </span>
             )}
-            {dock.sample && !lead && <span className="sample">Sample data</span>}
+            {dock.sample && <span className="sample">Sample data</span>}
           </div>
         )}
         <Tooltip label={settings.pinned ? "Close when the pointer leaves" : "Keep open"}>
