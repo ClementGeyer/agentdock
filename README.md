@@ -7,7 +7,7 @@ A small bar floats at the bottom right of the screen, or at the place chosen in 
 ## Install
 
 1. Install [GitHub CLI](https://cli.github.com) and sign in once with `gh auth login`.
-2. Run `agentdock_x.y.z_x64-setup.exe`. It is not signed yet, so Windows may warn you if you downloaded it.
+2. Download `agentdock_x.y.z_x64-setup.exe` from [GitHub Releases](https://github.com/ClementGeyer/agentdock/releases) and run it. The installer is not code-signed yet, so Windows may warn you about it.
 
 ## Use
 
@@ -19,6 +19,18 @@ A small bar floats at the bottom right of the screen, or at the place chosen in 
 - **Settings:** position, screen, start with Windows, notifications, followed repos, and sample data to try the dock.
 
 Repos with the labels `ready`, `in-progress` and `blocked` are followed automatically.
+
+## Updates
+
+The app checks [GitHub Releases](https://github.com/ClementGeyer/agentdock/releases) for new versions.
+
+## Privacy and the GitHub token
+
+- **Where the token comes from:** the app uses the GitHub CLI login already on your computer. It reads its token by running `gh auth token`.
+- **Where it stays:** in the Rust side of the app, in memory. It is never sent to the page, logged or written to disk.
+- **What the app does with it:** it only reads GitHub, and never changes anything there.
+- **No server, no analytics.**
+- **What the token can do:** whatever your `gh` login can do. If you want less, sign `gh` in with a [fine-grained token](https://github.com/settings/personal-access-tokens) limited to reading the repos you follow: Actions, Commit statuses, Contents, Issues and Pull requests, all read-only. GitHub does not let these tokens read check results on private repos, and the app does not handle that yet: it can show an error instead of your projects.
 
 ## Develop
 
@@ -32,3 +44,7 @@ Needs Node 22 or later, Rust and the Visual Studio C++ build tools.
 | `npm run tauri build` | The installer, in `src-tauri/target/release/bundle/nsis/` |
 
 The goal and priorities are in [BRIEF.md](BRIEF.md), the design in [docs/DESIGN.md](docs/DESIGN.md) and the code in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## License
+
+[MIT](LICENSE). Made by [Clément Geyer](https://github.com/ClementGeyer), [@cge_dev](https://x.com/cge_dev) on X.

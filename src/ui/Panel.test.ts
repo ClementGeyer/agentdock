@@ -19,7 +19,7 @@ const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned
       marks: tally(projects ?? [], NOW),
       open: true,
       now: NOW,
-      settings: { ...DEFAULTS, pinned, colors: { "o/portfolio_2026": "teal" } },
+      settings: { ...DEFAULTS, pinned, colors: { "o/sample-portfolio": "teal" } },
       update: () => {},
     }),
   );
@@ -36,9 +36,10 @@ const seen = (html: string) =>
     .split("|")
     .filter(Boolean);
 
-const ASLEEP = ["portfolio_2026", "maison-verre-archive_2026", "client-intranet-and-booking_2026"].map(
-  (name) => ({ repo: `o/${name}`, url: `https://github.com/o/${name}` }),
-);
+const ASLEEP = ["sample-portfolio", "sample-archive", "sample-intranet-and-booking"].map((name) => ({
+  repo: `o/${name}`,
+  url: `https://github.com/o/${name}`,
+}));
 const BUSY = {
   repo: "o/busy",
   openIssues: [issue(1, ["in-progress"]), issue(2, ["in-progress"])],
