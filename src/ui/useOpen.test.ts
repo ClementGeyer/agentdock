@@ -1,36 +1,39 @@
-import { expect, test } from "vitest";
-import { AWAY, delay, follow, wantsOpen } from "./useOpen";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, test, vi } from "vitest";
+import { delay, useOpen } from "./useOpen";
 
-type Event = Parameters<typeof follow>[1];
-const after = (...events: Event[]) => events.reduce(follow, AWAY);
+const platform = vi.hoisted(() => ({ inApp: true }));
+vi.mock("../platform", () => ({
+  get inApp() {
+    return platform.inApp;
+  },
+  onAppEvent: () => () => {},
+}));
 
-test("opens while the pointer is on the bar", () => {
-  expect(wantsOpen(AWAY)).toBe(false);
-  expect(wantsOpen(after("enter"))).toBe(true);
-  expect(wantsOpen(after("enter", "leave"))).toBe(false);
+/** Says what the hook gives, in attributes. */
+function Probe({ pinned }: { pinned: boolean }) {
+  const { open, handlers } = useOpen(pinned, () => {});
+  return createElement("i", { title: open ? "open" : "closed", lang: Object.keys(handlers).join(" ") });
+}
+
+function draw(inApp: boolean, pinned = false) {
+  platform.inApp = inApp;
+  return renderToStaticMarkup(createElement(Probe, { pinned }));
+}
+
+test("opens 60 ms after the pointer arrives, closes 220 ms after it leaves, and at once when pinned", () => {
+  expect(delay(true, false)).toBe(60);
+  expect(delay(false, false)).toBe(220);
+  expect(delay(true, true)).toBe(0);
 });
 
-test("stays closed while the bar is dragged, and after it until the pointer leaves", () => {
-  expect(wantsOpen(after("enter", "press"))).toBe(false);
-  expect(wantsOpen(after("enter", "press", "drag"))).toBe(false);
-  const dropped = after("enter", "press", "drag", "release");
-  expect(wantsOpen(dropped)).toBe(false);
-  expect(wantsOpen(follow(dropped, "enter"))).toBe(false);
-  expect(wantsOpen(follow(follow(dropped, "leave"), "enter"))).toBe(true);
+test("starts closed, or open when pinned", () => {
+  expect(draw(true)).toContain('title="closed"');
+  expect(draw(true, true)).toContain('title="open"');
 });
 
-test("a press that did not move is not a drag", () => {
-  expect(wantsOpen(after("enter", "press", "release"))).toBe(true);
-});
-
-test("a press whose end was lost does not keep the dock closed", () => {
-  expect(wantsOpen(after("enter", "press", "leave", "enter"))).toBe(true);
-});
-
-test("a locked bar opens at once, an unlocked one leaves the time to press it", () => {
-  expect(delay(true, false, true)).toBe(60);
-  expect(delay(true, false, false)).toBe(300);
-  expect(delay(false, false, true)).toBe(220);
-  expect(delay(false, false, false)).toBe(220);
-  expect(delay(true, true, false)).toBe(0);
+test("the bar knows no press and no drag: Rust follows the pointer, or the mouse does in a browser", () => {
+  expect(draw(true)).toContain('lang=""');
+  expect(draw(false)).toContain('lang="onMouseEnter onMouseLeave"');
 });

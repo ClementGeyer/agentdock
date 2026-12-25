@@ -29,21 +29,31 @@
 - The window always has the size of the open panel (416 px wide, 760 px tall at most plus the gap) and lets clicks through around the closed bar. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
 - The page sends the real size of the bar and panel, the saved position and the screen with `dock_layout`. Rust keeps no setting of its own. Everything is computed from the screen's work area, which leaves out the taskbar, and checked again every 1.5 s.
 - `spot_for` places the bar first, then the panel, then the window around them. The window sits so that the bar is at its saved spot and the panel has room to open. It answers with two things in `dock:placed`: does the panel grow upward (`up`), and where is the bar along the panel (`pivot`: 0 left, 0.5 center, 1 right). `usePlacement.ts` gives them to CSS, which needs nothing else.
-- `live_rect` is the part that reacts: exactly the bar or the panel, plus the 12 px gap down to the edge it is anchored to, so that throwing the pointer against that edge works. A free bar has no such gap.
-- The gap is in two places that must agree: `--gap` in `styles.css` and `GAP` in `dock.rs`. So is the drag threshold: `DRAG_FROM` in `position.ts` and `dock.rs`.
+- `live_rect` is the part that reacts: exactly the bar or the panel, plus the 12 px gap up to the edge it is anchored to, so that throwing the pointer against that edge works.
+- The gap is in two places that must agree: `--gap` in `styles.css` and `GAP` in `dock.rs`.
 - `App.tsx` measures the bar and the panel and gives their sizes to CSS, which animates the edges of the surface between them. The left and right edges move separately, so the one the bar is pinned to never moves. The width of the bar is rounded to an even number: the bar and the panel can share a center, and half a pixel would make the words tremble. While the pointer holds the dock open, the surface never gets shorter: it would slip away from under the pointer and close.
-- The window and the page never move in the same frame. When the bar changes place inside the window (another direction, another pivot), Rust has the page hide the dock for 50 ms while the window jumps. When a free bar changes width, the window moves to keep its center and `shift` tells the page to glide the difference.
-
-### Position, drag and lock
-
-- `settings.position` is `null` by default: bottom right, unlocked. Otherwise it has an `anchor` (top, bottom, free), an `align` (left, center, right, free), two fractions of the work area and `locked`. See `src/domain/position.ts`. The monitor stays in `settings.screen`.
-- A snapped side is always at 12 px from its edge, on any screen and at any scale. Its fraction is saved, but only a free side reads it.
-- The bar moves under the pointer, so the page cannot track a drag. It only says when the button goes down and up on the closed bar (`dock_drag`). Rust then follows the cursor every 8 ms, and on Windows reads the button itself, so releasing it outside the window works too. The page keeps the bar at the same place inside the window meanwhile.
-- On release, `snap` turns the place of the bar into a position, Rust uses it at once and sends it in `dock:moved`, and the page saves it.
-- Rust refuses a press when the dock is open or locked.
-- `useOpen.ts` decides when the panel opens. Never while the button is down, nor after a drag until the pointer has left the bar. An unlocked bar waits 300 ms instead of 60: with 60, the panel was open before the button could go down, and only a closed bar can be dragged.
-- To try a drag without Windows, run the app on a virtual X screen (`Xvfb`, `openbox`, `xdotool`) inside `dbus-run-session`. WebKitGTK ignores `user-select` without its prefix, so a second drag there can start on selected text and never end. WebView2 is fine.
+- The window and the page never move in the same frame. When the bar changes place inside the window (another direction, another pivot), Rust has the page hide the dock for 50 ms while the window jumps. A bar that only changes size never moves the window: `spot_for` places the bar and the panel separately, against the same side.
+- `useOpen.ts` decides when the panel opens: 60 ms after `dock:pointer` says the pointer is in, at once when pinned. It closes 220 ms after the pointer has left.
 - `src/ui/Tooltip.tsx` draws the tooltips of the header icons inside the panel, because the window cuts native ones and `.surface` cuts what crosses its edge. CSS shows them on hover and keyboard focus. The component drops the pill below the icon when the left is too narrow, and hides it on Escape, which still closes the dock.
+
+### Position
+
+- `settings.position` is one of the five `PLACES` of `src/domain/position.ts`: an `anchor` (top, bottom) and an `align` (left, right, or center at the top only). It is `null` by default: bottom right. The monitor stays in `settings.screen`.
+- An earlier version let the bar be dragged, so saved settings can hold a `free` side, with `x` and `y` as fractions of the work area, and a `locked` field. They are turned into the nearest preset when read, never rejected, and the next save writes the preset alone:
+
+| Saved | Preset |
+| --- | --- |
+| `anchor: "free"` | Top when `y` < 0.5, else bottom. Then as below |
+| At the top, `align: "free"` | Left when `x` < 0.25, right when `x` > 0.75, else center |
+| At the bottom, `align: "free"` | Left when `x` < 0.5, else right |
+| At the bottom, `align: "center"` | Bottom right |
+| An unknown side, a fraction outside 0 to 1, a free side without its fraction | Bottom right |
+
+- `parsePosition` in `position.ts` and `preset` in `dock.rs` both do it and must agree. Their tests share the same table.
+
+### Trying it
+
+- To try the window without Windows, run the app on a virtual X screen (`Xvfb`, `openbox`, `xdotool`) inside `dbus-run-session`. The window never gets the keyboard there, so Escape has to be tried in a browser.
 - To measure smoothness, start a build with another `identifier` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334`, then record `requestAnimationFrame`. Expect one frame per screen refresh.
 
 ## Pitfalls
@@ -51,4 +61,4 @@
 - Workflow runs started by a comment carry the title of the issue or PR, not its number or branch.
 - Any comment starts a "Claude Code" run that is then skipped. Ignore skipped runs.
 - GitHub links a PR to its issue only when the PR targets the default branch.
-- The build shortens CSS values, even in custom properties: `--close: 260ms` ships as `.26s`. Code that reads a time goes through `milliseconds` in `usePlacement.ts`. `npm run dev` does not shorten, so the difference only shows in the built app.
+- The build shortens CSS values, even in custom properties: `--close: 260ms` ships as `.26s`. Code that reads one must expect both. `npm run dev` does not shorten, so the difference only shows in the built app.

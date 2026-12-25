@@ -133,11 +133,6 @@ button {
   --up: 1;
 }
 
-/* On the dock and not on the surface: the pointer can leave the bar when the edge of the screen stops it. */
-.dock[data-dragging] {
-  cursor: grabbing;
-}
-
 .surface {
   /* What the window has on each side of the panel, then what the panel has around the bar. */
   --side: calc((100% - var(--panel-width) - 2px) / 2);
@@ -372,16 +367,12 @@ header > .icon:first-child {
   margin-inline-start: -10px;
 }
 
-.lock[aria-pressed="true"] {
-  color: var(--muted);
-}
-
 .icon:hover {
   background: var(--raised);
   color: var(--text);
 }
 
-.icon[aria-pressed="true"]:not(.lock) {
+.icon[aria-pressed="true"] {
   color: var(--coding);
 }
 
@@ -851,15 +842,22 @@ header > .icon:first-child {
   outline-offset: 2px;
 }
 
+/* On two rows when the panel is too narrow, each one filled by its labels. */
 .choice {
   display: flex;
+  flex-wrap: wrap;
   padding: 2px;
   border-radius: 8px;
   background: var(--raised);
 }
 
+.choice label {
+  flex: auto;
+}
+
 .choice label span {
   display: block;
+  text-align: center;
   padding: 3px 12px;
   border-radius: 6px;
   font-size: 12px;

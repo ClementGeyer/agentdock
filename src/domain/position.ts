@@ -1,68 +1,41 @@
-/** Where the closed bar is parked in the work area of its screen. Rust turns it into pixels, in `dock.rs`. */
-export interface Position {
-  anchor: "top" | "bottom" | "free";
-  align: "left" | "center" | "right" | "free";
-  /** A fraction of the width: the left edge of the bar, its right edge, or its center when centered or free. Only read
-      when free: a snapped side is always 12 px from its edge. */
-  x: number;
-  /** The center of the bar as a fraction of the height. Only read when the anchor is free. */
-  y: number;
-  /** A locked bar cannot be dragged. */
-  locked: boolean;
-}
-
-type Place = Omit<Position, "locked">;
-
-/** The places the settings offer. The first one is the default. */
+/** The places the settings offer, in that order, always 12 px inside the work area of the screen. The first one is the
+    default. Rust turns them into pixels, in `dock.rs`. */
 export const PLACES = {
-  "bottom-right": { anchor: "bottom", align: "right", x: 1, y: 1 },
-  "top-center": { anchor: "top", align: "center", x: 0.5, y: 0 },
-} satisfies Record<string, Place>;
+  "bottom-right": { anchor: "bottom", align: "right" },
+  "bottom-left": { anchor: "bottom", align: "left" },
+  "top-right": { anchor: "top", align: "right" },
+  "top-left": { anchor: "top", align: "left" },
+  "top-center": { anchor: "top", align: "center" },
+} as const;
 
 export type PlaceName = keyof typeof PLACES;
+export type Position = (typeof PLACES)[PlaceName];
 
-/** Null is the default place, unlocked. */
-export const isLocked = (position: Position | null) => position?.locked ?? false;
-
-/** Moves the bar without touching its lock. */
-export const moveTo = (position: Position | null, place: Place): Position => ({
-  ...place,
-  locked: isLocked(position),
-});
-
-/** Locks or unlocks the bar without moving it. */
-export const lock = (position: Position | null, locked: boolean): Position => ({
-  ...(position ?? PLACES["bottom-right"]),
-  locked,
-});
-
-/** The offered place where the bar is, or null when it was dragged elsewhere. */
-export function placeName(position: Position | null): PlaceName | null {
-  const { anchor, align } = position ?? PLACES["bottom-right"];
-  if (anchor === "bottom" && align === "right") return "bottom-right";
-  if (anchor === "top" && align === "center") return "top-center";
-  return null;
-}
+/** Null is the default place. */
+export const placeName = (position: Position | null): PlaceName =>
+  position ? (`${position.anchor}-${position.align}` as PlaceName) : "bottom-right";
 
 const isFraction = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1;
 
-/** What was saved, or the default place when it makes no sense. The lock is kept either way. */
-export function parsePosition(saved: unknown): Position | null {
-  if (typeof saved !== "object" || saved === null) return null;
-  const { anchor, align, x, y, ...rest } = saved as Partial<Record<keyof Position, unknown>>;
-  const locked = rest.locked === true;
-  if (
-    (anchor === "top" || anchor === "bottom" || anchor === "free") &&
-    (align === "left" || align === "center" || align === "right" || align === "free") &&
-    isFraction(x) &&
-    isFraction(y)
-  ) {
-    return { anchor, align, x, y, locked };
+/** The place nearest to what was saved, or the default one when it makes no sense. When the bar could be dragged, a side
+    could also be `free`, at a fraction of the work area. `preset` in `dock.rs` does the same. */
+function nearest(saved: Partial<Record<"anchor" | "align" | "x" | "y", unknown>>): PlaceName {
+  const { anchor, align, x, y } = saved;
+  // Only a free side needs its fraction, but a wrong one never makes sense.
+  if ((x !== undefined && !isFraction(x)) || (y !== undefined && !isFraction(y))) return "bottom-right";
+
+  const free = align === "free" && x !== undefined;
+  if (anchor === "top" || (anchor === "free" && y !== undefined && y < 0.5)) {
+    if (align === "center" || (free && x >= 0.25 && x <= 0.75)) return "top-center";
+    if (align === "left" || (free && x < 0.5)) return "top-left";
+    if (align === "right" || free) return "top-right";
   }
-  return { ...PLACES["bottom-right"], locked };
+  if (anchor === "bottom" || (anchor === "free" && y !== undefined)) {
+    if (align === "left" || (free && x < 0.5)) return "bottom-left";
+  }
+  return "bottom-right";
 }
 
-/** How far the pointer moves, in logical pixels, before a press becomes a drag. As in `dock.rs`. */
-const DRAG_FROM = 5;
-
-export const isDrag = (dx: number, dy: number) => Math.hypot(dx, dy) >= DRAG_FROM;
+/** Never fails. Null, the default, when nothing was saved. */
+export const parsePosition = (saved: unknown): Position | null =>
+  typeof saved === "object" && saved !== null ? PLACES[nearest(saved)] : null;

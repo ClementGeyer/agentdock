@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { ago, check, issue, NOW, pull, repo } from "../domain/fixtures";
-import { lock } from "../domain/position";
+import { PLACES, type PlaceName } from "../domain/position";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
 import { DEFAULTS, type Settings } from "../state/settings";
@@ -10,12 +10,7 @@ import { Panel } from "./Panel";
 import { SettingsView } from "./SettingsView";
 import { AsleepIcon, DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
 
-const draw = (
-  repos: Parameters<typeof repo>[0][] | null,
-  sample = false,
-  pinned = false,
-  position: Settings["position"] = null,
-) => {
+const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned = false) => {
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
   return renderToStaticMarkup(
     createElement(Panel, {
@@ -24,7 +19,7 @@ const draw = (
       marks: tally(projects ?? [], NOW),
       open: true,
       now: NOW,
-      settings: { ...DEFAULTS, pinned, position, colors: { "o/portfolio_2026": "teal" } },
+      settings: { ...DEFAULTS, pinned, colors: { "o/portfolio_2026": "teal" } },
       update: () => {},
     }),
   );
@@ -105,18 +100,18 @@ test("the header icons say what they do in a pill of the panel, never in a nativ
       return [/aria-label="([^"]+)"/.exec(button)?.[1], /aria-pressed="([^"]+)"/.exec(button)?.[1], words];
     });
   expect(icons(draw(ASLEEP))).toEqual([
-    ["Lock position", "false", "Lock position"],
     ["Keep open", "false", "Keep open"],
     ["Settings", undefined, "Settings"],
   ]);
-  expect(icons(draw(ASLEEP, false, true, lock(null, true)))).toEqual([
-    ["Unlock position", "true", "Unlock position"],
+  expect(icons(draw(ASLEEP, false, true))).toEqual([
     ["Keep open", "true", "Close when the pointer leaves"],
     ["Settings", undefined, "Settings"],
   ]);
+  // No other button.
+  expect(count(header(draw(ASLEEP)), "<button")).toBe(2);
 });
 
-test("the settings offer two places and the lock, and no side of the screen", () => {
+test("the settings offer five places, with the right one checked, and no lock", () => {
   const settings = (position: Settings["position"]) => {
     const html = renderToStaticMarkup(
       createElement(SettingsView, {
@@ -127,14 +122,22 @@ test("the settings offer two places and the lock, and no side of the screen", ()
       }),
     );
     expect(html).toContain("<legend>Position</legend>");
-    expect(html).not.toContain("Side of the screen");
-    const places = html.matchAll(/<input type="radio"([^>]*)\/><span>([^<]+)</g);
-    const locked = /Lock position.*?aria-checked="([^"]+)"/.exec(html)?.[1];
-    return [...[...places].map(([, input, label]) => [label, input?.includes('checked=""')]), locked];
+    expect(html).not.toMatch(/\block|drag|Side of the screen/i);
+    const places = [...html.matchAll(/<input type="radio"([^>]*)\/><span>([^<]+)</g)];
+    expect(places.map(([, , label]) => label)).toEqual([
+      "Bottom right",
+      "Bottom left",
+      "Top right",
+      "Top left",
+      "Top center",
+    ]);
+    return places.filter(([, input]) => input?.includes('checked=""')).map(([, , label]) => label);
   };
-  const free = { anchor: "free", align: "free", x: 0.4, y: 0.4, locked: true } as const;
-  const top = { anchor: "top", align: "center", x: 0.5, y: 0, locked: false } as const;
-  expect(settings(null)).toEqual([["Bottom right", true], ["Top center", false], "false"]);
-  expect(settings(top)).toEqual([["Bottom right", false], ["Top center", true], "false"]);
-  expect(settings(free)).toEqual([["Bottom right", false], ["Top center", false], "true"]);
+  expect(settings(null)).toEqual(["Bottom right"]);
+  const checked = (name: PlaceName) => settings(PLACES[name]);
+  expect(checked("bottom-right")).toEqual(["Bottom right"]);
+  expect(checked("bottom-left")).toEqual(["Bottom left"]);
+  expect(checked("top-right")).toEqual(["Top right"]);
+  expect(checked("top-left")).toEqual(["Top left"]);
+  expect(checked("top-center")).toEqual(["Top center"]);
 });

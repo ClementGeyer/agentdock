@@ -1,12 +1,11 @@
 import { type Ref, useState } from "react";
 import { isCrowded, isIdle } from "../domain/fold";
-import { isLocked, lock } from "../domain/position";
 import { segments, type Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
 import { isFollowed, type useDock } from "../state/useDock";
 import { Crayon } from "./controls";
-import { BackIcon, LockIcon, PinIcon, SettingsIcon, UnlockIcon } from "./icons";
+import { BackIcon, PinIcon, SettingsIcon } from "./icons";
 import { Problem } from "./Problem";
 import { ProjectSection } from "./ProjectSection";
 import { ProjectView } from "./ProjectView";
@@ -44,8 +43,6 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
   const busy = (projects ?? []).filter((p) => !isIdle(p, now));
   const idle = (projects ?? []).filter((p) => isIdle(p, now));
   const crowded = isCrowded(busy);
-  const locked = isLocked(settings.position);
-  const lockLabel = locked ? "Unlock position" : "Lock position";
   // The most urgent one.
   const lead = marks[0];
 
@@ -134,17 +131,6 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
             {dock.sample && !lead && <span className="sample">Sample data</span>}
           </div>
         )}
-        <Tooltip label={lockLabel}>
-          <button
-            type="button"
-            className="icon lock"
-            aria-pressed={locked}
-            aria-label={lockLabel}
-            onClick={() => update({ position: lock(settings.position, !locked) })}
-          >
-            {locked ? <UnlockIcon /> : <LockIcon />}
-          </button>
-        </Tooltip>
         <Tooltip label={settings.pinned ? "Close when the pointer leaves" : "Keep open"}>
           <button
             type="button"
