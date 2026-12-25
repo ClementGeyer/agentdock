@@ -24,8 +24,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             github::github_query,
             github::github_runs,
-            dock::dock_layout,
-            dock::dock_drag
+            dock::dock_layout
         ])
         .run(tauri::generate_context!())
         .expect("agentdock could not start");

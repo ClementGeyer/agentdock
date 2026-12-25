@@ -17,18 +17,6 @@ const icon = (children: ReactNode) => () => (
 );
 
 export const PinIcon = icon(<path d="M6 2.5h4l-.6 4 2.1 2.3H4.5l2.1-2.3L6 2.5ZM8 8.8v4.7" />);
-export const LockIcon = icon(
-  <>
-    <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
-  </>,
-);
-export const UnlockIcon = icon(
-  <>
-    <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-    <path d="M5.5 7V5a2.5 2.5 0 0 1 4.9-.7" />
-  </>,
-);
 export const SettingsIcon = icon(
   <>
     <path d="M2.5 5h5M11.5 5h2M2.5 11h2M8.5 11h5" />

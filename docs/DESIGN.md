@@ -75,23 +75,21 @@ Collapsed: a Dynamic Island bar, at the bottom right by default: 12 px from the 
 
 No names and no headline.
 
-The bar can be dragged anywhere inside the work area, on any screen, and always stays 12 px away from its edges. Dropped within 24 px of an edge, a corner or the center, it snaps there. Dragging starts after 5 px, with the `grabbing` cursor, and the panel does not open until the pointer has left the bar. "Lock position", in the header and in the settings, parks it.
+The bar stays where the settings put it: one of five places, always 12 px inside the work area of its screen. It opens toward the free space:
 
-The bar opens toward the free space:
-
-| | The panel |
+| Position | The panel |
 | --- | --- |
-| At the bottom, or free in the lower half | Grows upward from the bottom edge of the bar |
-| At the top, or free in the upper half | Grows downward from its top edge |
-| On the right half | Shares the right edge of the bar |
-| On the left half | Shares its left edge |
-| Snapped to the center | Shares its center |
+| Bottom right, by default | Grows upward from the bottom edge of the bar, shares its right edge |
+| Bottom left | Grows upward, shares the left edge |
+| Top right | Grows downward from the top edge of the bar, shares its right edge |
+| Top left | Grows downward, shares the left edge |
+| Top center | Grows downward, shares the center |
 
-An active capsule that gets wider or narrower keeps the side it is snapped to. Free, it keeps its center.
+What the bar shares with the panel stays still when an active capsule gets wider or narrower.
 
 Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is. From top to bottom:
 
-- A 52 px header with a divider under it. Busy: the icons and counts of the bar, then the most urgent one in words ("1 task needs you"). Everything asleep: the crescent, "All asleep" and the count under it. Then the icons: Lock, Pin, Settings. A locked padlock is `--muted`, a pressed pin is amber.
+- A 52 px header with a divider under it. Busy: the icons and counts of the bar, then the most urgent one in words ("1 task needs you"). Everything asleep: the crescent, "All asleep" and the count under it. Then the icons: Pin, Settings. A pressed pin is amber.
 - One block per busy project.
 - "3 asleep", then one 32 px row per asleep project: crescent, project dot, name, "Asleep". A row never wraps, a long name is cut.
 
@@ -103,9 +101,8 @@ Text stays readable at 100% to 200% Windows scaling.
 
 - The dock is one surface. The bar grows into the panel, toward the free space, and shrinks back: never two shapes crossing.
 - Only the edges of the surface move. What is inside keeps its size and its place on the screen, and so do the edges the bar and the panel share.
-- While dragged, the bar follows the pointer exactly, without easing.
 - Words leave before the edge reaches them and arrive once there is room.
-- Fast start, long soft landing, no bounce: `--glide`, 340 ms to open, 260 ms to close. It starts 60 ms after the pointer arrives when the bar is locked, 300 ms when it is not, to leave the time to press it.
+- Fast start, long soft landing, no bounce: `--glide`, 340 ms to open, 260 ms to close. It starts 60 ms after the pointer arrives, and 220 ms after it leaves.
 - On the four state icons, only light changes, never the place: the working bars breathe (1.6 s) while something really runs, the outer ring of the beacon pulses (2.4 s). Done, asleep and a queue alone are still.
 - With reduced motion, everything happens at once and nothing loops.
 
@@ -121,6 +118,6 @@ Text stays readable at 100% to 200% Windows scaling.
 - `.counter`: the queue, or older work, as a number that opens on click
 - `.asleep-row`: a project with nothing to show, on one row
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
-- `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. The crayon only shows while the pointer is on its band or row, or when the keyboard is on it
+- `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. A choice too long for one row wraps onto two, still at 12 px. The crayon only shows while the pointer is on its band or row, or when the keyboard is on it
 - `Tooltip`: the words of a header icon, in a pill inside the panel that opens to the left of the icon. Never a native `title` there: the edge of the window cuts it
 - `.setting`, `.choice`, `.button`, `.problem` in `src/styles.css`

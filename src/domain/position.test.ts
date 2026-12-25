@@ -1,52 +1,84 @@
 import { expect, test } from "vitest";
-import { isDrag, isLocked, lock, moveTo, PLACES, type Position, parsePosition, placeName } from "./position";
+import { PLACES, type PlaceName, parsePosition, placeName } from "./position";
 
-const FREE: Position = { anchor: "free", align: "left", x: 0.1, y: 0.4, locked: true };
+const NAMES = Object.keys(PLACES) as PlaceName[];
 
-test("a press becomes a drag at 5 px, in any direction", () => {
-  expect(isDrag(4.9, 0)).toBe(false);
-  expect(isDrag(3, 3)).toBe(false);
-  expect(isDrag(5, 0)).toBe(true);
-  expect(isDrag(0, -5)).toBe(true);
-  expect(isDrag(-3, 4)).toBe(true);
+test("a preset comes back as it was, with or without the old lock and fractions", () => {
+  expect(NAMES).toHaveLength(5);
+  for (const name of NAMES) {
+    const place = PLACES[name];
+    expect(parsePosition(place)).toEqual(place);
+    for (const locked of [true, false, "yes"]) {
+      expect(parsePosition({ ...place, x: 1, y: 0, locked })).toEqual(place);
+    }
+  }
 });
 
-test("a saved position comes back as it was, unlocked unless it says so", () => {
-  expect(parsePosition(FREE)).toEqual(FREE);
-  const { locked: _locked, ...place } = FREE;
-  expect(parsePosition(place)).toEqual({ ...FREE, locked: false });
-  expect(parsePosition({ ...FREE, locked: "yes" })).toEqual({ ...FREE, locked: false });
-  expect(parsePosition(null)).toBeNull();
-  expect(parsePosition(undefined)).toBeNull();
+// The same table as in `dock.rs`.
+test.each<[string, string, number, number, PlaceName]>([
+  // Its fractions do not matter when no side is free.
+  ["bottom", "right", 0.1, 0.1, "bottom-right"],
+  ["bottom", "left", 0.9, 0.1, "bottom-left"],
+  ["top", "right", 0.1, 0.9, "top-right"],
+  ["top", "left", 0.9, 0.9, "top-left"],
+  ["top", "center", 0.1, 0.9, "top-center"],
+  ["bottom", "center", 0.1, 0.1, "bottom-right"],
+  // Free along the bottom or the top edge.
+  ["bottom", "free", 0.49, 1, "bottom-left"],
+  ["bottom", "free", 0.5, 1, "bottom-right"],
+  ["top", "free", 0.24, 0, "top-left"],
+  ["top", "free", 0.25, 0, "top-center"],
+  ["top", "free", 0.75, 0, "top-center"],
+  ["top", "free", 0.76, 0, "top-right"],
+  // Free along the left or the right edge, or down the center.
+  ["free", "left", 0, 0.49, "top-left"],
+  ["free", "left", 0, 0.5, "bottom-left"],
+  ["free", "right", 1, 0.49, "top-right"],
+  ["free", "right", 1, 0.5, "bottom-right"],
+  ["free", "center", 0.5, 0.49, "top-center"],
+  ["free", "center", 0.5, 0.5, "bottom-right"],
+  // Free both ways.
+  ["free", "free", 0.24, 0.49, "top-left"],
+  ["free", "free", 0.25, 0.49, "top-center"],
+  ["free", "free", 0.75, 0, "top-center"],
+  ["free", "free", 0.76, 0.49, "top-right"],
+  ["free", "free", 0.49, 0.5, "bottom-left"],
+  ["free", "free", 0.5, 1, "bottom-right"],
+])("from the draggable version, %s and %s at %d, %d becomes %s", (anchor, align, x, y, name) => {
+  for (const locked of [true, false]) {
+    expect(parsePosition({ anchor, align, x, y, locked })).toEqual(PLACES[name]);
+  }
 });
 
-test("a place that makes no sense becomes the default one, and only the lock is kept", () => {
+test("nothing saved is the default place", () => {
+  for (const nothing of [null, undefined, 7, "top"]) expect(parsePosition(nothing)).toBeNull();
+  expect(placeName(null)).toBe("bottom-right");
+});
+
+test("a position that makes no sense becomes the bottom right", () => {
+  const saved = { anchor: "top", align: "left", x: 0.1, y: 0.3, locked: true };
+  expect(parsePosition(saved)).toEqual(PLACES["top-left"]);
   const wrong = [
     { x: 1.1 },
-    { y: -0.1 },
+    { x: null },
     { x: Number.NaN },
-    { y: "0.5" },
+    { y: -0.1 },
+    { y: "0.3" },
     { anchor: "middle" },
+    { anchor: null },
     { align: "up" },
+    { align: 1 },
+    // A free side is nowhere without its fraction.
+    { anchor: "free", y: undefined },
+    { align: "free", x: undefined },
   ];
   for (const change of wrong) {
-    expect(parsePosition({ ...FREE, ...change })).toEqual({ ...PLACES["bottom-right"], locked: true });
+    expect(parsePosition({ ...saved, ...change }), JSON.stringify(change)).toEqual(PLACES["bottom-right"]);
   }
-  expect(parsePosition({})).toEqual({ ...PLACES["bottom-right"], locked: false });
+  for (const empty of [{}, [], { locked: true }])
+    expect(parsePosition(empty)).toEqual(PLACES["bottom-right"]);
 });
 
-test("the settings know the places they offer, and no other", () => {
-  expect(placeName(null)).toBe("bottom-right");
-  expect(placeName(moveTo(FREE, PLACES["bottom-right"]))).toBe("bottom-right");
-  expect(placeName(moveTo(null, PLACES["top-center"]))).toBe("top-center");
-  expect(placeName(FREE)).toBeNull();
-  expect(placeName({ ...FREE, anchor: "bottom" })).toBeNull();
-});
-
-test("moving keeps the lock, and locking keeps the place", () => {
-  expect(moveTo(FREE, PLACES["top-center"]).locked).toBe(true);
-  expect(moveTo(null, PLACES["top-center"]).locked).toBe(false);
-  expect(lock(FREE, false)).toEqual({ ...FREE, locked: false });
-  expect(lock(null, true)).toEqual({ ...PLACES["bottom-right"], locked: true });
-  expect([isLocked(null), isLocked(FREE)]).toEqual([false, true]);
+test("the settings know the name of every place", () => {
+  expect(NAMES.map((name) => placeName(PLACES[name]))).toEqual(NAMES);
 });

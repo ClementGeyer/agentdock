@@ -1,7 +1,6 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isIdle } from "./domain/fold";
 import { colorNewProjects } from "./domain/identity";
-import { isLocked, type Position } from "./domain/position";
 import { tally } from "./domain/tally";
 import { onAppEvent, setDockLayout } from "./platform";
 import { useSettings } from "./state/settings";
@@ -28,19 +27,12 @@ export function App() {
   const [settings, update] = useSettings();
   const dock = useDock(settings);
   const unpin = useCallback(() => update({ pinned: false }), [update]);
-  const { open, dragging, handlers } = useOpen(settings.pinned, isLocked(settings.position), unpin);
+  const { open, handlers } = useOpen(settings.pinned, unpin);
   const now = useNow(open);
   useNotifications(dock.projects, settings.notifications);
   useEffect(
     () => onAppEvent("dock:toggle", () => update({ pinned: !settings.pinned })),
     [settings.pinned, update],
-  );
-  useEffect(
-    () =>
-      onAppEvent<[Position, number | null]>("dock:moved", ([position, screen]) =>
-        update({ position, screen }),
-      ),
-    [update],
   );
   useEffect(() => {
     const colors = colorNewProjects(dock.projects?.map((p) => p.repo) ?? [], settings.colors);
@@ -50,7 +42,7 @@ export function App() {
   const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const tallest = useRef(0);
-  const { up, pivot, shown } = usePlacement(settings.position, surface);
+  const { up, pivot, shown } = usePlacement(settings.position);
 
   // The surface moves between the real sizes of the bar and the panel, and Rust needs them to follow the pointer.
   useLayoutEffect(() => {
@@ -95,7 +87,6 @@ export function App() {
       data-open={open || undefined}
       data-up={up || undefined}
       data-hidden={!shown || undefined}
-      data-dragging={dragging || undefined}
       style={{ "--pivot": pivot } as CSSProperties}
     >
       <div className="surface" ref={surface} {...handlers}>

@@ -1,9 +1,17 @@
 import { expect, test } from "vitest";
-import { milliseconds } from "./usePlacement";
+import { PLACES, type PlaceName } from "../domain/position";
+import { previewPlacement } from "./usePlacement";
 
-test("reads a CSS time as written in the styles and as shortened by the build", () => {
-  expect(milliseconds("260ms")).toBe(260);
-  expect(milliseconds(".26s")).toBe(260);
-  expect(milliseconds(" 260ms ")).toBe(260);
-  expect(milliseconds("1s")).toBe(1000);
+test.each<[PlaceName, boolean, number]>([
+  ["bottom-right", true, 1],
+  ["bottom-left", true, 0],
+  ["top-right", false, 1],
+  ["top-left", false, 0],
+  ["top-center", false, 0.5],
+])("in a browser, the dock opens as it would from the %s", (name, up, pivot) => {
+  expect(previewPlacement(PLACES[name])).toEqual({ up, pivot, shown: true });
+});
+
+test("in a browser, the default is the bottom right", () => {
+  expect(previewPlacement(null)).toEqual(previewPlacement(PLACES["bottom-right"]));
 });

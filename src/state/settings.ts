@@ -3,7 +3,7 @@ import type { ProjectColors } from "../domain/identity";
 import { type Position, parsePosition } from "../domain/position";
 
 export interface Settings {
-  /** Null is the default: bottom right, unlocked. */
+  /** Null is the default: bottom right. */
   position: Position | null;
   /** Screens are counted from left to right. Null is the main one. */
   screen: number | null;
