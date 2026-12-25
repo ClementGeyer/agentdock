@@ -50,14 +50,7 @@ export const DoneIcon = status(
   </>,
 );
 
-/** A slim crescent with a faint halo. */
+/** A plump crescent moon. No ring around it and no thin arc: at 14 px they read as a spinner. */
 export const AsleepIcon = status(
-  <>
-    <circle cx="8" cy="8" r="5.5" fill="#A1A7B3" fillOpacity="0.09" />
-    <path
-      d="M7.05 4.53A3.6 3.6 0 1 0 10.62 10.47A3.5 3.5 0 0 1 7.05 4.53Z"
-      fill="#C8CDD6"
-      fillOpacity="0.86"
-    />
-  </>,
+  <path d="M7.65 2.80A5.70 5.70 0 1 0 13.19 8.84A4.20 4.20 0 0 1 7.65 2.80Z" fill="#D0D7E3" />,
 );
