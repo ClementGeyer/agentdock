@@ -1,11 +1,11 @@
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { useEffect, useState } from "react";
-import { PLACES, type PlaceName, placeName } from "../domain/position";
 import { countScreens, inApp } from "../platform";
 import type { Settings } from "../state/settings";
 import type { Updater } from "../state/useUpdater";
 import { Choice, Toggle } from "./controls";
 import { NextIcon } from "./icons";
+import { PositionRow } from "./PositionRow";
 import { VersionRow } from "./VersionRow";
 
 interface Props {
@@ -35,19 +35,8 @@ export function SettingsView({ settings, followed, updater, update, onRepos }: P
   useEffect(() => void countScreens().then(setScreens), []);
 
   return (
-    <div className="settings">
-      <Choice<PlaceName>
-        name="Position"
-        value={placeName(settings.position)}
-        options={[
-          { value: "bottom-right", label: "Bottom right" },
-          { value: "bottom-left", label: "Bottom left" },
-          { value: "top-right", label: "Top right" },
-          { value: "top-left", label: "Top left" },
-          { value: "top-center", label: "Top center" },
-        ]}
-        onChange={(place) => update({ position: PLACES[place] })}
-      />
+    <div className="settings settings-dock">
+      <PositionRow position={settings.position} update={update} />
       {screens > 1 && (
         <Choice<number | null>
           name="Screen"
@@ -68,13 +57,6 @@ export function SettingsView({ settings, followed, updater, update, onRepos }: P
         hint="Only when something is blocked, fails or is merged"
       >
         Notifications
-      </Toggle>
-      <Toggle
-        on={settings.sample}
-        onChange={(sample) => update({ sample })}
-        hint="A pretend team at work, to try the dock"
-      >
-        Sample data
       </Toggle>
       <button type="button" className="setting setting-link" onClick={onRepos}>
         Followed repos

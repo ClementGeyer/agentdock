@@ -58,6 +58,7 @@ The closed bar and the top of the panel sum everything up in three states at mos
 | `--divider` | `#6E7785` | Dividers between the counts of the bar, at 0.7 |
 | `--line` | `#3A3F4A` | Hairlines and dividers |
 | `--line-dim` | `#26282E` | Top edge of the tray |
+| `--hairline` | `#6E7785` at 0.22 | Between the rows of the settings |
 | `--control-line` | `#A6AEBC` | Outline of buttons, fields and tooltips |
 | `--silver` | `#C8CDD6` | Outline of buttons and fields under the pointer |
 | `--focus` | `#E6EBF2` | 2 px keyboard focus ring, everywhere |
@@ -65,7 +66,7 @@ The closed bar and the top of the panel sum everything up in three states at mos
 | `--muted` | `#A1A7B3` | Second level: reasons, the words of the asleep pill |
 | `--faint` | `#8A909C` | Third level: times, references, hints |
 
-Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `styles.test.ts` checks it. No glow, no shadow.
+Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `styles.test.ts` checks it. The empty corners of the small screen in the settings are quieter on purpose: the chosen one is solid, and named in words next to it. No glow, no shadow.
 
 ## Layout & responsive
 
@@ -76,7 +77,7 @@ Collapsed: a Dynamic Island bar, at the bottom right by default: 12 px from the 
 
 No names and no headline.
 
-The bar stays where the settings put it: one of five places, always 12 px inside the work area of its screen. It opens toward the free space:
+The bar stays where the settings put it: one of the four corners, always 12 px inside the work area of its screen. It opens toward the free space:
 
 | Position | The panel |
 | --- | --- |
@@ -84,19 +85,29 @@ The bar stays where the settings put it: one of five places, always 12 px inside
 | Bottom left | Grows upward, shares the left edge |
 | Top right | Grows downward from the top edge of the bar, shares its right edge |
 | Top left | Grows downward, shares the left edge |
-| Top center | Grows downward, shares the center |
 
 What the bar shares with the panel stays still when an active capsule gets wider or narrower.
 
 Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is. From top to bottom:
 
-- A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
+- A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
 - One block per busy project.
 - "3 asleep", then one 32 px row per asleep project: crescent, project dot, name, "Asleep". A row never wraps, a long name is cut.
 
 On a full task line, the AI, its model and, when configured, its effort (`Claude Opus 5.6 · xhigh`) sit on their own line under the progress track, in 11 px `--faint`, so the status and the current step keep the width of their row, next to the step count and the reference. Without an AI, that line is not there. One-row lines and tasks that need Clément only name the AI, on the title row.
 
 Text stays readable at 100% to 200% Windows scaling.
+
+### Settings
+
+Opening Settings never resizes or moves the dock: it keeps the height of the work view, and so does Followed repos, which opens from it. When that height is too small, the rows scroll inside, under the header. The page of a project has its own height.
+
+The header has Back, "Settings" and Pin, at the same 52 px. Then one row per setting, with a hairline between them:
+
+- Position: the name of the chosen corner under the title, in 12 px `--muted`. On the right, level with the switches, a flat miniature of the screen: 108 × 66 px, 7 px corners, `--block` fill, outline `#6E7785` at 0.45. No wallpaper, taskbar or icon. Each quarter of it selects its corner, with a 20 × 6 px pill in it: solid `--text` for the chosen one, a quiet outline (`#6E7785` at 0.35) for the others, brighter under the pointer. The arrow keys go to the corner on their side.
+- Screen, only with more than one.
+- Start with Windows, Notifications, Followed repos.
+- The version, always on the bottom edge of the panel, so that a tall panel ends on something.
 
 ## Motion
 
@@ -119,6 +130,7 @@ Text stays readable at 100% to 200% Windows scaling.
 - `.counter`: the queue, or older work, as a number that opens on click
 - `.asleep-row`: a project with nothing to show, on one row
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
+- `PositionRow`: the miniature screen of the settings, where a click on a corner puts the bar there
 - `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. A choice too long for one row wraps onto two, still at 12 px. The crayon only shows while the pointer is on its band or row, or when the keyboard is on it
 - `Tooltip`: the words of a header icon, in a pill inside the panel that opens to the left of the icon. Never a native `title` there: the edge of the window cuts it
 - `VersionRow`: the last row of the settings. The version, then words or a button, never both. Its height does not change

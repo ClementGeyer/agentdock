@@ -68,3 +68,13 @@ test("the closed bar is as wide as its content", () => {
   expect(rules[0]).toContain("padding: 0 12px;");
   for (const rule of rules) expect(rule).not.toContain("min-width");
 });
+
+test("settings keep the height of the work view and scroll inside it, with the version at the bottom", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule(".panel[data-locked]")).toContain("height: var(--locked-height);");
+  expect(css).toMatch(/\.panel \{[^}]*max-height: calc\(100vh/);
+  expect(rule(".scroll")).toContain("overflow-y: auto;");
+  expect(rule(".settings-dock")).toContain("flex: 1 0 auto;");
+  expect(rule(".setting-version")).toContain("margin-top: auto;");
+  expect(rule(".settings-dock > .setting + .setting")).toContain("border-top: 1px solid var(--hairline);");
+});

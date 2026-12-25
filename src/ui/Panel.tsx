@@ -1,4 +1,4 @@
-import { type Ref, useState } from "react";
+import type { Ref } from "react";
 import { isCrowded, isIdle } from "../domain/fold";
 import { segments, type Tally } from "../domain/tally";
 import { openLink } from "../platform";
@@ -17,7 +17,10 @@ import { AsleepIcon } from "./StatusIcons";
 import { Tooltip } from "./Tooltip";
 import { allAsleepLabel, asleepLabel } from "./words";
 
-type View = "work" | "settings" | "repos" | { project: string };
+export type View = "work" | "settings" | "repos" | { project: string };
+
+/** Settings, and the page it leads to, keep the height the panel had on the work view. */
+export const keepsHeight = (view: View) => view === "settings" || view === "repos";
 
 interface Props {
   ref: Ref<HTMLElement>;
@@ -28,10 +31,11 @@ interface Props {
   settings: Settings;
   updater: Updater;
   update: (change: Partial<Settings>) => void;
+  view: View;
+  setView: (view: View) => void;
 }
 
-export function Panel({ ref, dock, marks, open, now, settings, updater, update }: Props) {
-  const [view, setView] = useState<View>("work");
+export function Panel({ ref, dock, marks, open, now, settings, updater, update, view, setView }: Props) {
   const { projects, error } = dock;
   const { colors } = settings;
   // Falls back to the list when the project is gone.
@@ -97,7 +101,13 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update }
   };
 
   return (
-    <section className="panel" ref={ref} inert={!open} aria-label="agentdock">
+    <section
+      className="panel"
+      ref={ref}
+      inert={!open}
+      aria-label="agentdock"
+      data-locked={keepsHeight(view) || undefined}
+    >
       <header>
         {title ? (
           <>
@@ -138,7 +148,8 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update }
           </Tooltip>
         )}
       </header>
-      <div className="scroll">
+      {/* The key: each page starts at its top, wherever the last one was scrolled to. */}
+      <div className="scroll" key={typeof view === "string" ? view : view.project}>
         {error && !title && (
           <Problem error={error} syncedAt={dock.syncedAt} now={now} onRetry={dock.refresh} />
         )}

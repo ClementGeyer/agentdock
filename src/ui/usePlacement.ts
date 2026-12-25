@@ -5,7 +5,7 @@ import { inApp, onAppEvent } from "../platform";
 interface Placement {
   /** The panel grows upward from the bar. */
   up: boolean;
-  /** Where the bar is along the panel: 0 at its left edge, 0.5 at its center, 1 at its right edge. */
+  /** Where the bar is along the panel: 0 at its left edge, 1 at its right edge. */
   pivot: number;
   /** Hidden while the bar changes place inside its window, which would show it at the wrong place for a frame. */
   shown: boolean;
@@ -13,8 +13,7 @@ interface Placement {
 
 /** In a browser there is no screen to be placed on: the dock only opens in the right direction. */
 export function previewPlacement(position: Position | null): Placement {
-  const pivots = { left: 0, center: 0.5, right: 1 };
-  return { up: position?.anchor !== "top", pivot: pivots[position?.align ?? "right"], shown: true };
+  return { up: position?.anchor !== "top", pivot: position?.align === "left" ? 0 : 1, shown: true };
 }
 
 /** Where the dock is in its window. Only Rust knows, because it depends on the screen. */

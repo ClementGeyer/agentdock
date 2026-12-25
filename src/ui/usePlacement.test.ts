@@ -7,7 +7,6 @@ test.each<[PlaceName, boolean, number]>([
   ["bottom-left", true, 0],
   ["top-right", false, 1],
   ["top-left", false, 0],
-  ["top-center", false, 0.5],
 ])("in a browser, the dock opens as it would from the %s", (name, up, pivot) => {
   expect(previewPlacement(PLACES[name])).toEqual({ up, pivot, shown: true });
 });

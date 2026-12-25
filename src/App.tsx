@@ -8,7 +8,7 @@ import { useDock } from "./state/useDock";
 import { useNotifications } from "./state/useNotifications";
 import { useUpdater } from "./state/useUpdater";
 import { Bar } from "./ui/Bar";
-import { Panel } from "./ui/Panel";
+import { keepsHeight, Panel, type View } from "./ui/Panel";
 import { useOpen } from "./ui/useOpen";
 import { usePlacement } from "./ui/usePlacement";
 
@@ -31,6 +31,8 @@ export function App() {
   const unpin = useCallback(() => update({ pinned: false }), [update]);
   const { open, handlers } = useOpen(settings.pinned, unpin);
   const now = useNow(open);
+  const [view, setView] = useState<View>("work");
+  const locked = keepsHeight(view);
   useNotifications(dock.projects, settings.notifications);
   useEffect(
     () => onAppEvent("dock:toggle", () => update({ pinned: !settings.pinned })),
@@ -50,7 +52,7 @@ export function App() {
   useLayoutEffect(() => {
     const send = () => {
       if (!surface.current || !bar.current || !panel.current) return;
-      // Even, like the panel: they can share a center, and half a pixel between them would make the words tremble.
+      // Even, like the panel: at 150%, an odd width would end on half a pixel.
       const barWidth = 2 * Math.ceil(bar.current.offsetWidth / 2);
       const barHeight = bar.current.offsetHeight;
       // A shorter page must not slip away from under the pointer: that would close the dock. Pinned, it cannot close.
@@ -60,6 +62,8 @@ export function App() {
       surface.current.style.setProperty("--bar-width", `${barWidth}px`);
       surface.current.style.setProperty("--bar-height", `${barHeight}px`);
       surface.current.style.setProperty("--panel-height", `${panelHeight}px`);
+      // What Settings keeps: the last height before it opened, even after a visit to a smaller screen.
+      if (!locked) surface.current.style.setProperty("--locked-height", `${panelHeight}px`);
       const border = 2 * Number.parseFloat(getComputedStyle(surface.current).borderTopWidth);
       setDockLayout({
         screen: settings.screen,
@@ -76,7 +80,7 @@ export function App() {
     if (panel.current) observer.observe(panel.current);
     send();
     return () => observer.disconnect();
-  }, [settings.screen, settings.position, settings.pinned, open]);
+  }, [settings.screen, settings.position, settings.pinned, open, locked]);
 
   const projects = dock.projects ?? [];
   const seenAt = open ? now : (dock.syncedAt ?? now);
@@ -102,6 +106,8 @@ export function App() {
           settings={settings}
           updater={updater}
           update={update}
+          view={view}
+          setView={setView}
         />
       </div>
     </main>
