@@ -93,7 +93,7 @@ Open: a panel 396 px wide with its outline and 18 px round at all four corners, 
 - One block per busy project.
 - "3 asleep", then one 32 px row per asleep project: crescent, project dot, name, "Asleep". A row never wraps, a long name is cut.
 
-A task line shows the AI, its model and, when configured, its effort: `Claude Opus 5.6 · xhigh`. One-row lines and tasks that need Clément only name the AI.
+On a full task line, the AI, its model and, when configured, its effort (`Claude Opus 5.6 · xhigh`) sit on their own line under the progress track, in 11 px `--faint`, so the status and the current step keep the width of their row, next to the step count and the reference. Without an AI, that line is not there. One-row lines and tasks that need Clément only name the AI, on the title row.
 
 Text stays readable at 100% to 200% Windows scaling.
 
@@ -113,7 +113,7 @@ Text stays readable at 100% to 200% Windows scaling.
 - `StateCount`: a state icon and its number, on the bar and at the top of the panel
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
-- `ActiveLine`: work under way, in two rows, with the four-step track (queued, coding, review, merged) on its bottom edge. One row when more than three tasks are active. Tasks that need Clément always keep their reason
+- `ActiveLine`: work under way. A full line has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. One row when more than three tasks are active. Tasks that need Clément always keep their reason
 - `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day opens from a number and an arrow
 - `.counter`: the queue, or older work, as a number that opens on click
 - `.asleep-row`: a project with nothing to show, on one row

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { ago, check, issue, NOW, pull, repo } from "../domain/fixtures";
+import { ago, check, issue, NOW, pull, repo, run } from "../domain/fixtures";
 import { PLACES, type PlaceName } from "../domain/position";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
@@ -73,6 +73,71 @@ test("asleep projects take one row each, under the busy ones", () => {
     expect(places).toEqual([...places].sort((a, b) => a - b));
   });
   expect(html).toContain('class="asleep-row" data-color="teal"');
+});
+
+const WORKFLOW = "--model claude-opus-5-6 --effort xhigh";
+/** Tasks being coded, each with its running Claude Code run. */
+const running = (...numbers: number[]) => ({
+  openIssues: numbers.map((n) => issue(n, ["in-progress"])),
+  runs: numbers.map((n) => run(n, `Issue ${n}`)),
+  workflow: WORKFLOW,
+});
+/** The markup of each active line. */
+const lines = (html: string) => html.match(/<button type="button" class="item" .*?<\/button>/gs) ?? [];
+
+test("a full line has its model under the track, and only numbers next to the current step", () => {
+  const comments = {
+    nodes: [
+      { author: { login: "claude" }, body: "- [x] Read\n- [ ] Build the contact form", createdAt: ago(5) },
+    ],
+  };
+  const coding = { ...running(1), openIssues: [issue(1, ["in-progress"], { comments })] };
+  const review = {
+    openPulls: [pull(9, [check("ci", null)], { headRefName: "claude/issue-1-x" })],
+    workflow: "--model claude-opus-5-6",
+  };
+  const drawn = lines(draw([coding, review]));
+  expect(drawn).toHaveLength(2);
+  for (const line of drawn) {
+    expect(line).toContain("data-under=");
+    expect(line.indexOf('class="track"')).toBeLessThan(line.indexOf('class="item-model"'));
+    expect(line).toMatch(/<span class="item-model">[^<]+<\/span><\/button>$/);
+    const status = line.slice(line.indexOf('class="item-status"'), line.indexOf('class="track"'));
+    expect(status).not.toMatch(/item-agent|Claude|Opus/);
+    expect(status).toContain("item-ref");
+  }
+  expect(drawn[0]).toContain('class="item-model">Claude Opus 5.6 · xhigh</span>');
+  expect(drawn[0]).toContain('class="item-detail">Build the contact form</span>');
+  expect(drawn[0]).toContain('class="item-steps">1/2</span>');
+  // This pull request only says that Claude wrote it.
+  expect(drawn[1]).toContain('class="item-model">Claude</span>');
+});
+
+test("the model line says what is known, and is not there without an AI", () => {
+  const plain = draw([{ ...running(1), workflow: "claude_args: --max-turns 40" }]);
+  expect(plain).toContain('class="item-model">Claude</span>');
+  const nobody = draw([{ ...running(1), runs: [] }]);
+  expect(lines(nobody)).toHaveLength(1);
+  expect(nobody).not.toMatch(/item-model|data-under/);
+});
+
+test("one-row lines and tasks that need Clément only name the AI, on the title row", () => {
+  const blocked = {
+    ...running(5),
+    openIssues: [issue(5, ["blocked"])],
+    runs: [run(5, "Issue 5", { status: "completed", conclusion: "success" })],
+  };
+  const crowd = draw([running(1, 2, 3, 4)]);
+  expect(count(crowd, 'data-compact="true"')).toBe(4);
+  for (const html of [draw([blocked]), crowd, draw([running(1, 2, 3, 4), blocked])]) {
+    expect(html).not.toMatch(/item-model|data-under/);
+    for (const line of lines(html)) {
+      const title = line.slice(line.indexOf('class="item-title"'), line.indexOf('class="item-time"'));
+      expect(title).toContain('class="item-agent">Claude</span>');
+      expect(count(line, "item-agent")).toBe(1);
+    }
+  }
+  expect(lines(draw([blocked]))[0]).toContain('data-stage="attention"');
 });
 
 test("nobody is asleep before the first answer, or without a project", () => {

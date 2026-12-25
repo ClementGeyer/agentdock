@@ -62,3 +62,4 @@
 - Any comment starts a "Claude Code" run that is then skipped. Ignore skipped runs.
 - GitHub links a PR to its issue only when the PR targets the default branch.
 - The build shortens CSS values, even in custom properties: `--close: 260ms` ships as `.26s`. Code that reads one must expect both. `npm run dev` does not shorten, so the difference only shows in the built app.
+- Inside `.item`, `left: 0` on an absolute child is the start of its grid column, not of the line: the track on the bottom edge starts 35 px in, level with the title. On `data-under` lines it is in the flow and starts at the left edge of the line.

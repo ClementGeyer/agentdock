@@ -672,6 +672,26 @@ header > .icon:first-child {
   gap: 3px;
 }
 
+/* In the flow when the model line follows it, from the left edge of the line. */
+.item[data-under] .track {
+  position: relative;
+  inset: auto;
+  grid-column: 1 / -1;
+  width: calc(100% + 12px);
+  margin: 4px 0 0 -12px;
+}
+
+.item-model {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .track > span {
   position: relative;
   height: 2px;
