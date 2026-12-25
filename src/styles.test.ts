@@ -39,10 +39,25 @@ test("the list has no padding above it, which would hold the sticky project name
 
 test("the outlines are bright silver", () => {
   const tokens = ["rim", "rim-dim", "control-line", "line", "focus", "divider", "silver"];
-  expect(tokens.map(color)).toEqual(["c2c9d6", "8a92a0", "a6aebc", "3a3f4a", "e6ebf2", "9aa2b0", "c8cdd6"]);
+  expect(tokens.map(color)).toEqual(["6e7785", "4c5361", "a6aebc", "3a3f4a", "e6ebf2", "6e7785", "c8cdd6"]);
+  expect(color("rim-hover")).toBe("848d9c");
+  const hover = /\.dock:not\(\[data-open\]\) \.surface:hover \{([^}]*)\}/.exec(css)?.[1];
+  expect(hover).toContain("border-color: var(--rim-hover);");
   const divider = /\.bar-divider \{([^}]*)\}/.exec(css)?.[1];
   expect(divider).toContain("background: var(--divider);");
   expect(divider).toContain("opacity: 0.7;");
+});
+
+test("the working bars breathe without getting dim, and needs input still pulses", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule("@keyframes breathe")).toContain("opacity: 0.8;");
+  expect(rule("@keyframes wait")).toContain("opacity: 0.45;");
+  expect(rule(".segment:not([data-waiting]) .status-breathe")).toContain("animation: breathe 800ms");
+  expect(rule(".segment .status-pulse")).toContain("animation: wait 1.2s");
+});
+
+test("no rule changes the lines drawn in the marks, since CSS beats the attributes of an SVG", () => {
+  expect(css).not.toMatch(/\.glyph \[[^{]*\{[^}]*stroke-width/);
 });
 
 test("the closed bar is as wide as its content", () => {

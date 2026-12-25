@@ -22,7 +22,7 @@ State is never shown by color alone: there is always a word or a shape. In front
 
 | Mark | Meaning |
 | --- | --- |
-| Filled red square, "!" | Something failed |
+| Compact red diamond, "!", like the Needs input icon | Something failed |
 | Filled red speech bubble, "?" | Waits for an answer |
 | Amber dot | Coding |
 | Dotted blue ring | In review |
@@ -38,8 +38,8 @@ The closed bar and the top of the panel sum everything up in three states at mos
 
 | Icon | State | Counts | Color |
 | --- | --- | --- | --- |
-| Double-ring beacon | Needs input | Failed, or waits for an answer | coral `#F87171` |
-| Three slanted bars | Working | Coding and in review, or the queue when it is alone | amber `#FBBF24`, silver `#A1A7B3` |
+| Compact coral diamond with exclamation (`◆!`) | Needs input | Failed, or waits for an answer | coral `#F87171` |
+| Three slanted bars | Working | Coding and in review, or the queue when it is alone | amber `#FBBF24`, silver `#D0D7E3`, all at full opacity |
 | Soft haloed dot | Done | Finished in the last 30 minutes | emerald `#9BE8BC`, halo `#4ADE80` |
 | Plump filled crescent | Asleep | Projects with nothing to show | silver `#D0D7E3` |
 
@@ -52,13 +52,14 @@ The closed bar and the top of the panel sum everything up in three states at mos
 | `--sunken` | `#030304` | Tray of finished work |
 | `--raised` | `#141419` | Fill under the pointer, and of fields and messages |
 | `--pill` | `#18181F` | Fill of the tooltips |
-| `--rim` | `#C2C9D6` | 1 px outline all around |
-| `--rim-dim` | `#8A92A0` | Outline of the asleep pill |
-| `--divider` | `#9AA2B0` | Dividers between the counts of the bar, at 0.7 |
+| `--rim` | `#6E7785` | 1 px outline all around |
+| `--rim-dim` | `#4C5361` | Outline of the asleep pill |
+| `--rim-hover` | `#848D9C` | Outline of the closed pill under the pointer |
+| `--divider` | `#6E7785` | Dividers between the counts of the bar, at 0.7 |
 | `--line` | `#3A3F4A` | Hairlines and dividers |
 | `--line-dim` | `#26282E` | Top edge of the tray |
 | `--control-line` | `#A6AEBC` | Outline of buttons, fields and tooltips |
-| `--silver` | `#C8CDD6` | Outline under the pointer |
+| `--silver` | `#C8CDD6` | Outline of buttons and fields under the pointer |
 | `--focus` | `#E6EBF2` | 2 px keyboard focus ring, everywhere |
 | `--text` | `#F5F7FA` | Titles and counts |
 | `--muted` | `#A1A7B3` | Second level: reasons, the words of the asleep pill |
@@ -103,7 +104,7 @@ Text stays readable at 100% to 200% Windows scaling.
 - Only the edges of the surface move. What is inside keeps its size and its place on the screen, and so do the edges the bar and the panel share.
 - Words leave before the edge reaches them and arrive once there is room.
 - Fast start, long soft landing, no bounce: `--glide`, 340 ms to open, 260 ms to close. It starts 60 ms after the pointer arrives, and 220 ms after it leaves.
-- On the four state icons, only light changes, never the place: the working bars breathe (1.6 s) while something really runs, the outer ring of the beacon pulses (2.4 s). Done, asleep and a queue alone are still.
+- On the four state icons, only light changes, never the place: the working bars breathe between full opacity and 0.8 (1.6 s) while something really runs, the diamond pulses (2.4 s). Done, asleep and a queue alone are still.
 - With reduced motion, everything happens at once and nothing loops.
 
 ## Components to reuse

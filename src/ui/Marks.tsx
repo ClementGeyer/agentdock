@@ -4,10 +4,19 @@ import type { MarkKind } from "../domain/tally";
 const BUBBLE = "M7 1a6 6 0 1 1-3.1 11.1L1.4 12.8l.6-2.6A6 6 0 0 1 7 1Z";
 
 const SHAPES: Record<MarkKind, ReactNode> = {
+  // The diamond of NeedsInputIcon, centered on (7, 7).
   broken: (
     <>
-      <rect x="1" y="1" width="12" height="12" rx="4" fill="currentColor" />
-      <path className="glyph-cut" d="M7 4v3.4M7 9.9v.1" />
+      <path
+        d="M7 2.4 11.6 7 7 11.6 2.4 7Z"
+        fill="currentColor"
+        fillOpacity="0.12"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path d="M7 4.75v2.15" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+      <circle cx="7" cy="8.75" r="0.7" fill="currentColor" />
     </>
   ),
   answer: (
