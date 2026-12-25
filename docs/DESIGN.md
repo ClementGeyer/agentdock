@@ -41,7 +41,7 @@ The closed bar and the top of the panel sum everything up in three states at mos
 | Double-ring beacon | Needs input | Failed, or waits for an answer | coral `#F87171` |
 | Three slanted bars | Working | Coding and in review, or the queue when it is alone | amber `#FBBF24`, silver `#A1A7B3` |
 | Soft haloed dot | Done | Finished in the last 30 minutes | emerald `#9BE8BC`, halo `#4ADE80` |
-| Slim haloed crescent | Asleep | Projects with nothing to show | silver `#C8CDD6` |
+| Plump filled crescent | Asleep | Projects with nothing to show | silver `#D0D7E3` |
 
 ### Deep black and silver
 
