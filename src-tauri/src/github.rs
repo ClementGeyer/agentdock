@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn repo_names_cannot_reach_other_paths() {
-        assert!(is_repo_name("ClementGeyer/portfolio_2026"));
+        assert!(is_repo_name("Octo/sample_portfolio"));
         assert!(is_repo_name("o/a.b-c"));
         for bad in [
             "o",

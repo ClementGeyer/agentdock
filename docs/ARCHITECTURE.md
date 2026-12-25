@@ -6,6 +6,7 @@
 
 - Rust (`src-tauri/`) owns the window, the tray and every GitHub request. The token never reaches the web page.
 - React (`src/`) turns GitHub data into stages and draws the dock.
+- The version is in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`. Change all four together: `src/config.test.ts` checks that they agree. `tauri.conf.json` takes it from `package.json`.
 
 ## Reading GitHub
 
@@ -61,5 +62,6 @@
 - Workflow runs started by a comment carry the title of the issue or PR, not its number or branch.
 - Any comment starts a "Claude Code" run that is then skipped. Ignore skipped runs.
 - GitHub links a PR to its issue only when the PR targets the default branch.
+- Fine-grained tokens have no "Checks" permission. On a private repo GitHub answers `null` for each check (see cli/cli#12597), `readCheck` in `stage.ts` throws on it and the whole refresh fails. Not handled yet.
 - The build shortens CSS values, even in custom properties: `--close: 260ms` ships as `.26s`. Code that reads one must expect both. `npm run dev` does not shorten, so the difference only shows in the built app.
 - Inside `.item`, `left: 0` on an absolute child is the start of its grid column, not of the line: the track on the bottom edge starts 35 px in, level with the title. On `data-under` lines it is in the flow and starts at the left edge of the line.
