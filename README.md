@@ -2,7 +2,7 @@
 
 A small Windows dock that shows, live, what your AI team is doing on GitHub.
 
-A small bar floats at the bottom right of the screen, or at the place chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads: it never changes anything on GitHub.
+A small bar floats at the bottom right of the screen, or in the corner chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads: it never changes anything on GitHub.
 
 ## Install
 
@@ -16,7 +16,7 @@ A small bar floats at the bottom right of the screen, or at the place chosen in 
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
 - **Crayon:** appears when the pointer is on a project name. Changes its color or stops following it.
-- **Settings:** position, screen, start with Windows, notifications, followed repos, sample data to try the dock, and updates.
+- **Settings:** position, screen, start with Windows, notifications, followed repos and updates.
 
 Repos with the labels `ready`, `in-progress` and `blocked` are followed automatically.
 

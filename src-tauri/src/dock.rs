@@ -73,24 +73,23 @@ enum Anchor {
     Bottom,
 }
 
-/// The center only goes with the top.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Align {
     Left,
-    Center,
     #[default]
     Right,
 }
 
-/// One of the five places the settings offer, at the bottom right by default. See `position.ts`.
+/// One of the four corners the settings offer, at the bottom right by default. See `position.ts`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Position {
     anchor: Anchor,
     align: Align,
 }
 
-/// The place nearest to a saved position. When the bar could be dragged, a side could also be `free`, at a fraction of
-/// the work area. `parsePosition` in `position.ts` does the same.
+/// The corner nearest to a saved position. When the bar could be dragged, a side could also be `free`, at a fraction of
+/// the work area. The center of the top edge was a place too, and now gives way to the default. `parsePosition` in
+/// `position.ts` does the same.
 fn preset(saved: &Value) -> Option<Position> {
     // Only a free side needs its fraction, but a wrong one never makes sense.
     let fraction = |key: &str| match saved.get(key) {
@@ -107,9 +106,8 @@ fn preset(saved: &Value) -> Option<Position> {
     };
     let align = match (saved["align"].as_str()?, anchor) {
         ("left", _) => Align::Left,
-        ("right", _) | ("center", Anchor::Bottom) => Align::Right,
-        ("center", Anchor::Top) => Align::Center,
-        ("free", Anchor::Top) if (0.25..=0.75).contains(&x?) => Align::Center,
+        ("right", _) => Align::Right,
+        ("free", Anchor::Top) if (0.25..=0.75).contains(&x?) => return None,
         ("free", _) if x? < 0.5 => Align::Left,
         ("free", _) => Align::Right,
         _ => return None,
@@ -176,7 +174,7 @@ struct Spot {
     panel: (f64, f64),
     /// The panel grows upward from the bottom edge of the bar, instead of downward from its top edge.
     up: bool,
-    /// Where the bar is along the panel: 0 at its left edge, 0.5 at its center, 1 at its right edge.
+    /// Where the bar is along the panel: 0 at its left edge, 1 at its right edge.
     pivot: f64,
 }
 
@@ -187,7 +185,6 @@ fn spot_for(screen: Screen, layout: Layout) -> Spot {
     let up = anchor == Anchor::Bottom;
     let pivot = match align {
         Align::Left => 0.0,
-        Align::Center => 0.5,
         Align::Right => 1.0,
     };
     // The bar and the panel are placed the same way, so the panel and the window stay still when the bar changes size.
@@ -373,8 +370,7 @@ mod tests {
     const BOTTOM_LEFT: Position = place(Anchor::Bottom, Align::Left);
     const TOP_RIGHT: Position = place(Anchor::Top, Align::Right);
     const TOP_LEFT: Position = place(Anchor::Top, Align::Left);
-    const TOP_CENTER: Position = place(Anchor::Top, Align::Center);
-    const PRESETS: [Position; 5] = [BOTTOM_RIGHT, BOTTOM_LEFT, TOP_RIGHT, TOP_LEFT, TOP_CENTER];
+    const PRESETS: [Position; 4] = [BOTTOM_RIGHT, BOTTOM_LEFT, TOP_RIGHT, TOP_LEFT];
 
     const fn place(anchor: Anchor, align: Align) -> Position {
         Position { anchor, align }
@@ -427,7 +423,6 @@ mod tests {
             (BOTTOM_LEFT, (12.0, 990.0), true, 0.0, (12.0, 620.0)),
             (TOP_RIGHT, (1808.0, 12.0), false, 1.0, (1512.0, 12.0)),
             (TOP_LEFT, (12.0, 12.0), false, 0.0, (12.0, 12.0)),
-            (TOP_CENTER, (910.0, 12.0), false, 0.5, (762.0, 12.0)),
         ] {
             let spot = spot_for(MAIN, at(position));
             assert_eq!(spot.bar, rect(bar.0, bar.1, 100.0, 30.0), "{position:?}");
@@ -445,7 +440,6 @@ mod tests {
             (BOTTOM_LEFT, (-2542.0, 1477.0), true, 0.0, (-2542.0, 922.0)),
             (TOP_RIGHT, (-168.0, 190.0), false, 1.0, (-612.0, 190.0)),
             (TOP_LEFT, (-2542.0, 190.0), false, 0.0, (-2542.0, 190.0)),
-            (TOP_CENTER, (-1355.0, 190.0), false, 0.5, (-1577.0, 190.0)),
         ] {
             let spot = spot_for(SECOND, at(position));
             assert_eq!(spot.bar, rect(bar.0, bar.1, 150.0, 45.0), "{position:?}");
@@ -474,7 +468,6 @@ mod tests {
                 }
                 match position.align {
                     Align::Left => assert_eq!(bar.x, work.x + 12.0),
-                    Align::Center => assert_eq!(bar.x + 50.0, work.x + work.width / 2.0),
                     Align::Right => assert_eq!(bar.right(), work.right() - 12.0),
                 }
             }
@@ -516,7 +509,6 @@ mod tests {
             for position in PRESETS {
                 let edge = |bar: Rect| match position.align {
                     Align::Left => bar.x,
-                    Align::Center => bar.x + bar.width / 2.0,
                     Align::Right => bar.right(),
                 };
                 let usual = spot_for(screen, at(position));
@@ -527,8 +519,7 @@ mod tests {
                         ..at(position)
                     };
                     let other = spot_for(screen, layout);
-                    // An odd width cannot be centered closer than half a pixel.
-                    assert!((edge(other.bar) - edge(usual.bar)).abs() <= 0.5, "{position:?}");
+                    assert_eq!(edge(other.bar), edge(usual.bar), "{position:?}");
                     assert_eq!(live_rect(other, layout).width, screen.px(bar_width));
                     assert_eq!((other.window, other.panel), (usual.window, usual.panel));
                 }
@@ -546,7 +537,7 @@ mod tests {
         assert!(!bottom.contains((1807.0, 1000.0)));
         assert!(!bottom.contains((1908.0, 1000.0)));
         assert!(!bottom.contains((1850.0, 989.0)));
-        assert_eq!(live(TOP_CENTER), rect(910.0, 0.0, 100.0, 42.0));
+        assert_eq!(live(TOP_LEFT), rect(12.0, 0.0, 100.0, 42.0));
     }
 
     #[test]
@@ -575,26 +566,27 @@ mod tests {
             ("bottom", "left", 0.9, 0.1, BOTTOM_LEFT),
             ("top", "right", 0.1, 0.9, TOP_RIGHT),
             ("top", "left", 0.9, 0.9, TOP_LEFT),
-            ("top", "center", 0.1, 0.9, TOP_CENTER),
+            // The center of an edge is no longer a place.
+            ("top", "center", 0.1, 0.9, BOTTOM_RIGHT),
             ("bottom", "center", 0.1, 0.1, BOTTOM_RIGHT),
             // Free along the bottom or the top edge.
             ("bottom", "free", 0.49, 1.0, BOTTOM_LEFT),
             ("bottom", "free", 0.5, 1.0, BOTTOM_RIGHT),
             ("top", "free", 0.24, 0.0, TOP_LEFT),
-            ("top", "free", 0.25, 0.0, TOP_CENTER),
-            ("top", "free", 0.75, 0.0, TOP_CENTER),
+            ("top", "free", 0.25, 0.0, BOTTOM_RIGHT),
+            ("top", "free", 0.75, 0.0, BOTTOM_RIGHT),
             ("top", "free", 0.76, 0.0, TOP_RIGHT),
             // Free along the left or the right edge, or down the center.
             ("free", "left", 0.0, 0.49, TOP_LEFT),
             ("free", "left", 0.0, 0.5, BOTTOM_LEFT),
             ("free", "right", 1.0, 0.49, TOP_RIGHT),
             ("free", "right", 1.0, 0.5, BOTTOM_RIGHT),
-            ("free", "center", 0.5, 0.49, TOP_CENTER),
+            ("free", "center", 0.5, 0.49, BOTTOM_RIGHT),
             ("free", "center", 0.5, 0.5, BOTTOM_RIGHT),
             // Free both ways.
             ("free", "free", 0.24, 0.49, TOP_LEFT),
-            ("free", "free", 0.25, 0.49, TOP_CENTER),
-            ("free", "free", 0.75, 0.0, TOP_CENTER),
+            ("free", "free", 0.25, 0.49, BOTTOM_RIGHT),
+            ("free", "free", 0.75, 0.0, BOTTOM_RIGHT),
             ("free", "free", 0.76, 0.49, TOP_RIGHT),
             ("free", "free", 0.49, 0.5, BOTTOM_LEFT),
             ("free", "free", 0.5, 1.0, BOTTOM_RIGHT),
@@ -610,13 +602,20 @@ mod tests {
             (r#""anchor":"bottom","align":"left""#, BOTTOM_LEFT),
             (r#""anchor":"top","align":"right""#, TOP_RIGHT),
             (r#""anchor":"top","align":"left""#, TOP_LEFT),
-            (r#""anchor":"top","align":"center""#, TOP_CENTER),
         ] {
             assert_eq!(read(&format!("{{{sides}}}")), preset);
             for locked in ["true", "false", "\"yes\""] {
                 let old = format!(r#"{{{sides},"x":1,"y":0,"locked":{locked}}}"#);
                 assert_eq!(read(&old), preset, "{old}");
             }
+        }
+    }
+
+    #[test]
+    fn a_saved_top_center_becomes_the_bottom_right() {
+        for more in ["", r#","x":0.5,"y":0"#, r#","x":0.1,"y":0.1,"locked":true"#] {
+            let old = format!(r#"{{"anchor":"top","align":"center"{more}}}"#);
+            assert_eq!(read(&old), BOTTOM_RIGHT, "{old}");
         }
     }
 

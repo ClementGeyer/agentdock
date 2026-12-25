@@ -2,18 +2,21 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { ago, check, issue, NOW, pull, repo, run } from "../domain/fixtures";
-import { PLACES, type PlaceName } from "../domain/position";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
-import { DEFAULTS, type Settings } from "../state/settings";
+import { DEFAULTS } from "../state/settings";
 import type { Updater } from "../state/useUpdater";
-import { Panel } from "./Panel";
-import { SettingsView } from "./SettingsView";
+import { Panel, type View } from "./Panel";
 import { AsleepIcon, DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
 
 const updater: Updater = { version: "1.0.0", state: { step: "off" }, check: () => {}, install: () => {} };
 
-const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned = false) => {
+const draw = (
+  repos: Parameters<typeof repo>[0][] | null,
+  sample = false,
+  pinned = false,
+  view: View = "work",
+) => {
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
   return renderToStaticMarkup(
     createElement(Panel, {
@@ -25,6 +28,8 @@ const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned
       settings: { ...DEFAULTS, pinned, colors: { "o/sample-portfolio": "teal" } },
       updater,
       update: () => {},
+      view,
+      setView: () => {},
     }),
   );
 };
@@ -205,34 +210,32 @@ test("the header icons say what they do in a pill of the panel, never in a nativ
   expect(count(header(draw(ASLEEP)), "<button")).toBe(2);
 });
 
-test("the settings offer five places, with the right one checked, and no lock", () => {
-  const settings = (position: Settings["position"]) => {
-    const html = renderToStaticMarkup(
-      createElement(SettingsView, {
-        settings: { ...DEFAULTS, position },
-        followed: 0,
-        updater,
-        update: () => {},
-        onRepos: () => {},
-      }),
-    );
-    expect(html).toContain("<legend>Position</legend>");
-    expect(html).not.toMatch(/\block|drag|Side of the screen/i);
-    const places = [...html.matchAll(/<input type="radio"([^>]*)\/><span>([^<]+)</g)];
-    expect(places.map(([, , label]) => label)).toEqual([
-      "Bottom right",
-      "Bottom left",
-      "Top right",
-      "Top left",
-      "Top center",
-    ]);
-    return places.filter(([, input]) => input?.includes('checked=""')).map(([, , label]) => label);
-  };
-  expect(settings(null)).toEqual(["Bottom right"]);
-  const checked = (name: PlaceName) => settings(PLACES[name]);
-  expect(checked("bottom-right")).toEqual(["Bottom right"]);
-  expect(checked("bottom-left")).toEqual(["Bottom left"]);
-  expect(checked("top-right")).toEqual(["Top right"]);
-  expect(checked("top-left")).toEqual(["Top left"]);
-  expect(checked("top-center")).toEqual(["Top center"]);
+/** The panel on another page than the work view. */
+const page = (view: View, repos: Parameters<typeof draw>[0] = [BUSY]) => draw(repos, false, false, view);
+const root = (html: string) => html.slice(0, html.indexOf(">"));
+
+test("the panel keeps its height on Settings and Followed repos, and its own on the other pages", () => {
+  expect(root(page("settings"))).toContain('data-locked="true"');
+  expect(root(page("repos"))).toContain('data-locked="true"');
+  expect(root(page("work"))).not.toContain("data-locked");
+  expect(root(page({ project: "o/busy" }))).not.toContain("data-locked");
+});
+
+test("the header of Settings has Back, its title and the pin", () => {
+  const top = header(page("settings"));
+  expect(top).toContain("<h1>Settings</h1>");
+  expect([...top.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(([, label]) => label)).toEqual([
+    "Back",
+    "Keep open",
+  ]);
+});
+
+test("Settings lists what concerns the whole dock, the version last, and no sample data", () => {
+  const html = body(page("settings"));
+  const rows = ["Position", "Start with Windows", "Notifications", "Followed repos", "Version 1.0.0"];
+  const places = rows.map((row) => html.indexOf(row));
+  expect(places.every((p) => p > 0)).toBe(true);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+  expect(html).not.toMatch(/sample|pretend/i);
+  expect(count(html, 'role="switch"')).toBe(2);
 });

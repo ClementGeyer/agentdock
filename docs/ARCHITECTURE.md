@@ -23,7 +23,7 @@
 - `src/domain/tally.ts` counts tasks by state across all projects. `segments()` folds the result into three states, drawn by `src/ui/StateCount.tsx` on the closed bar (`Bar.tsx`) and at the top of the panel (`Panel.tsx`). Both show only icons and numbers: the words of each count, most urgent first, are for screen readers, and for the pointer in the panel.
 - `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
 - `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list. The effort is never in a commit: it comes from `--effort` in the same `claude.yml`, else `CLAUDE_CODE_EFFORT_LEVEL`, else `effortLevel` in its settings. `stage.ts` gives it to every Claude agent, wherever its model comes from, and to no other AI.
-- `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team: used in a browser and by the "Sample data" setting.
+- `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team, in a browser only: the installed app never shows it, and a `sample` saved by an older version is dropped when the settings are read.
 
 ## Updates
 
@@ -32,32 +32,33 @@
 - One check in the background at most every 6 hours, across restarts: the time of the last check and the latest version known are in `localStorage`, apart from the settings. The app looks every 10 minutes if a check is due. A check that fails says nothing and counts as a check. Without a network, the check waits instead.
 - Installing asks GitHub again first, because the update may have been found by an earlier start.
 - On Windows the plugin starts the installer and ends the app. The installer shows its own progress and starts the new version, so the app needs neither code nor permission to restart itself.
-- In a browser and on sample data, the updater is never called.
+- In a browser, on sample data, the updater is never called.
 - `createUpdaterArtifacts` makes `tauri build` ask for the private key. `--no-sign` builds an installer without it.
 
 ## The window
 
 - The window always has the size of the open panel (416 px wide, 760 px tall at most plus the gap) and lets clicks through around the closed bar. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
 - The page sends the real size of the bar and panel, the saved position and the screen with `dock_layout`. Rust keeps no setting of its own. Everything is computed from the screen's work area, which leaves out the taskbar, and checked again every 1.5 s.
-- `spot_for` places the bar first, then the panel, then the window around them. The window sits so that the bar is at its saved spot and the panel has room to open. It answers with two things in `dock:placed`: does the panel grow upward (`up`), and where is the bar along the panel (`pivot`: 0 left, 0.5 center, 1 right). `usePlacement.ts` gives them to CSS, which needs nothing else.
+- `spot_for` places the bar first, then the panel, then the window around them. The window sits so that the bar is at its saved spot and the panel has room to open. It answers with two things in `dock:placed`: does the panel grow upward (`up`), and where is the bar along the panel (`pivot`: 0 left, 1 right). `usePlacement.ts` gives them to CSS, which needs nothing else.
 - `live_rect` is the part that reacts: exactly the bar or the panel, plus the 12 px gap up to the edge it is anchored to, so that throwing the pointer against that edge works.
 - The gap is in two places that must agree: `--gap` in `styles.css` and `GAP` in `dock.rs`.
-- `App.tsx` measures the bar and the panel and gives their sizes to CSS, which animates the edges of the surface between them. The left and right edges move separately, so the one the bar is pinned to never moves. The width of the bar is rounded to an even number: the bar and the panel can share a center, and half a pixel would make the words tremble. While the pointer holds the dock open, the surface never gets shorter: it would slip away from under the pointer and close.
+- `App.tsx` measures the bar and the panel and gives their sizes to CSS, which animates the edges of the surface between them. The left and right edges move separately, so the one the bar is pinned to never moves. The width of the bar is rounded to an even number, like the panel: at 150%, an odd one would end on half a pixel. While the pointer holds the dock open, the surface never gets shorter: it would slip away from under the pointer and close.
+- Settings and Followed repos keep the height of the work view (`keepsHeight` in `Panel.tsx`). `App.tsx` saves the last height of the dock outside these two pages in `--locked-height`, and CSS gives it to the panel. It is not read back from the locked panel: a window that is smaller for a moment, on its way to another screen, would shrink it for good.
 - The window and the page never move in the same frame. When the bar changes place inside the window (another direction, another pivot), Rust has the page hide the dock for 50 ms while the window jumps. A bar that only changes size never moves the window: `spot_for` places the bar and the panel separately, against the same side.
 - `useOpen.ts` decides when the panel opens: 60 ms after `dock:pointer` says the pointer is in, at once when pinned. It closes 220 ms after the pointer has left.
 - `src/ui/Tooltip.tsx` draws the tooltips of the header icons inside the panel, because the window cuts native ones and `.surface` cuts what crosses its edge. CSS shows them on hover and keyboard focus. The component drops the pill below the icon when the left is too narrow, and hides it on Escape, which still closes the dock.
 
 ### Position
 
-- `settings.position` is one of the five `PLACES` of `src/domain/position.ts`: an `anchor` (top, bottom) and an `align` (left, right, or center at the top only). It is `null` by default: bottom right. The monitor stays in `settings.screen`.
-- An earlier version let the bar be dragged, so saved settings can hold a `free` side, with `x` and `y` as fractions of the work area, and a `locked` field. They are turned into the nearest preset when read, never rejected, and the next save writes the preset alone:
+- `settings.position` is one of the four corners, the `PLACES` of `src/domain/position.ts`: an `anchor` (top, bottom) and an `align` (left, right). It is `null` by default: bottom right. The monitor stays in `settings.screen`.
+- Earlier versions had a place at the top center, and before that let the bar be dragged, so saved settings can hold a `center`, a `free` side, with `x` and `y` as fractions of the work area, and a `locked` field. They are turned into a corner when read, never rejected, and the next save writes the corner alone:
 
-| Saved | Preset |
+| Saved | Corner |
 | --- | --- |
 | `anchor: "free"` | Top when `y` < 0.5, else bottom. Then as below |
-| At the top, `align: "free"` | Left when `x` < 0.25, right when `x` > 0.75, else center |
+| At the top, `align: "free"` | Left when `x` < 0.25, right when `x` > 0.75, else it was the top center: bottom right |
 | At the bottom, `align: "free"` | Left when `x` < 0.5, else right |
-| At the bottom, `align: "center"` | Bottom right |
+| `align: "center"`, at the top or the bottom | Bottom right |
 | An unknown side, a fraction outside 0 to 1, a free side without its fraction | Bottom right |
 
 - `parsePosition` in `position.ts` and `preset` in `dock.rs` both do it and must agree. Their tests share the same table.

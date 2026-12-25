@@ -9,7 +9,6 @@ export interface Settings {
   screen: number | null;
   pinned: boolean;
   notifications: boolean;
-  sample: boolean;
   /** Repos switched on or off by hand. The others follow the workflow labels. */
   follow: Record<string, boolean>;
   /** Random when a project first appears, then changed by hand. */
@@ -21,7 +20,6 @@ export const DEFAULTS: Settings = {
   screen: null,
   pinned: false,
   notifications: true,
-  sample: false,
   follow: {},
   colors: {},
 };
@@ -30,8 +28,12 @@ const KEY = "agentdock:settings";
 
 export function parseSettings(saved: string | null): Settings {
   try {
-    // Older versions saved a side of the screen.
-    const { side: _side, ...kept } = JSON.parse(saved ?? "{}") as Partial<Settings> & { side?: unknown };
+    // Older versions saved a side of the screen, and could show sample data in the installed app.
+    const {
+      side: _side,
+      sample: _sample,
+      ...kept
+    } = JSON.parse(saved ?? "{}") as Partial<Settings> & Partial<Record<"side" | "sample", unknown>>;
     return { ...DEFAULTS, ...kept, position: parsePosition(kept.position) };
   } catch {
     return DEFAULTS;
