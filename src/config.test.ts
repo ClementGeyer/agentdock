@@ -39,6 +39,33 @@ test("updates come from the latest release on GitHub, signed with the maintainer
   );
 });
 
+test("the dev build installs beside the stable app", () => {
+  const stable = read("src-tauri/tauri.conf.json");
+  const dev = read("src-tauri/tauri.dev.conf.json");
+  expect(stable).toMatchObject({ productName: "agentdock", identifier: "dev.agentdock.app" });
+  expect(dev).toMatchObject({ productName: "agentdock Dev", identifier: "dev.agentdock.app.dev" });
+});
+
+test("the dev build has the same windows as the stable app, apart from the title", () => {
+  // Tauri replaces arrays as a whole: a field missing from the dev window would be lost, not inherited.
+  const { windows } = read("src-tauri/tauri.conf.json").app;
+  const [main, ...others] = windows;
+  expect(read("src-tauri/tauri.dev.conf.json").app.windows).toEqual([
+    { ...main, title: "agentdock Dev" },
+    ...others,
+  ]);
+});
+
+test("the dev build has its own updates, with the key and the CSP of the stable app", () => {
+  const { app, plugins } = read("src-tauri/tauri.dev.conf.json");
+  expect(plugins.updater.endpoints).toEqual([
+    "https://github.com/ClementGeyer/agentdock/releases/download/dev-latest/latest.json",
+  ]);
+  expect(plugins.updater.endpoints.join()).not.toContain("/releases/latest/");
+  expect(Object.keys(plugins.updater)).toEqual(["endpoints"]);
+  expect(Object.keys(app)).toEqual(["windows"]);
+});
+
 test("every file that holds the version says the same one", () => {
   const { version } = read("package.json");
   const lock = read("package-lock.json");

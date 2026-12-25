@@ -35,6 +35,14 @@
 - In a browser, on sample data, the updater is never called.
 - `createUpdaterArtifacts` makes `tauri build` ask for the private key. `--no-sign` builds an installer without it.
 
+## The dev build
+
+- `agentdock Dev` is a second app for trying a version before its release, installed beside the stable one. `src-tauri/tauri.dev.conf.json` holds only what differs from `tauri.conf.json`, and `tauri build --config` merges the two.
+- Its `productName`, `agentdock Dev`, gives it its own install folder and its own entry in the installed apps. Its `identifier`, `dev.agentdock.app.dev` instead of `dev.agentdock.app`, gives it its own app data, so its own settings, and lets both run at the same time.
+- It looks for updates in `https://github.com/ClementGeyer/agentdock/releases/download/dev-latest/latest.json`, never in the latest stable release. The updater key and the CSP are not in the overlay: they come from `tauri.conf.json`.
+- The merge replaces arrays as a whole. The overlay therefore repeats every field of the window to change its title: a change to the window in `tauri.conf.json` must be made there too. `src/config.test.ts` checks that they agree.
+- `npm run tauri:build:dev` builds its installer on your computer, without the private key. In `release.yml`, a `v*` tag with a hyphen, like `v1.1.0-rc.1`, builds it signed, as a draft pre-release.
+
 ## The window
 
 - The window always has the size of the open panel (416 px wide, 760 px tall at most plus the gap) and lets clicks through around the closed bar. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
