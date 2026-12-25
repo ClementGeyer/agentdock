@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { Item, Stage } from "../domain/model";
 import {
   agentName,
+  allAsleepLabel,
   asleepLabel,
   elapsed,
   fullTitle,
@@ -47,6 +48,7 @@ test("marks have words for tooltips and screen readers", () => {
 
 test("projects with nothing to show are asleep", () => {
   expect([asleepLabel(3), asleepLabel(1), asleepLabel(0)]).toEqual(["3 asleep", "1 asleep", "All asleep"]);
+  expect([allAsleepLabel(3), allAsleepLabel(0)]).toEqual(["All asleep, 3 asleep", "All asleep"]);
 });
 
 test("the queue counter", () => {

@@ -90,7 +90,7 @@ What the bar shares with the panel stays still when an active capsule gets wider
 
 Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is. From top to bottom:
 
-- A 52 px header with a divider under it. Busy: the icons and counts of the bar, then the most urgent one in words ("1 task needs you"). Everything asleep: the crescent, "All asleep" and the count under it. Then the icons: Pin, Settings. A pressed pin is amber.
+- A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
 - One block per busy project.
 - "3 asleep", then one 32 px row per asleep project: crescent, project dot, name, "Asleep". A row never wraps, a long name is cut.
 

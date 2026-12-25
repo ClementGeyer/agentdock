@@ -305,7 +305,7 @@ header {
   border-bottom: 1px solid var(--line);
 }
 
-/* The counts of the bar, then the most urgent one in words. */
+/* The counts of the bar, or the crescent alone. Their words are for screen readers and the pointer. */
 .marks {
   flex: 1;
   display: flex;
@@ -318,27 +318,9 @@ header {
   gap: 5px;
 }
 
-.headline {
-  display: block;
-  min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 19px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.marks p {
-  min-width: 0;
-}
-
-.marks small {
-  display: block;
-  font-size: 11.5px;
-  line-height: 15px;
-  color: var(--muted);
+.marks-asleep {
+  display: flex;
+  align-items: center;
 }
 
 h1 {

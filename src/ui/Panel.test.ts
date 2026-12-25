@@ -28,6 +28,13 @@ const svg = (icon: typeof DoneIcon, size?: number) => renderToStaticMarkup(creat
 const count = (html: string, part: string) => html.split(part).length - 1;
 const header = (html: string) => html.slice(0, html.indexOf("</header>"));
 const body = (html: string) => html.slice(html.indexOf("</header>"));
+/** What the eye reads in the header: no attribute, no tooltip, nothing kept for screen readers. */
+const seen = (html: string) =>
+  header(html)
+    .slice(html.indexOf("<header>"))
+    .replace(/<span (class="sr-only"|role="tooltip")[^>]*>[^<]*<\/span>|<[^>]+>/g, "|")
+    .split("|")
+    .filter(Boolean);
 
 const ASLEEP = ["portfolio_2026", "maison-verre-archive_2026", "client-intranet-and-booking_2026"].map(
   (name) => ({ repo: `o/${name}`, url: `https://github.com/o/${name}` }),
@@ -39,24 +46,39 @@ const BUSY = {
   closedIssues: [issue(3, [], { closedAt: ago(5) })],
 };
 
-test("everything asleep: the crescent, the words and the real count", () => {
+test("everything asleep: the crescent alone, with the words and the real count as its label", () => {
   const html = draw(ASLEEP);
   expect(header(html)).toContain(svg(AsleepIcon));
-  expect(header(html)).toContain("All asleep</strong><small>3 asleep</small>");
+  expect(header(html)).toMatch(
+    /<span class="marks-asleep" role="img" aria-label="All asleep, 3 asleep" title="All asleep, 3 asleep"><svg/,
+  );
+  expect(header(html)).not.toMatch(/All asleep<\/strong>|<small>3 asleep<\/small>/);
+  expect(seen(html)).toEqual([]);
   expect(header(html)).not.toContain('class="segment"');
   expect(html).not.toMatch(/idle|nothing running/i);
 });
 
-test("busy: the icons of the bar with their counts, then the most urgent words", () => {
-  const top = header(draw([BUSY, { openIssues: [issue(4, ["blocked"])] }, ...ASLEEP]));
+test("busy: the icons of the bar with their counts, and no summary text", () => {
+  const html = draw([BUSY, { openIssues: [issue(4, ["blocked"])] }, ...ASLEEP]);
+  const top = header(html);
   const places = [NeedsInputIcon, WorkingIcon, DoneIcon].map((icon) => top.indexOf(svg(icon)));
   expect(places.every((p) => p > 0)).toBe(true);
   expect(places).toEqual([...places].sort((a, b) => a - b));
   expect(top.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["1", "3", "1"]);
   expect(top).toContain('title="2 tasks being coded, 1 task in review"');
-  expect(top).toMatch(/class="headline"[^>]*>1 task needs you</);
+  expect(top).toContain('title="1 task needs you"');
+  expect(top).toContain('<span class="sr-only">1 task needs you</span>');
+  expect(top).not.toContain("1 task needs you</strong>");
   expect(top).not.toContain("asleep");
-  expect(header(draw([BUSY]))).toMatch(/class="headline"[^>]*>2 tasks being coded</);
+  expect(seen(html)).toEqual(["1", "3", "1"]);
+
+  // Two tasks being coded and one in review: a single count, with its words out of sight.
+  const busy = header(draw([BUSY]));
+  expect(busy).toContain(svg(WorkingIcon));
+  expect(busy).toContain('title="2 tasks being coded, 1 task in review"');
+  expect(busy).toContain('<span class="sr-only">2 tasks being coded, 1 task in review</span>');
+  expect(busy).not.toContain('class="headline"');
+  expect(seen(draw([BUSY]))).toEqual(["3", "1"]);
 });
 
 test("asleep projects take one row each, under the busy ones", () => {
@@ -149,6 +171,8 @@ test("nobody is asleep before the first answer, or without a project", () => {
 test("the header says when the data is a sample", () => {
   expect(count(header(draw([BUSY], true)), "Sample data")).toBe(1);
   expect(count(header(draw(ASLEEP, true)), "Sample data")).toBe(1);
+  expect(seen(draw([BUSY], true))).toEqual(["3", "1", "Sample data"]);
+  expect(seen(draw(ASLEEP, true))).toEqual(["Sample data"]);
   expect(draw([BUSY])).not.toContain("Sample data");
 });
 
