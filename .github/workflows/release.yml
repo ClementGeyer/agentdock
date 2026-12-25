@@ -28,6 +28,20 @@ jobs:
 
       - run: npm ci
 
+      - name: Detect release channel
+        id: channel
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "release_name=agentdock Dev ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "args=--bundles nsis --config src-tauri/tauri.dev.conf.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "release_name=agentdock ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "args=--bundles nsis" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -35,9 +49,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: agentdock ${{ github.ref_name }}
+          releaseName: ${{ steps.channel.outputs.release_name }}
           releaseDraft: true
-          prerelease: false
+          prerelease: ${{ steps.channel.outputs.is_prerelease }}
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
-          args: --bundles nsis
+          args: ${{ steps.channel.outputs.args }}
