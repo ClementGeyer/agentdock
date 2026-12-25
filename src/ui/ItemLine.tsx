@@ -24,6 +24,8 @@ export function ActiveLine({ item, now, compact }: Props & { compact: boolean })
   const step = trackStep(item);
   // One row leaves the numbers no place of their own, and a reason needs the whole width.
   const beside = compact || item.stage === "attention";
+  // On a full line, the AI and its model go under the track, so the current step has the width of its row.
+  const under = beside ? null : item.agent;
   const what = item.progress?.current ?? item.detail;
   const state = [item.status, what].filter(Boolean).join(" · ");
   const time = <span className="item-time">{elapsed(item.since, now, item.stage === "coding")}</span>;
@@ -36,6 +38,7 @@ export function ActiveLine({ item, now, compact }: Props & { compact: boolean })
       className="item"
       data-stage={item.stage}
       data-compact={compact || undefined}
+      data-under={under ? true : undefined}
       title={compact ? `${fullTitle(item)}\n${state}\n${reference(item)}` : fullTitle(item)}
       onClick={open(item)}
     >
@@ -59,7 +62,6 @@ export function ActiveLine({ item, now, compact }: Props & { compact: boolean })
           {!beside && (
             <span className="item-side">
               {steps}
-              {item.agent && <span className="item-agent">{agentName(item.agent)}</span>}
               <span className="item-ref">{reference(item)}</span>
             </span>
           )}
@@ -72,6 +74,7 @@ export function ActiveLine({ item, now, compact }: Props & { compact: boolean })
           </span>
         ))}
       </span>
+      {under && <span className="item-model">{agentName(under)}</span>}
     </button>
   );
 }
