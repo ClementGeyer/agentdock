@@ -3,7 +3,7 @@ mod github;
 mod tray;
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Starting the app again opens the one that is already running.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::toggle(app)
@@ -13,7 +13,11 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
-        ))
+        ));
+    // Asks GitHub Releases without the gh token, and only installs what the key in tauri.conf.json has signed.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .manage(github::GitHub::new())
         .manage(dock::Dock::default())
         .setup(|app| {

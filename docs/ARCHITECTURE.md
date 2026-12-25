@@ -25,6 +25,16 @@
 - `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list. The effort is never in a commit: it comes from `--effort` in the same `claude.yml`, else `CLAUDE_CODE_EFFORT_LEVEL`, else `effortLevel` in its settings. `stage.ts` gives it to every Claude agent, wherever its model comes from, and to no other AI.
 - `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team: used in a browser and by the "Sample data" setting.
 
+## Updates
+
+- The page asks and Rust does the work: `tauri-plugin-updater` reads `latest.json` from the latest GitHub release, downloads the installer and refuses it unless it is signed with the key of `plugins.updater.pubkey` in `tauri.conf.json`. The private key is only in the GitHub Actions secrets. The plugin has its own HTTP client: it never sees the `gh` token, and the page gives it no header.
+- `src/domain/update.ts` decides when to check and what the row in the settings says, in pure functions. `src/state/useUpdater.ts` calls the plugin, and `src/ui/VersionRow.tsx` draws the row.
+- One check in the background at most every 6 hours, across restarts: the time of the last check and the latest version known are in `localStorage`, apart from the settings. The app looks every 10 minutes if a check is due. A check that fails says nothing and counts as a check. Without a network, the check waits instead.
+- Installing asks GitHub again first, because the update may have been found by an earlier start.
+- On Windows the plugin starts the installer and ends the app. The installer shows its own progress and starts the new version, so the app needs neither code nor permission to restart itself.
+- In a browser and on sample data, the updater is never called.
+- `createUpdaterArtifacts` makes `tauri build` ask for the private key. `--no-sign` builds an installer without it.
+
 ## The window
 
 - The window always has the size of the open panel (416 px wide, 760 px tall at most plus the gap) and lets clicks through around the closed bar. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
