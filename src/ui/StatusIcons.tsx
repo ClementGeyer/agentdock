@@ -16,29 +16,28 @@ const status =
     </svg>
   );
 
-/** A beacon. */
+/** A compact diamond with an exclamation mark. No rings: they read as a recording light. */
 export const NeedsInputIcon = status(
-  <>
-    <circle
-      className="status-pulse"
-      cx="8"
-      cy="8"
-      r="6.25"
+  <g className="status-pulse">
+    <path
+      d="M8 3.4 12.6 8 8 12.6 3.4 8Z"
+      fill="#F87171"
+      fillOpacity="0.12"
       stroke="#F87171"
-      strokeWidth="1"
-      strokeOpacity="0.45"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
     />
-    <circle cx="8" cy="8" r="4.25" stroke="#F87171" strokeWidth="1" strokeOpacity="0.8" />
-    <circle cx="8" cy="8" r="2" fill="#F87171" />
-  </>,
+    <path d="M8 5.75v2.15" stroke="#F87171" strokeWidth="1.25" strokeLinecap="round" />
+    <circle cx="8" cy="9.75" r="0.7" fill="#F87171" />
+  </g>,
 );
 
 /** Three slanted bars. */
 export const WorkingIcon = status(
   <g className="status-breathe">
-    <path d="M2.5 11.5 5 4.5h2.2L4.7 11.5Z" fill="#A1A7B3" fillOpacity="0.55" />
+    <path d="M2.5 11.5 5 4.5h2.2L4.7 11.5Z" fill="#D0D7E3" />
     <path d="M6.9 11.5 9.4 4.5h2.2l-2.5 7Z" fill="#FBBF24" />
-    <path d="M11.3 11.5 13.8 4.5H16l-2.5 7Z" fill="#FBBF24" fillOpacity="0.7" transform="translate(-1.2 0)" />
+    <path d="M11.3 11.5 13.8 4.5H16l-2.5 7Z" fill="#FBBF24" transform="translate(-1.2 0)" />
   </g>,
 );
 

@@ -4,8 +4,9 @@
 :root {
   color-scheme: dark;
   --surface: #050507;
-  --rim: #c2c9d6;
-  --rim-dim: #8a92a0;
+  --rim: #6e7785;
+  --rim-dim: #4c5361;
+  --rim-hover: #848d9c;
   --silver: #c8cdd6;
   --focus: #e6ebf2;
   --block: #0b0b0f;
@@ -16,7 +17,7 @@
   --line-dim: #26282e;
   --control-line: #a6aebc;
   /* Between the counts of the bar. */
-  --divider: #9aa2b0;
+  --divider: #6e7785;
   --text: #f5f7fa;
   --muted: #a1a7b3;
   --faint: #8a909c;
@@ -186,7 +187,7 @@ button {
 }
 
 .dock:not([data-open]) .surface:hover {
-  border-color: var(--silver);
+  border-color: var(--rim-hover);
 }
 
 .bar,
@@ -252,7 +253,7 @@ button {
 
 /* Only the light changes, never the place, and only while something really runs or waits for Clément. */
 .segment:not([data-waiting]) .status-breathe {
-  animation: wait 800ms ease-in-out infinite alternate;
+  animation: breathe 800ms ease-in-out infinite alternate;
 }
 
 .segment .status-pulse {
@@ -269,10 +270,6 @@ button {
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.glyph [fill="currentColor"] {
-  stroke-width: 1;
 }
 
 .glyph-cut {
@@ -1011,6 +1008,13 @@ code {
 @keyframes wait {
   to {
     opacity: 0.45;
+  }
+}
+
+/* The working bars stay bright. */
+@keyframes breathe {
+  to {
+    opacity: 0.8;
   }
 }
 
