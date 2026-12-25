@@ -16,13 +16,13 @@ A small bar floats at the bottom right of the screen, or at the place chosen in 
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
 - **Crayon:** appears when the pointer is on a project name. Changes its color or stops following it.
-- **Settings:** position, screen, start with Windows, notifications, followed repos, and sample data to try the dock.
+- **Settings:** position, screen, start with Windows, notifications, followed repos, sample data to try the dock, and updates.
 
 Repos with the labels `ready`, `in-progress` and `blocked` are followed automatically.
 
 ## Updates
 
-The app checks [GitHub Releases](https://github.com/ClementGeyer/agentdock/releases) for new versions.
+When it starts, then every 6 hours at most, the app checks [GitHub Releases](https://github.com/ClementGeyer/agentdock/releases) for a new version. Nothing installs by itself: the last row of Settings shows your version and, when there is a newer one, an "Update to x.y.z" button. The button downloads the installer, checks its signature, installs it and restarts agentdock. When the last check did not work, for example offline, the row offers "Check for updates" instead. None of this uses your GitHub login.
 
 ## Privacy and the GitHub token
 
@@ -41,7 +41,7 @@ Needs Node 22 or later, Rust and the Visual Studio C++ build tools.
 | `npm run dev` | The interface in a browser, on sample data |
 | `npm run tauri dev` | The real app, reloading as you edit |
 | `npm run lint`, `npm test`, `npm run build` | The checks CI runs |
-| `npm run tauri build` | The installer, in `src-tauri/target/release/bundle/nsis/` |
+| `npm run tauri build -- --no-sign` | The installer, in `src-tauri/target/release/bundle/nsis/`. Only the release workflow has the key that signs updates |
 
 The goal and priorities are in [BRIEF.md](BRIEF.md), the design in [docs/DESIGN.md](docs/DESIGN.md) and the code in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

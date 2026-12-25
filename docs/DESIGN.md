@@ -121,4 +121,5 @@ Text stays readable at 100% to 200% Windows scaling.
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
 - `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. A choice too long for one row wraps onto two, still at 12 px. The crayon only shows while the pointer is on its band or row, or when the keyboard is on it
 - `Tooltip`: the words of a header icon, in a pill inside the panel that opens to the left of the icon. Never a native `title` there: the edge of the window cuts it
+- `VersionRow`: the last row of the settings. The version, then words or a button, never both. Its height does not change
 - `.setting`, `.choice`, `.button`, `.problem` in `src/styles.css`

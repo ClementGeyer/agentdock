@@ -3,12 +3,15 @@ import { useEffect, useState } from "react";
 import { PLACES, type PlaceName, placeName } from "../domain/position";
 import { countScreens, inApp } from "../platform";
 import type { Settings } from "../state/settings";
+import type { Updater } from "../state/useUpdater";
 import { Choice, Toggle } from "./controls";
 import { NextIcon } from "./icons";
+import { VersionRow } from "./VersionRow";
 
 interface Props {
   settings: Settings;
   followed: number;
+  updater: Updater;
   update: (change: Partial<Settings>) => void;
   onRepos: () => void;
 }
@@ -26,7 +29,7 @@ function useAutostart() {
 }
 
 /** Only what concerns the whole dock. A project has its own page. */
-export function SettingsView({ settings, followed, update, onRepos }: Props) {
+export function SettingsView({ settings, followed, updater, update, onRepos }: Props) {
   const [autostart, setAutostart] = useAutostart();
   const [screens, setScreens] = useState(1);
   useEffect(() => void countScreens().then(setScreens), []);
@@ -80,6 +83,7 @@ export function SettingsView({ settings, followed, update, onRepos }: Props) {
           <NextIcon />
         </span>
       </button>
+      <VersionRow updater={updater} />
     </div>
   );
 }

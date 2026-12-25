@@ -6,6 +6,7 @@ import { onAppEvent, setDockLayout } from "./platform";
 import { useSettings } from "./state/settings";
 import { useDock } from "./state/useDock";
 import { useNotifications } from "./state/useNotifications";
+import { useUpdater } from "./state/useUpdater";
 import { Bar } from "./ui/Bar";
 import { Panel } from "./ui/Panel";
 import { useOpen } from "./ui/useOpen";
@@ -26,6 +27,7 @@ function useNow(active: boolean) {
 export function App() {
   const [settings, update] = useSettings();
   const dock = useDock(settings);
+  const updater = useUpdater(!dock.sample);
   const unpin = useCallback(() => update({ pinned: false }), [update]);
   const { open, handlers } = useOpen(settings.pinned, unpin);
   const now = useNow(open);
@@ -98,6 +100,7 @@ export function App() {
           open={open}
           now={now}
           settings={settings}
+          updater={updater}
           update={update}
         />
       </div>

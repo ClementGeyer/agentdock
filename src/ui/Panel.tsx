@@ -4,6 +4,7 @@ import { segments, type Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
 import { isFollowed, type useDock } from "../state/useDock";
+import type { Updater } from "../state/useUpdater";
 import { Crayon } from "./controls";
 import { BackIcon, PinIcon, SettingsIcon } from "./icons";
 import { Problem } from "./Problem";
@@ -25,10 +26,11 @@ interface Props {
   open: boolean;
   now: number;
   settings: Settings;
+  updater: Updater;
   update: (change: Partial<Settings>) => void;
 }
 
-export function Panel({ ref, dock, marks, open, now, settings, update }: Props) {
+export function Panel({ ref, dock, marks, open, now, settings, updater, update }: Props) {
   const [view, setView] = useState<View>("work");
   const { projects, error } = dock;
   const { colors } = settings;
@@ -145,6 +147,7 @@ export function Panel({ ref, dock, marks, open, now, settings, update }: Props) 
           <SettingsView
             settings={settings}
             followed={dock.repos.filter((r) => isFollowed(r, settings.follow)).length}
+            updater={updater}
             update={update}
             onRepos={() => setView("repos")}
           />

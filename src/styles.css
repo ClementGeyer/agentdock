@@ -921,6 +921,16 @@ header > .icon:first-child {
   background: var(--raised);
 }
 
+/* As tall with words as with a button and a hint, so that the panel stays still during a check. */
+.setting-version {
+  min-height: 52px;
+}
+
+.setting-version [role="status"] {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
 .hint {
   padding: 0 16px 8px;
   font-size: 12px;

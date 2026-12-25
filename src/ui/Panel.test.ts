@@ -6,9 +6,12 @@ import { PLACES, type PlaceName } from "../domain/position";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
 import { DEFAULTS, type Settings } from "../state/settings";
+import type { Updater } from "../state/useUpdater";
 import { Panel } from "./Panel";
 import { SettingsView } from "./SettingsView";
 import { AsleepIcon, DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
+
+const updater: Updater = { version: "1.0.0", state: { step: "off" }, check: () => {}, install: () => {} };
 
 const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned = false) => {
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
@@ -20,6 +23,7 @@ const draw = (repos: Parameters<typeof repo>[0][] | null, sample = false, pinned
       open: true,
       now: NOW,
       settings: { ...DEFAULTS, pinned, colors: { "o/sample-portfolio": "teal" } },
+      updater,
       update: () => {},
     }),
   );
@@ -207,6 +211,7 @@ test("the settings offer five places, with the right one checked, and no lock", 
       createElement(SettingsView, {
         settings: { ...DEFAULTS, position },
         followed: 0,
+        updater,
         update: () => {},
         onRepos: () => {},
       }),
