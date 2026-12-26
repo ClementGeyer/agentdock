@@ -2,7 +2,6 @@ import type { Item, Project } from "./model";
 
 const JUST_DONE = 30 * 60_000;
 const DONE_SHOWN = 3;
-const ROOMY = 3;
 
 /** Finished work stays readable for half an hour before it folds into "done today". */
 export const isJustDone = (item: Item, now: number) =>
@@ -35,7 +34,3 @@ export function fold(project: Project, now: number): Folded {
 /** Nothing active, queued or just finished: one row is enough. */
 export const isIdle = (project: Project, now: number) =>
   project.items.every((i) => i.stage === "merged" && !isJustDone(i, now));
-
-/** Many tasks at once take one row each, so that they all fit. */
-export const isCrowded = (projects: Project[]) =>
-  projects.flatMap((p) => p.items).filter(isActive).length > ROOMY;

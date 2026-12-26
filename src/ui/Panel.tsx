@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { isCrowded, isIdle } from "../domain/fold";
+import { isIdle } from "../domain/fold";
 import { segments, type Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
@@ -48,7 +48,6 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
   };
   const busy = (projects ?? []).filter((p) => !isIdle(p, now));
   const idle = (projects ?? []).filter((p) => isIdle(p, now));
-  const crowded = isCrowded(busy);
   const asleep = allAsleepLabel(idle.length);
 
   const work = () => {
@@ -75,7 +74,6 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
             key={p.repo}
             project={p}
             color={colors[p.repo]}
-            crowded={crowded}
             now={now}
             onEdit={() => setView({ project: p.repo })}
           />

@@ -93,10 +93,10 @@ What the bar shares with the panel stays still when an active capsule gets wider
 Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is, and follows it at once when a project expands or collapses: never an empty space under the last row. From top to bottom:
 
 - A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
-- One block per busy project.
+- One block per busy project. When they do not all fit, the list scrolls under the header, with a thin dark scrollbar. Tasks never shrink to make room.
 - "3 asleep", then one 32 px row per asleep project: crescent, project dot, name, "Asleep". A row never wraps, a long name is cut.
 
-On a full task line, the AI, its model and, when configured, its effort (`Claude Opus 5.6 · xhigh`) sit on their own line under the progress track, in 11 px `--faint`, so the status and the current step keep the width of their row, next to the step count and the reference. Without an AI, that line is not there. One-row lines and tasks that need Clément only name the AI, on the title row.
+On every active task line, however many run, the AI, its model and, when configured, its effort (`Claude Opus 5.6 · xhigh`) sit on their own line under the progress track, in 11 px `--faint`, so the status and the current step keep the width of their row, next to the step count and the reference. Without an AI, that line is not there.
 
 Text stays readable at 100% to 200% Windows scaling.
 
@@ -128,7 +128,7 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - `StateCount`: a state icon and its number, on the bar and at the top of the panel
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
-- `ActiveLine`: work under way. A full line has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. One row when more than three tasks are active. Tasks that need Clément always keep their reason
+- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
 - `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day opens from a number and an arrow
 - `.counter`: the queue, or older work, as a number that opens on click
 - `.asleep-row`: a project with nothing to show, on one row

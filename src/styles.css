@@ -191,10 +191,11 @@ button {
   pointer-events: auto;
 }
 
-/* The window is the limit, even for a height kept from a taller one. */
+/* The window is the limit, even for a height kept from a taller one. A browser can be taller than the panel may get:
+   without PANEL_MAX_HEIGHT of measure.ts here too, the surface would cut the list instead of letting it scroll. */
 .surface,
 .panel {
-  max-height: calc(100vh - var(--gap) - 2px);
+  max-height: calc(min(760px, 100vh - var(--gap)) - 2px);
 }
 
 /* While the bar changes place in the window. Not `visibility`, which would take the keyboard away. */
@@ -512,10 +513,6 @@ header > .icon:first-child {
   stroke: var(--block);
 }
 
-.item[data-compact] {
-  padding-block: 4px 6px;
-}
-
 .row,
 .item-side {
   display: flex;
@@ -577,12 +574,6 @@ header > .icon:first-child {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-}
-
-.item-agent {
-  font-size: 12px;
-  white-space: nowrap;
-  color: var(--faint);
 }
 
 .item-queued {
