@@ -598,6 +598,28 @@ header > .icon:first-child {
   color: var(--text);
 }
 
+/* The tasks behind a counter slide open. A grid row can go from nothing to the height of its content, which `height`
+   cannot. The panel follows at every frame: see App.tsx. The drawer does the cutting, not .drawer-inner: on the way, the
+   row is shorter than the drawer, and would leave a gap under the tasks. */
+.drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    grid-template-rows 200ms var(--flyout-ease),
+    opacity 160ms ease;
+}
+
+.drawer[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.drawer-inner {
+  min-height: 0;
+}
+
 /* Finished work lies in a sunken tray, under what is still moving. */
 .finished {
   padding: 3px 0;
@@ -635,6 +657,10 @@ header > .icon:first-child {
 
 .more-done:hover {
   color: var(--text);
+}
+
+.more-done svg {
+  transition: rotate 180ms var(--flyout-ease);
 }
 
 .more-done[aria-expanded="true"] svg {

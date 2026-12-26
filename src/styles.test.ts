@@ -95,12 +95,34 @@ test("the panel opens like a flyout: only opacity and transform move, in 150 ms,
   expect(rule("[data-open] .surface")).toMatch(/opacity: 1;\s+transform: none;/);
   // The bar stays until the panel covers it.
   expect(rule("[data-open] .capsule")).toContain("transition: opacity 0s var(--flyout);");
-  // Nothing animates the layout, anywhere.
+  // Nothing animates the layout, except the drawers, below.
   for (const [, value] of css.matchAll(/transition(?:-property)?:([^;]*);/g)) {
     expect(value).not.toMatch(/\b(left|right|top|bottom|width|height)\b/);
   }
+});
+
+test("drawers slide open with their arrow, and are the only thing that animates the layout", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule(".drawer")).toMatch(
+    /display: grid;\s+grid-template-rows: 0fr;\s+overflow: hidden;\s+opacity: 0;/,
+  );
+  expect(rule(".drawer")).toMatch(
+    /transition:\s+grid-template-rows 200ms var\(--flyout-ease\),\s+opacity 160ms ease;/,
+  );
+  expect(rule(".drawer[data-open]")).toMatch(/grid-template-rows: 1fr;\s+opacity: 1;/);
+  // Without it, a closed drawer would keep the height of its content.
+  expect(rule(".drawer-inner")).toContain("min-height: 0;");
+  // Halfway, the row is shorter than the drawer: cutting there would leave a gap under the tasks.
+  expect(rule(".drawer-inner")).not.toContain("overflow");
+  expect(rule(".more-done svg")).toContain("transition: rotate 180ms var(--flyout-ease);");
+  expect(css.match(/transition[^;]*grid-template/g)).toHaveLength(1);
+});
+
+test("reduced motion stops every animation and transition, drawers and arrows included", () => {
   const reduced = css.split("@media (prefers-reduced-motion: reduce) {")[1];
-  expect(reduced).toContain("transition: none !important;");
+  expect(reduced).toMatch(
+    /^\s+\*,\s+::before,\s+::after \{\s+animation: none !important;\s+transition: none !important;/,
+  );
 });
 
 test("the panel stops growing where the surface does, in any window, and its list scrolls", () => {

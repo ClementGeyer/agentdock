@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { fold } from "../domain/fold";
 import type { ProjectColor } from "../domain/identity";
 import type { Item, Project } from "../domain/model";
@@ -13,6 +13,16 @@ interface Props {
   color: ProjectColor | undefined;
   now: number;
   onEdit: () => void;
+}
+
+/** The tasks behind a counter. They are always there, so that the drawer can slide both ways, but the keyboard and
+    screen readers only reach them when it is open. */
+function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div className="drawer" data-open={open || undefined} inert={!open || undefined}>
+      <div className="drawer-inner">{children}</div>
+    </div>
+  );
 }
 
 /** A project and its tasks, in one block with its own color. */
@@ -34,32 +44,40 @@ export function ProjectSection({ project, color, now, onEdit }: Props) {
         <ActiveLine key={item.key} item={item} now={now} />
       ))}
       {queued.length > 0 && (
-        <button
-          type="button"
-          className="counter"
-          aria-expanded={queueOpen}
-          onClick={() => setQueueOpen(!queueOpen)}
-        >
-          {queueCounter(queued.length, active.length > 0)}
-        </button>
+        <>
+          <button
+            type="button"
+            className="counter"
+            aria-expanded={queueOpen}
+            onClick={() => setQueueOpen(!queueOpen)}
+          >
+            {queueCounter(queued.length, active.length > 0)}
+          </button>
+          <Drawer open={queueOpen}>
+            {queued.map((item) => (
+              <QueuedLine key={item.key} item={item} />
+            ))}
+          </Drawer>
+        </>
       )}
-      {queueOpen && queued.map((item) => <QueuedLine key={item.key} item={item} />)}
       {done.length + moreDone.length > 0 && (
         <div className="finished">
           {done.map(line)}
-          {doneOpen && moreDone.map(line)}
           {moreDone.length > 0 && (
-            <button
-              type="button"
-              className="more-done"
-              aria-expanded={doneOpen}
-              aria-label={`${moreDone.length} more finished today`}
-              title={`${moreDone.length} more finished today`}
-              onClick={() => setDoneOpen(!doneOpen)}
-            >
-              {!doneOpen && `+${moreDone.length}`}
-              <ChevronIcon />
-            </button>
+            <>
+              <Drawer open={doneOpen}>{moreDone.map(line)}</Drawer>
+              <button
+                type="button"
+                className="more-done"
+                aria-expanded={doneOpen}
+                aria-label={`${moreDone.length} more finished today`}
+                title={`${moreDone.length} more finished today`}
+                onClick={() => setDoneOpen(!doneOpen)}
+              >
+                {!doneOpen && `+${moreDone.length}`}
+                <ChevronIcon />
+              </button>
+            </>
           )}
         </div>
       )}

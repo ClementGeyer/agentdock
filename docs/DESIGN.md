@@ -90,7 +90,7 @@ The bar stays where the settings put it: one of the four corners, always 12 px i
 
 What the bar shares with the panel stays still when an active capsule gets wider or narrower.
 
-Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is, and follows it at once when a project expands or collapses: never an empty space under the last row. From top to bottom:
+Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is, and follows it at every frame when a drawer opens or closes: never an empty space under the last row. From top to bottom:
 
 - A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
 - One block per busy project. When they do not all fit, the list scrolls under the header, with a thin dark scrollbar. Tasks never shrink to make room.
@@ -117,6 +117,7 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - 150 ms both ways, there at once and then settling, without a bounce: `--flyout` and `--flyout-ease`. It starts 60 ms after the pointer arrives, and 220 ms after it leaves.
 - Only opacity and transform move. Nothing changes size during the animation, and the words arrive with the panel.
 - The bar stays until the panel covers it, and is back as soon as the panel leaves: never a moment with nothing on screen.
+- The queue and the older finished tasks open like a drawer: the height in 200 ms and the opacity in 160 ms, both ways, with the curve of the flyout for the height. The arrow turns in 180 ms.
 - When the panel gets shorter and leaves the pointer outside, it waits a second for the pointer to come back.
 - On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s), the diamond pulses (2.4 s). Review, queued, done and asleep are still.
 - With reduced motion, everything happens at once and nothing loops.
@@ -130,7 +131,8 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
 - `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
 - `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day opens from a number and an arrow
-- `.counter`: the queue, or older work, as a number that opens on click
+- `.counter`: the queue, as a number that opens on click
+- `Drawer`: the tasks behind a number, in `ProjectSection.tsx`. It slides, and its closed tasks are out of reach of the keyboard
 - `.asleep-row`: a project with nothing to show, on one row
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
 - `PositionRow`: the miniature screen of the settings, where a click on a corner puts the bar there
