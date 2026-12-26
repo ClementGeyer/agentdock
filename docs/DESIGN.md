@@ -28,7 +28,7 @@ State is never shown by color alone: there is always a word or a shape. In front
 | Dotted blue ring | In review |
 | Green check | Finished |
 
-Projects have their own colors, muted and far from the state colors: indigo, violet, pink, lime, teal, and grey by choice only. A new project gets a random one, and its page offers all six. They only appear on the name band, the border, the crayon and the dot of an asleep project.
+Projects have their own colors, muted and far from the state colors: indigo, violet, pink, lime, teal, and grey by choice only. A new project gets a random one, and its page offers all six. They only appear on the name band, the border and the crayon. Asleep projects have no colored dot.
 
 Projects with nothing to show are called "asleep" on screen.
 
@@ -94,7 +94,7 @@ Open: a panel 396 px wide with its outline and 18 px round at all four corners, 
 
 - A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
 - One block per busy project. When they do not all fit, the list scrolls under the header, with a thin dark scrollbar. Tasks never shrink to make room.
-- "3 asleep", then one 32 px row per asleep project: crescent, project dot, name, "Asleep". A row never wraps, a long name is cut.
+- "3 asleep", then one compact card per asleep project, styled like the active project header: tinted project-colored header bar background, project-colored name, and a subtle rounded card border. Each card shows the crescent, the name, "Asleep", and the crayon on hover or keyboard focus, with no colored dot. A card header never wraps, a long name is cut. When the asleep project has work finished earlier today, the card also shows the plain, non-collapsible summary line "1 task done today" / "N tasks done today" under its header; it is omitted when there is none.
 
 On every active task line, however many run, the AI, its model and, when configured, its effort (`Claude Opus 5.6 · xhigh`) sit on their own line under the progress track, in 11 px `--faint`, so the status and the current step keep the width of their row, next to the step count and the reference. Without an AI, that line is not there.
 
@@ -102,14 +102,14 @@ Text stays readable at 100% to 200% Windows scaling.
 
 ### Settings
 
-Opening Settings never resizes or moves the dock: it keeps the height of the work view, and so does Followed repos, which opens from it. When that height is too small, the rows scroll inside, under the header. The page of a project has its own height.
+Settings and Followed repos, which opens from Settings, each size to their own compact natural content height, independent of the height of the work view (even when a drawer there is expanded). There is never an empty gap above the version row. When the content is taller than the room there is, the rows scroll inside, under the header. Returning to the work view restores its live content height. The page of a project has its own height.
 
 The header has Back, "Settings" and Pin, at the same 52 px. Then one row per setting, with a hairline between them:
 
 - Position: the name of the chosen corner under the title, in 12 px `--muted`. On the right, level with the switches, a flat miniature of the screen: 108 × 66 px, 7 px corners, `--block` fill, outline `#6E7785` at 0.45. No wallpaper, taskbar or icon. Each quarter of it selects its corner, with a 20 × 6 px pill in it: solid `--text` for the chosen one, a quiet outline (`#6E7785` at 0.35) for the others, brighter under the pointer. The arrow keys go to the corner on their side.
 - Screen, only with more than one.
 - Start with Windows, Notifications, Followed repos.
-- The version, always on the bottom edge of the panel, so that a tall panel ends on something.
+- The version, the last row of Settings, directly under the settings rows, with no empty gap above it.
 
 ## Motion
 
@@ -117,7 +117,7 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - 150 ms both ways, there at once and then settling, without a bounce: `--flyout` and `--flyout-ease`. It starts 60 ms after the pointer arrives, and 220 ms after it leaves.
 - Only opacity and transform move. Nothing changes size during the animation, and the words arrive with the panel.
 - The bar stays until the panel covers it, and is back as soon as the panel leaves: never a moment with nothing on screen.
-- The queue and the older finished tasks open like a drawer: the height in 200 ms and the opacity in 160 ms, both ways, with the curve of the flyout for the height. The arrow turns in 180 ms.
+- The queue opens like a drawer, from a "1 task in queue" / "N tasks in queue" toggle with an arrow: the height in 200 ms and the opacity in 160 ms, both ways, with the curve of the flyout for the height. The arrow turns in 180 ms.
 - When the panel gets shorter and leaves the pointer outside, it waits a second for the pointer to come back.
 - On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s), the diamond pulses (2.4 s). Review, queued, done and asleep are still.
 - With reduced motion, everything happens at once and nothing loops.
@@ -129,11 +129,11 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - `StateCount`: a state icon and its number, on the bar and at the top of the panel
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
-- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), 12 px from both sides of the block, and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
-- `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day opens from a number and an arrow
-- `.counter`: the queue, as a number that opens on click
+- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
+- `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day is a plain, non-collapsible summary line, "1 task done today" / "N tasks done today", omitted when there is none
+- `.counter`: the queue, as a "N tasks in queue" toggle with an arrow that opens a drawer listing each queued issue (title and `#number`, opening the issue on GitHub)
 - `Drawer`: the tasks behind a number, in `ProjectSection.tsx`. It slides, and its closed tasks are out of reach of the keyboard
-- `.asleep-row`: a project with nothing to show, on one row
+- `.asleep-row`: a project with nothing to show, as a compact tinted project-colored card (no colored dot), with the plain "N tasks done today" summary when it has work finished earlier today
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
 - `PositionRow`: the miniature screen of the settings, where a click on a corner puts the bar there
 - `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. A choice too long for one row wraps onto two, still at 12 px. The crayon only shows while the pointer is on its band or row, or when the keyboard is on it
