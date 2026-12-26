@@ -1,25 +1,33 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inApp, onAppEvent } from "../platform";
 
 /** Long enough to ignore a pointer that only passes by. */
 const OPEN_AFTER = 60;
 const CLOSE_AFTER = 220;
+/** A pointer that is out this soon after the panel got shorter has not moved: the edge of the panel has. */
+const SHRINK_NOTICED = 250;
+/** Then it needs the time to come back. */
+const CLOSE_AFTER_SHRINK = 1000;
 
-export function delay(wanted: boolean, pinned: boolean) {
+/** `sinceShrink` is how long ago the panel got shorter, in milliseconds. */
+export function delay(wanted: boolean, pinned: boolean, sinceShrink = Number.POSITIVE_INFINITY) {
   if (pinned) return 0;
-  return wanted ? OPEN_AFTER : CLOSE_AFTER;
+  if (wanted) return OPEN_AFTER;
+  return sinceShrink < SHRINK_NOTICED ? CLOSE_AFTER_SHRINK : CLOSE_AFTER;
 }
 
-/** The dock is open while the pointer is on it, or while it is pinned. */
+/** The dock is open while the pointer is on it, or while it is pinned. Call `onShrink` when the panel gets shorter. */
 export function useOpen(pinned: boolean, unpin: () => void) {
   const [inside, setInside] = useState(false);
   const [open, setOpen] = useState(pinned);
+  const shrunkAt = useRef(Number.NEGATIVE_INFINITY);
   const wanted = pinned || inside;
 
   useEffect(() => onAppEvent<boolean>("dock:pointer", setInside), []);
 
   useEffect(() => {
-    const timer = setTimeout(() => setOpen(wanted), delay(wanted, pinned));
+    const wait = delay(wanted, pinned, performance.now() - shrunkAt.current);
+    const timer = setTimeout(() => setOpen(wanted), wait);
     return () => clearTimeout(timer);
   }, [pinned, wanted]);
 
@@ -34,7 +42,11 @@ export function useOpen(pinned: boolean, unpin: () => void) {
     return () => window.removeEventListener("keydown", onKey);
   }, [unpin]);
 
+  const onShrink = useCallback(() => {
+    shrunkAt.current = performance.now();
+  }, []);
+
   // In a browser there is no Rust to follow the pointer.
   const handlers = inApp ? {} : { onMouseEnter: () => setInside(true), onMouseLeave: () => setInside(false) };
-  return { open, handlers };
+  return { open, handlers, onShrink };
 }

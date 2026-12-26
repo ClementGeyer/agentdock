@@ -88,7 +88,7 @@ The bar stays where the settings put it: one of the four corners, always 12 px i
 
 What the bar shares with the panel stays still when an active capsule gets wider or narrower.
 
-Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is. From top to bottom:
+Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is, and follows it at once when a project expands or collapses: never an empty space under the last row. From top to bottom:
 
 - A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
 - One block per busy project.
@@ -111,10 +111,11 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 
 ## Motion
 
-- The dock is one surface. The bar grows into the panel, toward the free space, and shrinks back: never two shapes crossing.
-- Only the edges of the surface move. What is inside keeps its size and its place on the screen, and so do the edges the bar and the panel share.
-- Words leave before the edge reaches them and arrive once there is room.
-- Fast start, long soft landing, no bounce: `--glide`, 340 ms to open, 260 ms to close. It starts 60 ms after the pointer arrives, and 220 ms after it leaves.
+- The dock opens like a flyout of Windows 11. The panel fades in over the bar and slides 6 px away from the edge of the screen the bar is on. It leaves the same way.
+- 150 ms both ways, there at once and then settling, without a bounce: `--flyout` and `--flyout-ease`. It starts 60 ms after the pointer arrives, and 220 ms after it leaves.
+- Only opacity and transform move. Nothing changes size during the animation, and the words arrive with the panel.
+- The bar stays until the panel covers it, and is back as soon as the panel leaves: never a moment with nothing on screen.
+- When the panel gets shorter and leaves the pointer outside, it waits a second for the pointer to come back.
 - On the four state icons, only light changes, never the place: the working bars breathe between full opacity and 0.8 (1.6 s) while something really runs, the diamond pulses (2.4 s). Done, asleep and a queue alone are still.
 - With reduced motion, everything happens at once and nothing loops.
 

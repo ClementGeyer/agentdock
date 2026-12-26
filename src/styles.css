@@ -31,10 +31,9 @@
   --mono: "Geist Mono Variable", ui-monospace, monospace;
   /* Settles softly, without overshoot. */
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
-  /* The dock opening and closing: gathers speed for an instant, then a long soft landing. */
-  --glide: cubic-bezier(0.3, 0.15, 0, 1);
-  --open: 340ms;
-  --close: 260ms;
+  /* The dock opening and closing, like a flyout of Windows 11: there at once, then settles. */
+  --flyout: 150ms;
+  --flyout-ease: cubic-bezier(0.2, 0, 0, 1);
   --panel-width: 394px;
   /* Above or below the dock. Rust adds it to the height of the window. */
   --gap: 12px;
@@ -122,85 +121,98 @@ button {
   clip-path: inset(50%);
 }
 
-/* One surface that is the bar when closed and the panel when open. Only its edges move: the bar and the panel inside
-   always keep their own size and their place on the screen, so nothing squeezes or reflows. App.tsx measures them and
-   sets --bar-width, --bar-height and --panel-height, and --locked-height, the last height of the panel outside the
-   settings. Rust says where the bar is along the panel (--pivot, from 0 on the left to 1 on the right) and whether the
-   panel grows upward (data-up). */
+/* Two shapes in the same corner: the capsule holds the closed bar, the surface holds the open panel. Both always keep
+   their own size and place, so opening and closing only change opacity and transform, which the GPU does alone.
+   App.tsx measures what is inside and sets --bar-width, --bar-height and --panel-height, and --locked-height, the same
+   height for the pages that must not resize the dock. Rust says where the bar is along the panel (--pivot, from 0 on
+   the left to 1 on the right) and whether the panel grows upward (data-up). */
 
 .dock {
   --up: 0;
+  /* What the window has on each side of the panel, then what the panel has around the bar. */
+  --side: calc((100% - var(--panel-width) - 2px) / 2);
+  --around: calc(var(--panel-width) - var(--bar-width));
   position: relative;
+  /* Only the shape on screen takes the pointer. */
+  pointer-events: none;
 }
 
 .dock[data-up] {
   --up: 1;
 }
 
+.capsule,
 .surface {
-  /* What the window has on each side of the panel, then what the panel has around the bar. */
-  --side: calc((100% - var(--panel-width) - 2px) / 2);
-  --around: calc(var(--panel-width) - var(--bar-width));
   position: absolute;
   top: var(--gap);
-  /* Each side moves on its own, so the one the bar is pinned to stays perfectly still. */
-  left: calc(var(--side) + var(--around) * var(--pivot));
-  right: calc(var(--side) + var(--around) * (1 - var(--pivot)));
   box-sizing: content-box;
-  height: var(--bar-height);
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--rim);
-  border-radius: 999px;
-  /* The radius of the panel already rounds the bar completely. It switches while the surface is as small as the bar:
-     moving through 999 px would draw an egg. */
-  transition:
-    border-color 120ms linear,
-    border-radius 0s calc(var(--close) + 40ms),
-    left var(--close) var(--glide) 40ms,
-    right var(--close) var(--glide) 40ms,
-    height var(--close) var(--glide) 40ms;
 }
 
-[data-up] .surface {
+[data-up] :is(.capsule, .surface) {
   top: auto;
   bottom: var(--gap);
 }
 
-[data-open] .surface {
+.capsule {
+  left: calc(var(--side) + var(--around) * var(--pivot));
+  width: var(--bar-width);
+  height: var(--bar-height);
+  border-radius: 999px;
+  pointer-events: auto;
+  transition: border-color 120ms linear;
+}
+
+/* Stays until the panel covers it, so there is never a moment with nothing, and is back at once under a panel that
+   leaves. */
+[data-open] .capsule {
+  opacity: 0;
+  transition: opacity 0s var(--flyout);
+}
+
+.surface {
   left: var(--side);
-  right: var(--side);
+  width: var(--panel-width);
   height: var(--panel-height);
   border-radius: 18px;
-  transition:
-    border-color 120ms linear,
-    left var(--open) var(--glide),
-    right var(--open) var(--glide),
-    height var(--open) var(--glide);
+  opacity: 0;
+  /* Comes from the edge of the screen the bar is on. */
+  transform: translateY(calc(6px * (2 * var(--up) - 1)));
+  will-change: opacity, transform;
+  transition: var(--flyout) var(--flyout-ease);
+  transition-property: opacity, transform;
+}
+
+[data-open] .surface {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* The window is the limit, even for a height kept from a taller one. */
+.surface,
+.panel {
+  max-height: calc(100vh - var(--gap) - 2px);
 }
 
 /* While the bar changes place in the window. Not `visibility`, which would take the keyboard away. */
-[data-hidden] .surface {
+[data-hidden] :is(.capsule, .surface) {
   opacity: 0;
   transition: none;
 }
 
-.dock:not([data-open]) .surface:has([data-state="asleep"]) {
+.dock:not([data-open]) .capsule:has([data-state="asleep"]) {
   border-color: var(--rim-dim);
 }
 
-.dock:not([data-open]) .surface:hover {
+.dock:not([data-open]) .capsule:hover {
   border-color: var(--rim-hover);
 }
 
-.bar,
-.panel {
-  position: absolute;
-  will-change: opacity;
-}
-
 /* The bar: a capsule while something happens, a smaller pill when everything is asleep, both as wide as their content.
-   The rim of the surface adds 2 px to its width and height. */
+   The rim of the capsule adds 2 px to its width and height. */
 
 .bar,
 .segment {
@@ -211,8 +223,6 @@ button {
 }
 
 .bar {
-  top: calc((100% - var(--bar-height)) * var(--up));
-  left: calc((100% - var(--bar-width)) * var(--pivot));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -220,7 +230,6 @@ button {
   height: calc(30px - 2px);
   padding: 0 12px;
   white-space: nowrap;
-  transition: opacity 120ms linear 170ms;
 }
 
 .bar[data-state="asleep"] {
@@ -263,11 +272,6 @@ button {
   animation: wait 1.2s ease-in-out infinite alternate;
 }
 
-[data-open] .bar {
-  opacity: 0;
-  transition: opacity 50ms linear;
-}
-
 .glyph {
   flex: none;
   stroke-width: 1.7;
@@ -283,25 +287,14 @@ button {
 /* The panel */
 
 .panel {
-  top: calc((100% - var(--panel-height)) * var(--up));
-  left: calc((100% - var(--panel-width)) * var(--pivot));
-  width: var(--panel-width);
-  max-height: calc(100vh - var(--gap) - 2px);
+  position: relative;
   display: flex;
   flex-direction: column;
-  opacity: 0;
-  /* The words leave before the edge reaches them, and arrive once there is room for them. */
-  transition: opacity 70ms linear;
 }
 
 /* Settings, and the repos it leads to: opening them never resizes the dock. What does not fit scrolls. */
 .panel[data-locked] {
   height: var(--locked-height);
-}
-
-[data-open] .panel {
-  opacity: 1;
-  transition: opacity 160ms linear 110ms;
 }
 
 header {

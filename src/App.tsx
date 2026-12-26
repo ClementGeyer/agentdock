@@ -8,6 +8,7 @@ import { useDock } from "./state/useDock";
 import { useNotifications } from "./state/useNotifications";
 import { useUpdater } from "./state/useUpdater";
 import { Bar } from "./ui/Bar";
+import { measure } from "./ui/measure";
 import { keepsHeight, Panel, type View } from "./ui/Panel";
 import { useOpen } from "./ui/useOpen";
 import { usePlacement } from "./ui/usePlacement";
@@ -29,7 +30,7 @@ export function App() {
   const dock = useDock(settings);
   const updater = useUpdater(!dock.sample);
   const unpin = useCallback(() => update({ pinned: false }), [update]);
-  const { open, handlers } = useOpen(settings.pinned, unpin);
+  const { open, handlers, onShrink } = useOpen(settings.pinned, unpin);
   const now = useNow(open);
   const [view, setView] = useState<View>("work");
   const locked = keepsHeight(view);
@@ -42,45 +43,37 @@ export function App() {
     const colors = colorNewProjects(dock.projects?.map((p) => p.repo) ?? [], settings.colors);
     if (colors !== settings.colors) update({ colors });
   }, [dock.projects, settings.colors, update]);
+  const root = useRef<HTMLElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const tallest = useRef(0);
+  const height = useRef<number | null>(null);
   const { up, pivot, shown } = usePlacement(settings.position);
 
-  // The surface moves between the real sizes of the bar and the panel, and Rust needs them to follow the pointer.
+  // The page draws the bar and the panel at their real sizes, and Rust needs them to follow the pointer.
   useLayoutEffect(() => {
     const send = () => {
-      if (!surface.current || !bar.current || !panel.current) return;
-      // Even, like the panel: at 150%, an odd width would end on half a pixel.
-      const barWidth = 2 * Math.ceil(bar.current.offsetWidth / 2);
-      const barHeight = bar.current.offsetHeight;
-      // A shorter page must not slip away from under the pointer: that would close the dock. Pinned, it cannot close.
-      const { offsetHeight } = panel.current;
-      tallest.current = open && !settings.pinned ? Math.max(tallest.current, offsetHeight) : 0;
-      const panelHeight = tallest.current || offsetHeight;
-      surface.current.style.setProperty("--bar-width", `${barWidth}px`);
-      surface.current.style.setProperty("--bar-height", `${barHeight}px`);
-      surface.current.style.setProperty("--panel-height", `${panelHeight}px`);
-      // What Settings keeps: the last height before it opened, even after a visit to a smaller screen.
-      if (!locked) surface.current.style.setProperty("--locked-height", `${panelHeight}px`);
-      const border = 2 * Number.parseFloat(getComputedStyle(surface.current).borderTopWidth);
-      setDockLayout({
-        screen: settings.screen,
-        position: settings.position,
-        open,
-        barWidth: barWidth + border,
-        barHeight: barHeight + border,
-        panelWidth: panel.current.offsetWidth + border,
-        panelHeight: panelHeight + border,
-      });
+      if (!root.current || !surface.current || !bar.current || !panel.current) return;
+      const { panelHeight, css, layout } = measure(
+        {
+          bar: bar.current,
+          panel: panel.current,
+          border: 2 * Number.parseFloat(getComputedStyle(surface.current).borderTopWidth),
+        },
+        { settings, open, locked, last: height.current },
+      );
+      // Its edge can pass the pointer, which must not close the dock at once.
+      if (height.current !== null && panelHeight < height.current) onShrink();
+      height.current = panelHeight;
+      for (const [name, value] of Object.entries(css)) root.current.style.setProperty(name, value);
+      setDockLayout(layout);
     };
     const observer = new ResizeObserver(send);
     if (bar.current) observer.observe(bar.current);
     if (panel.current) observer.observe(panel.current);
     send();
     return () => observer.disconnect();
-  }, [settings.screen, settings.position, settings.pinned, open, locked]);
+  }, [settings, open, locked, onShrink]);
 
   const projects = dock.projects ?? [];
   const seenAt = open ? now : (dock.syncedAt ?? now);
@@ -90,13 +83,17 @@ export function App() {
   return (
     <main
       className="dock"
+      ref={root}
       data-open={open || undefined}
       data-up={up || undefined}
       data-hidden={!shown || undefined}
       style={{ "--pivot": pivot } as CSSProperties}
+      {...handlers}
     >
-      <div className="surface" ref={surface} {...handlers}>
+      <div className="capsule">
         <Bar ref={bar} marks={marks} asleep={asleep} offline={dock.error !== null} open={open} />
+      </div>
+      <div className="surface" ref={surface}>
         <Panel
           ref={panel}
           dock={dock}
