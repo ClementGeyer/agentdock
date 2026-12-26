@@ -53,6 +53,7 @@
 - The page has two shapes in the same corner: `.capsule` holds the bar, `.surface` holds the panel. Both are always laid out at their own size, so opening only changes `opacity` and `transform`, and the page does no layout during the animation.
 - `App.tsx` measures the bar and the panel. `measure` in `src/ui/measure.ts`, a pure function, turns that into the sizes for CSS and for Rust. The width of the bar is rounded to an even number, like the panel: at 150%, an odd one would end on half a pixel. `PANEL_MAX_HEIGHT` is in `measure.ts`, in `dock.rs` and in the `max-height` of `styles.css`, and the tests check that they agree. The CSS one matters in a browser taller than the panel: the surface would cut the list instead of letting it scroll.
 - The panel is always as tall as its content, so a project that collapses leaves no empty space. Its edge can then pass the pointer, which must not close the dock at once: see `useOpen.ts` below.
+- The queue and the older finished tasks are in a `Drawer` (`ProjectSection.tsx`), which stays in the page when it is closed, so that it can slide both ways. `inert` keeps the keyboard and screen readers out of a closed one. CSS animates `grid-template-rows` from `0fr` to `1fr`, the only animation that changes the layout. The `ResizeObserver` of `App.tsx` gives the panel its new height at every frame, before it is painted, and calls `onShrink` at every frame that gets shorter. The 250 ms of `useOpen.ts` therefore count from the end of the slide.
 - Settings and Followed repos keep the height of the work view (`keepsHeight` in `Panel.tsx`), pinned or not. `measure` gives them the last height from before they opened, the same number in `--panel-height` for the surface and in `--locked-height` for the panel. It is not read back from the locked panel: a window that is smaller for a moment, on its way to another screen, would shrink it for good.
 - The window and the page never move in the same frame. When the bar changes place inside the window (another direction, another pivot), Rust has the page hide the dock for 50 ms while the window jumps. A bar that only changes size never moves the window: `spot_for` places the bar and the panel separately, against the same side.
 - `useOpen.ts` decides when the panel opens: 60 ms after `dock:pointer` says the pointer is in, at once when pinned. It closes 220 ms after the pointer has left, or a second after when the panel got shorter less than 250 ms before: then the edge moved, not the pointer, which needs the time to come back.
@@ -78,6 +79,10 @@
 - To try the window without Windows, run the app on a virtual X screen (`Xvfb`, `openbox`, `xdotool`) inside `dbus-run-session`. The window never gets the keyboard there, so Escape has to be tried in a browser.
 - To measure smoothness, start a build with another `identifier` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334`, then record `requestAnimationFrame`. Expect one frame per screen refresh.
 
+## Tests of a click
+
+- Most tests draw a component to a string, without a page. `ProjectSection.test.ts` needs clicks, so its first line asks for `happy-dom`. It computes no layout: sizes and animations have to be checked in a real browser.
+
 ## Pitfalls
 
 - Workflow runs started by a comment carry the title of the issue or PR, not its number or branch.
@@ -85,4 +90,5 @@
 - GitHub links a PR to its issue only when the PR targets the default branch.
 - Fine-grained tokens have no "Checks" permission. On a private repo GitHub answers `null` for each check (see cli/cli#12597), `readCheck` in `stage.ts` throws on it and the whole refresh fails. Not handled yet.
 - The build shortens CSS values, even in custom properties: `--flyout: 150ms` ships as `.15s`. Code that reads one must expect both. `npm run dev` does not shorten, so the difference only shows in the built app.
+- Halfway through a `0fr` to `1fr` animation, the browser applies the fraction twice: the drawer has 60% of the height of its tasks, and the row inside it 60% of that. The drawer itself has to cut what crosses its edge (`overflow: hidden` on `.drawer`). On `.drawer-inner`, it leaves a gap under the tasks during the slide.
 - Inside `.item`, `left: 0` on an absolute child is the start of its grid column, not of the line: the track on the bottom edge starts 35 px in, level with the title. On `data-under` lines it is in the flow and starts at the left edge of the line.
