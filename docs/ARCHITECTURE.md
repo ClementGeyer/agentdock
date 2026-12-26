@@ -43,6 +43,13 @@
 - The merge replaces arrays as a whole. The overlay therefore repeats every field of the window to change its title: a change to the window in `tauri.conf.json` must be made there too. `src/config.test.ts` checks that they agree.
 - `npm run tauri:build:dev` builds its installer on your computer, without the private key. In `release.yml`, a `v*` tag with a hyphen, like `v1.1.0-rc.1`, builds it signed, as a draft pre-release.
 
+## The icons
+
+- The masters are in `assets/brand/`. Everything in `src-tauri/icons/` is made from them: change a master, then run its command again.
+- The app icon: `npx tauri icon assets/brand/agentdock-icon-1024.png`. `bundle.icon` in `tauri.conf.json` lists the ones the build uses, and the dev build inherits them. The command also writes iOS and Android icons, which git ignores. `src-tauri/icon.svg` is a copy of `assets/brand/agentdock-icon.svg`.
+- The tray icon: `npx tauri icon assets/brand/agentdock-tray-template.svg -p 16 -p 32 -o src-tauri/icons/tray`. Each size is drawn from the SVG, never shrunk from a larger one. `tray.rs` puts both in the app and picks one when it starts, from the scale of the main screen: 16 px at 100%, 32 px above.
+- The tray icon is one color, black. macOS tints it to match the menu bar (`icon_templated`). Windows does not, so it stays black on a dark taskbar.
+
 ## The window
 
 - The window always has the size of the open panel (416 px wide, 760 px tall at most plus the gap) and lets clicks through around the closed bar. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
@@ -64,6 +64,16 @@ test("the dev build has its own updates, with the key and the CSP of the stable 
   expect(plugins.updater.endpoints.join()).not.toContain("/releases/latest/");
   expect(Object.keys(plugins.updater)).toEqual(["endpoints"]);
   expect(Object.keys(app)).toEqual(["windows"]);
+});
+
+test("the installers of both builds use the icons of the approved logo", () => {
+  const { icon } = read("src-tauri/tauri.conf.json").bundle;
+  expect(icon).toContain("icons/icon.ico");
+  expect(icon.filter((path: string) => !existsSync(`src-tauri/${path}`))).toEqual([]);
+  expect(read("src-tauri/tauri.dev.conf.json")).not.toHaveProperty("bundle");
+  expect(readFileSync("src-tauri/icon.svg", "utf8")).toBe(
+    readFileSync("assets/brand/agentdock-icon.svg", "utf8"),
+  );
 });
 
 test("every file that holds the version says the same one", () => {
