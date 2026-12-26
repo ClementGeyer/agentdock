@@ -667,22 +667,23 @@ header > .icon:first-child {
   rotate: 180deg;
 }
 
-/* The bottom edge of the line. */
+/* The bottom edge of the line, 12 px from both sides. In a grid column, `left` would count from that column instead. */
 .track {
+  grid-column: auto;
   position: absolute;
-  inset: auto 12px 2px 0;
+  inset: auto 12px 2px 12px;
   display: grid;
   grid-template-columns: 1fr 4fr 3fr 1fr;
   gap: 3px;
 }
 
-/* In the flow when the model line follows it, from the left edge of the line. */
+/* In the flow when the model line follows it, between the same 12 px, which are the padding of the line. */
 .item[data-under] .track {
   position: relative;
   inset: auto;
   grid-column: 1 / -1;
-  width: calc(100% + 12px);
-  margin: 4px 0 0 -12px;
+  width: 100%;
+  margin: 4px 0 0;
 }
 
 .item-model {

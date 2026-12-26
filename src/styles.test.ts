@@ -73,6 +73,18 @@ test("no rule changes the lines drawn in the marks, since CSS beats the attribut
   expect(css).not.toMatch(/\.glyph \[[^{]*\{[^}]*stroke-width/);
 });
 
+test("the track is 12 px from both sides of its line, with or without a model line", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  // On the bottom edge. Without `grid-column: auto`, the left side would count from the column of the title.
+  expect(rule(".track")).toContain("grid-column: auto;");
+  expect(rule(".track")).toContain("inset: auto 12px 2px 12px;");
+  // In the flow, the padding of the line does it.
+  expect(rule(".item")).toContain("padding: 6px 12px 8px;");
+  expect(rule(".item[data-under] .track")).toMatch(
+    /inset: auto;\s+grid-column: 1 \/ -1;\s+width: 100%;\s+margin: 4px 0 0;/,
+  );
+});
+
 test("the closed bar is as wide as its content", () => {
   // The rules of the capsule and of the asleep pill.
   const rules = [...css.matchAll(/^\.bar(?:\[data-state="asleep"\])? \{([^}]*)\}/gm)].map(([, rule]) => rule);
