@@ -1,7 +1,7 @@
 import type { Item } from "../domain/model";
 import { openLink } from "../platform";
 import { Glyph } from "./Marks";
-import { agentName, elapsed, fullTitle, reference, trackFill, trackStep } from "./words";
+import { agentName, doneTodayLabel, elapsed, fullTitle, reference, trackFill, trackStep } from "./words";
 
 const STEPS = ["queued", "coding", "review", "merged"];
 
@@ -102,4 +102,9 @@ export function DoneLine({ item, now }: Props) {
       </span>
     </button>
   );
+}
+
+/** The rest of the day, as a number only: nothing to open. */
+export function DoneToday({ count }: { count: number }) {
+  return count > 0 && <p className="done-today">{doneTodayLabel(count)}</p>;
 }

@@ -4,10 +4,10 @@ import {
   agentName,
   allAsleepLabel,
   asleepLabel,
+  doneTodayLabel,
   elapsed,
   fullTitle,
   markLabel,
-  queueCounter,
   reference,
   trackFill,
 } from "./words";
@@ -51,11 +51,9 @@ test("projects with nothing to show are asleep", () => {
   expect([allAsleepLabel(3), allAsleepLabel(0)]).toEqual(["All asleep, 3 asleep", "All asleep"]);
 });
 
-test("the queue counter", () => {
-  expect([queueCounter(3, true), queueCounter(1, false)]).toEqual([
-    "3 more tasks in queue",
-    "1 task in queue",
-  ]);
+test("the queue and the finished work of the day are counted in words", () => {
+  expect([markLabel("queued", 1), markLabel("queued", 3)]).toEqual(["1 task in queue", "3 tasks in queue"]);
+  expect([doneTodayLabel(1), doneTodayLabel(13)]).toEqual(["1 task done today", "13 tasks done today"]);
 });
 
 test("an AI goes by its name, its model and its effort", () => {

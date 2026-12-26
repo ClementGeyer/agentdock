@@ -65,7 +65,7 @@ The closed bar and the top of the panel sum everything up in four states at most
 | `--silver` | `#C8CDD6` | Outline of buttons and fields under the pointer |
 | `--focus` | `#E6EBF2` | 2 px keyboard focus ring, everywhere |
 | `--text` | `#F5F7FA` | Titles and counts |
-| `--muted` | `#A1A7B3` | Second level: reasons, the words of the asleep pill |
+| `--muted` | `#A1A7B3` | Second level: reasons, the words of the asleep pill, "Asleep" on the band of a card, where `--faint` would be too dim |
 | `--faint` | `#8A909C` | Third level: times, references, hints |
 
 Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `styles.test.ts` checks it. The empty corners of the small screen in the settings are quieter on purpose: the chosen one is solid, and named in words next to it. No glow, no shadow.
@@ -132,6 +132,7 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
 - `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
 - `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day is a plain, non-collapsible summary line, "1 task done today" / "N tasks done today", omitted when there is none
+- `DoneToday`: that summary line, in `ItemLine.tsx`, on busy and asleep projects alike
 - `.counter`: the queue, as a "N tasks in queue" toggle with an arrow that opens a drawer listing each queued issue (title and `#number`, opening the issue on GitHub)
 - `Drawer`: the tasks behind a number, in `ProjectSection.tsx`. It slides, and its closed tasks are out of reach of the keyboard
 - `.asleep-row`: a project with nothing to show, as a compact tinted project-colored card (no colored dot), with the plain "N tasks done today" summary when it has work finished earlier today
