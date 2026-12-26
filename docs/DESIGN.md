@@ -65,7 +65,7 @@ The closed bar and the top of the panel sum everything up in four states at most
 | `--silver` | `#C8CDD6` | Outline of buttons and fields under the pointer |
 | `--focus` | `#E6EBF2` | 2 px keyboard focus ring, everywhere |
 | `--text` | `#F5F7FA` | Titles and counts |
-| `--muted` | `#A1A7B3` | Second level: reasons, the words of the asleep pill, "Asleep" on the band of a card, where `--faint` would be too dim |
+| `--muted` | `#A1A7B3` | Second level: reasons, the words of the asleep pill, where `--faint` would be too dim |
 | `--faint` | `#8A909C` | Third level: times, references, hints |
 
 Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `styles.test.ts` checks it. The empty corners of the small screen in the settings are quieter on purpose: the chosen one is solid, and named in words next to it. No glow, no shadow.
@@ -94,7 +94,7 @@ Open: a panel 396 px wide with its outline and 18 px round at all four corners, 
 
 - A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
 - One block per busy project. When they do not all fit, the list scrolls under the header, with a thin dark scrollbar. Tasks never shrink to make room.
-- "3 asleep", then one compact card per asleep project, styled like the active project header: tinted project-colored header bar background, project-colored name, and a subtle rounded card border. Each card shows the crescent, the name, "Asleep", and the crayon on hover or keyboard focus, with no colored dot. A card header never wraps, a long name is cut. When the asleep project has work finished earlier today, the card also shows the plain, non-collapsible summary line "1 task done today" / "N tasks done today" under its header; it is omitted when there is none.
+- "3 asleep", then one compact card per asleep project, styled like the active project header: tinted project-colored header bar background, project-colored name, and a subtle rounded card border. Each card shows the crescent, the name, and the crayon on hover or keyboard focus, with no "Asleep" text on the right and no colored dot. A card header never wraps, a long name is cut. Under its header, the card shows the relative time since the last real work, such as "12m ago", "3h ago" or "2d ago", or "No recent activity" when none is in the fetched window.
 
 On every active task line, however many run, the AI, its model and, when configured, its effort (`Claude Opus 5.6 · xhigh`) sit on their own line under the progress track, in 11 px `--faint`, so the status and the current step keep the width of their row, next to the step count and the reference. Without an AI, that line is not there.
 
@@ -131,11 +131,11 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
 - `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
-- `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day is a plain, non-collapsible summary line, "1 task done today" / "N tasks done today", omitted when there is none
-- `DoneToday`: that summary line, in `ItemLine.tsx`, on busy and asleep projects alike
+- `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. Older finished tasks are no longer summarized as "N tasks done today". In that place, and on asleep cards, a plain line shows the relative time since the last real work ("12m ago", "3h ago", "2d ago"), or "No recent activity" when none is in the fetched window
+- `DoneToday`: that relative-time line, in `ItemLine.tsx`, on busy and asleep projects alike. Background maintenance does not count as real work: scheduled runs, `Next issue`, auto-merge, branch cleanup and skipped runs
 - `.counter`: the queue, as a "N tasks in queue" toggle with an arrow that opens a drawer listing each queued issue (title and `#number`, opening the issue on GitHub)
 - `Drawer`: the tasks behind a number, in `ProjectSection.tsx`. It slides, and its closed tasks are out of reach of the keyboard
-- `.asleep-row`: a project with nothing to show, as a compact tinted project-colored card (no colored dot), with the plain "N tasks done today" summary when it has work finished earlier today
+- `.asleep-row`: a project with nothing to show, as a compact tinted project-colored card (no colored dot), with the relative time since the last real work, or "No recent activity"
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
 - `PositionRow`: the miniature screen of the settings, where a click on a corner puts the bar there
 - `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. A choice too long for one row wraps onto two, still at 12 px. The crayon only shows while the pointer is on its band or row, or when the keyboard is on it
