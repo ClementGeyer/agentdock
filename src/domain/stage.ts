@@ -1,5 +1,6 @@
 import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
 import { pullAgent, workflowAgent } from "./agent";
+import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -245,6 +246,7 @@ export function buildProject(data: RepoData, now: number): Project {
     url: data.url,
     items: items.filter((i) => i.stage !== "backlog"),
     backlog: items.filter((i) => i.stage === "backlog").length,
+    lastWorkAt: lastWorkAt(data),
   };
 }
 

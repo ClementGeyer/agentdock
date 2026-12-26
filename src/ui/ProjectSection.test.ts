@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ago, issue, NOW, repo } from "../domain/fixtures";
+import { ago, issue, NOW, repo, run } from "../domain/fixtures";
 import { buildProject } from "../domain/stage";
 import { ProjectSection } from "./ProjectSection";
 
@@ -22,7 +22,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** One task just finished, two earlier today, and two in the queue. */
+/** One task just finished, two earlier, and two in the queue. */
 const PROJECT = {
   openIssues: [issue(1, ["ready"]), issue(2, ["ready"])],
   closedIssues: [
@@ -117,37 +117,35 @@ test("an open queue stays open when a task joins it", () => {
   expect(titles(find(".drawer"))).toEqual(["Issue 1", "Issue 2", "Issue 6"]);
 });
 
-test("earlier finished work is a plain line, under what just finished", () => {
+test("the time since the last work is a plain line, under what just finished", () => {
   draw();
   const tray = find(".finished");
   expect(titles(tray)).toEqual(["Issue 3"]);
-  const summary = find(".done-today");
-  expect(summary.textContent).toBe("2 tasks done today");
-  expect(tray.lastElementChild).toBe(summary);
+  const time = find(".done-today");
+  expect(time.textContent).toBe("5m ago");
+  expect(tray.lastElementChild).toBe(time);
   // Nothing to click: the only button of the tray is the task that just finished.
-  expect(summary.closest("button")).toBeNull();
+  expect(time.closest("button")).toBeNull();
   expect(tray.querySelectorAll("button")).toHaveLength(1);
   expect(tray.querySelector("svg:not(.glyph), .drawer, [aria-expanded]")).toBeNull();
-  expect(page.textContent).not.toContain("+2");
+  // The two tasks finished earlier are not counted.
+  expect(page.textContent).not.toMatch(/\+2|done today/);
 
   // Issue 3 finished 5 minutes before NOW, so half an hour later it is not news anymore.
   draw(PROJECT, NOW + 30 * 60_000);
   expect(titles(find(".finished"))).toEqual([]);
-  expect(find(".done-today").textContent).toBe("3 tasks done today");
+  expect(find(".done-today").textContent).toBe("35m ago");
 });
 
-test("one earlier task is in the singular, and without any there is no line", () => {
-  const busy = { openIssues: [issue(1, ["in-progress"])] };
-  draw({ ...busy, closedIssues: [issue(4, [], { closedAt: ago(90) })] });
-  expect(find(".done-today").textContent).toBe("1 task done today");
+test("a project where nothing is finished still has the time since its last work", () => {
+  const openIssues = [issue(1, ["in-progress"], { createdAt: ago(3 * 60) })];
+  draw({ openIssues });
+  expect(find(".project").lastElementChild).toBe(find(".finished"));
+  expect(find(".finished").textContent).toBe("3h ago");
 
-  draw({ ...busy, closedIssues: [issue(3, [], { closedAt: ago(5) })] });
-  expect(titles(find(".finished"))).toEqual(["Issue 3"]);
-  expect(page.querySelector(".done-today")).toBeNull();
-
-  draw(busy);
-  expect(page.querySelector(".finished, .done-today")).toBeNull();
-  expect(page.textContent).not.toContain("done today");
+  // A minute has not passed yet since Claude started.
+  draw({ openIssues, runs: [run(1, "Issue 1", { run_started_at: ago(0.5) })] });
+  expect(find(".finished").textContent).toBe("just now");
 });
 
 test("without a queue, there is no empty drawer", () => {

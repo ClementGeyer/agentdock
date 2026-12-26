@@ -28,7 +28,7 @@ function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
 /** A project and its tasks, in one block with its own color. */
 export function ProjectSection({ project, color, now, onEdit }: Props) {
   const [queueOpen, setQueueOpen] = useState(false);
-  const { active, queued, done, moreDone } = fold(project, now);
+  const { active, queued, done } = fold(project, now);
 
   return (
     <section className="project" aria-label={project.name} data-color={color}>
@@ -59,14 +59,12 @@ export function ProjectSection({ project, color, now, onEdit }: Props) {
           </Drawer>
         </>
       )}
-      {done.length + moreDone.length > 0 && (
-        <div className="finished">
-          {done.map((item) => (
-            <DoneLine key={item.key} item={item} now={now} />
-          ))}
-          <DoneToday count={moreDone.length} />
-        </div>
-      )}
+      <div className="finished">
+        {done.map((item) => (
+          <DoneLine key={item.key} item={item} now={now} />
+        ))}
+        <DoneToday project={project} now={now} />
+      </div>
     </section>
   );
 }

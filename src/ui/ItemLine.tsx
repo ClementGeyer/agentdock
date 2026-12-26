@@ -1,7 +1,7 @@
-import type { Item } from "../domain/model";
+import type { Item, Project } from "../domain/model";
 import { openLink } from "../platform";
 import { Glyph } from "./Marks";
-import { agentName, doneTodayLabel, elapsed, fullTitle, reference, trackFill, trackStep } from "./words";
+import { agentName, elapsed, fullTitle, lastWorkLabel, reference, trackFill, trackStep } from "./words";
 
 const STEPS = ["queued", "coding", "review", "merged"];
 
@@ -104,7 +104,7 @@ export function DoneLine({ item, now }: Props) {
   );
 }
 
-/** The rest of the day, as a number only: nothing to open. */
-export function DoneToday({ count }: { count: number }) {
-  return count > 0 && <p className="done-today">{doneTodayLabel(count)}</p>;
+/** The time since the last real work, on every project: nothing to open. */
+export function DoneToday({ project, now }: { project: Project; now: number }) {
+  return <p className="done-today">{lastWorkLabel(project.lastWorkAt, now)}</p>;
 }

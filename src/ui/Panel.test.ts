@@ -122,30 +122,42 @@ test("asleep projects take one small card each, under the busy ones", () => {
     const name = ASLEEP[i]?.repo.slice(2);
     // The band of a busy project, which has the color of the project.
     expect(row).toMatch(/^[^>]*><div class="project-band"><svg/);
-    const parts = [svg(AsleepIcon, 14), `class="project-name">${name}<`, ">Asleep<", `"Customize ${name}"`];
+    const parts = [svg(AsleepIcon, 14), `class="project-name">${name}<`, `"Customize ${name}"`];
     const places = parts.map((part) => row.indexOf(part));
     expect(places.every((p) => p > 0)).toBe(true);
     expect(places).toEqual([...places].sort((a, b) => a - b));
+    // The crescent says it: no word on the right of the name.
+    expect(row).not.toMatch(/asleep-tag|>Asleep</);
   });
   expect(html).toContain('class="asleep-row" data-color="teal"');
   // The band says the color: no dot next to it.
   expect(html).not.toContain("asleep-dot");
 });
 
-test("an asleep project counts what it finished earlier today, and says nothing without any", () => {
-  const closed = (count: number) =>
-    Array.from({ length: count }, (_, i) => issue(i + 1, [], { closedAt: ago(90 + i) }));
-  const [one, many, none] = ASLEEP;
+test("an asleep project says when it was last worked on, however long ago, but not when it was maintained", () => {
+  const closed = (minutes: number) => [issue(1, [], { createdAt: ago(9999), closedAt: ago(minutes) })];
+  const ended = { status: "completed", conclusion: "success" };
+  const maintenance = [
+    run(1, "Next issue", { ...ended, name: "Next issue", event: "schedule" }),
+    run(2, "Issue 1", { ...ended, conclusion: "skipped" }),
+  ];
+  const [recent, old, idle] = ASLEEP;
   const html = body(
-    draw([{ ...one, closedIssues: closed(1) }, { ...many, closedIssues: closed(13) }, { ...none }]),
+    draw([
+      { ...recent, closedIssues: closed(3 * 60) },
+      { ...old, closedIssues: closed(2 * 24 * 60), runs: maintenance },
+      { ...idle, runs: maintenance },
+      { repo: "o/coded", runs: [run(3, "Issue 1", { ...ended, updated_at: ago(12) })] },
+    ]),
   );
   const cards = html.split('class="asleep-row"').slice(1);
   expect(cards.map((card) => /<p class="done-today">([^<]*)<\/p>/.exec(card)?.[1])).toEqual([
-    "1 task done today",
-    "13 tasks done today",
-    undefined,
+    "3h ago",
+    "2d ago",
+    "No recent activity",
+    "12m ago",
   ]);
-  expect(cards[2]).not.toContain("done today");
+  expect(html).not.toContain("done today");
   // Under the band, with nothing to open.
   expect(cards[0]).toContain('</button></div><p class="done-today">');
   expect(html).not.toMatch(/class="(drawer|counter|item)|aria-expanded/);

@@ -624,13 +624,7 @@ header > .icon:first-child {
   min-height: 0;
 }
 
-/* On the bottom edge of the card. On the task, not on .drawer-inner, whose padding would show in a closed drawer. */
-.drawer:last-child .item:last-child {
-  padding-bottom: 7px;
-  border-radius: 0 0 9px 9px;
-}
-
-/* Finished work lies in a sunken tray, under what is still moving. */
+/* Finished work and the time since the last work lie in a sunken tray, under what is still moving. */
 .finished {
   padding: 3px 0;
   background: var(--sunken);
@@ -653,7 +647,8 @@ header > .icon:first-child {
   color: var(--faint);
 }
 
-/* The rest of the day: a plain line, level with the titles. It opens nothing, so nothing changes under the pointer. */
+/* The time since the last work: a plain line, level with the titles. It opens nothing, so nothing changes under the
+   pointer. */
 .done-today {
   padding: 3px 12px 4px 35px;
   font-size: 12px;
@@ -747,7 +742,7 @@ header > .icon:first-child {
   color: var(--muted);
 }
 
-/* The projects with nothing to show, one small card each: the band of a project, and its finished work as a number. */
+/* The projects with nothing to show, one small card each: the band of a project, and the time since its last work. */
 .asleep {
   padding-inline: 8px;
 }
@@ -760,8 +755,6 @@ header > .icon:first-child {
 }
 
 .asleep-row {
-  /* The band is often alone in its card: cut to all four corners. */
-  overflow: hidden;
   margin-bottom: 6px;
 }
 
@@ -774,13 +767,6 @@ header > .icon:first-child {
 
 .asleep-row .project-name {
   padding-inline-start: 9px;
-}
-
-/* --faint would be too dim on the color of the band. */
-.asleep-tag {
-  flex: none;
-  font-size: 12px;
-  color: var(--muted);
 }
 
 .asleep-row .crayon {

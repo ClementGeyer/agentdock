@@ -49,6 +49,7 @@ export const run = (id: number, title: string, more: Partial<RawRun> = {}): RawR
   name: "Claude Code",
   display_title: title,
   head_branch: "debug",
+  event: "issue_comment",
   status: "in_progress",
   conclusion: null,
   created_at: ago(6),

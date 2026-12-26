@@ -75,6 +75,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
     name: "Claude Code",
     display_title: title,
     head_branch: "debug",
+    event: "issue_comment",
     status: "in_progress",
     conclusion: null,
     created_at: startedAtIso,
