@@ -21,29 +21,22 @@ interface Sizes {
 interface State {
   settings: Settings;
   open: boolean;
-  /** On a page that keeps the height of the one before it. */
-  locked: boolean;
-  /** The last height of the panel. Null before the first measure. */
-  last: number | null;
 }
 
 /** The sizes the page draws, and the ones Rust needs to follow the pointer, from what is really on screen. The panel is
-    always as tall as its content. Only a locked page changes that, never the pin or a taller moment before. */
-export function measure({ bar, panel, border }: Sizes, { settings, open, locked, last }: State) {
+    always as tall as the page it shows. Neither the pin nor the page before it changes that. */
+export function measure({ bar, panel, border }: Sizes, { settings, open }: State) {
   // Even, like the panel: at 150%, an odd width would end on half a pixel.
   const barWidth = 2 * Math.ceil(bar.offsetWidth / 2);
   const barHeight = bar.offsetHeight;
-  const content = Math.min(
+  const panelHeight = Math.min(
     Math.max(panel.offsetHeight, PANEL_MIN_HEIGHT - border),
     PANEL_MAX_HEIGHT - border,
   );
-  // Not measured on a locked page: a window that is smaller for a moment would shrink it for good.
-  const panelHeight = locked ? (last ?? content) : content;
   const css = {
     "--bar-width": `${barWidth}px`,
     "--bar-height": `${barHeight}px`,
     "--panel-height": `${panelHeight}px`,
-    "--locked-height": `${panelHeight}px`,
   };
   const layout: DockLayout = {
     screen: settings.screen,

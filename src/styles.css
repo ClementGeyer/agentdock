@@ -123,9 +123,8 @@ button {
 
 /* Two shapes in the same corner: the capsule holds the closed bar, the surface holds the open panel. Both always keep
    their own size and place, so opening and closing only change opacity and transform, which the GPU does alone.
-   App.tsx measures what is inside and sets --bar-width, --bar-height and --panel-height, and --locked-height, the same
-   height for the pages that must not resize the dock. Rust says where the bar is along the panel (--pivot, from 0 on
-   the left to 1 on the right) and whether the panel grows upward (data-up). */
+   App.tsx measures what is inside and sets --bar-width, --bar-height and --panel-height. Rust says where the bar is
+   along the panel (--pivot, from 0 on the left to 1 on the right) and whether the panel grows upward (data-up). */
 
 .dock {
   --up: 0;
@@ -191,8 +190,8 @@ button {
   pointer-events: auto;
 }
 
-/* The window is the limit, even for a height kept from a taller one. A browser can be taller than the panel may get:
-   without PANEL_MAX_HEIGHT of measure.ts here too, the surface would cut the list instead of letting it scroll. */
+/* The window is the limit. A browser can be taller than the panel may get: without PANEL_MAX_HEIGHT of measure.ts here
+   too, the surface would cut the list instead of letting it scroll. */
 .surface,
 .panel {
   max-height: calc(min(760px, 100vh - var(--gap)) - 2px);
@@ -291,11 +290,6 @@ button {
   position: relative;
   display: flex;
   flex-direction: column;
-}
-
-/* Settings, and the repos it leads to: opening them never resizes the dock. What does not fit scrolls. */
-.panel[data-locked] {
-  height: var(--locked-height);
 }
 
 header {
@@ -415,12 +409,6 @@ header > .icon:first-child {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
   padding-bottom: 8px;
-}
-
-.panel[data-locked] .scroll {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
 }
 
 /* The gap under the header scrolls away with the list. As padding, it would hold the sticky project names 8 px too
@@ -812,14 +800,8 @@ header > .icon:first-child {
   padding-bottom: 6px;
 }
 
-/* The settings of the whole dock fill the locked height, down to the version on the bottom edge. */
-.settings-dock {
-  flex: 1 0 auto;
-  display: flex;
-  flex-direction: column;
-  padding-bottom: 0;
-}
-
+/* The version is the last row of the settings of the whole dock, right on the bottom edge. */
+.settings-dock,
 .scroll:has(> .settings-dock) {
   padding-bottom: 0;
 }
@@ -1031,7 +1013,6 @@ header > .icon:first-child {
 /* As tall with words as with a button and a hint, so that the panel stays still during a check. */
 .setting-version {
   min-height: 52px;
-  margin-top: auto;
 }
 
 .setting-version [role="status"] {

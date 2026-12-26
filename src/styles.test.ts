@@ -145,10 +145,14 @@ test("the panel stops growing where the surface does, in any window, and its lis
   expect(list).toContain("scrollbar-width: thin;");
 });
 
-test("settings keep the height of the work view and scroll inside it, with the version at the bottom", () => {
+test("no page stretches the panel: settings end right under the version", () => {
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
-  expect(rule(".panel[data-locked]")).toContain("height: var(--locked-height);");
-  expect(rule(".settings-dock")).toContain("flex: 1 0 auto;");
-  expect(rule(".setting-version")).toContain("margin-top: auto;");
+  expect(css).not.toContain("locked");
+  // Its only height is a limit, which it shares with the surface. The other rule is its own.
+  const panel = [...css.matchAll(/^\.panel \{([^}]*)\}/gm)].map(([, body]) => body);
+  expect(panel).toHaveLength(2);
+  expect(panel.join("").match(/[\w-]*height:/g)).toEqual(["max-height:"]);
+  expect(rule(".settings-dock,\n.scroll:has(> .settings-dock)")).toContain("padding-bottom: 0;");
+  expect(rule(".setting-version")).not.toContain("margin");
   expect(rule(".settings-dock > .setting + .setting")).toContain("border-top: 1px solid var(--hairline);");
 });

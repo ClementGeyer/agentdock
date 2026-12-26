@@ -269,11 +269,10 @@ test("the header icons say what they do in a pill of the panel, never in a nativ
 const page = (view: View, repos: Parameters<typeof draw>[0] = [BUSY]) => draw(repos, false, false, view);
 const root = (html: string) => html.slice(0, html.indexOf(">"));
 
-test("the panel keeps its height on Settings and Followed repos, and its own on the other pages", () => {
-  expect(root(page("settings"))).toContain('data-locked="true"');
-  expect(root(page("repos"))).toContain('data-locked="true"');
-  expect(root(page("work"))).not.toContain("data-locked");
-  expect(root(page({ project: "o/busy" }))).not.toContain("data-locked");
+test("the panel is the same on every page: none asks for another height than its content", () => {
+  for (const view of ["settings", "repos", { project: "o/busy" }] as const) {
+    expect(root(page(view))).toBe(root(page("work")));
+  }
 });
 
 test("the header of Settings has Back, its title and the pin", () => {
