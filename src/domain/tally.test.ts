@@ -47,15 +47,18 @@ test("the queue only counts when nothing else happens", () => {
   expect(read({ closedIssues: [issue(6, [], { closedAt: ago(50) })] })).toEqual([]);
 });
 
-test("the closed bar folds the marks into needs input, working and done", () => {
+test("the closed bar folds failures and questions into needs input, and keeps every other state apart", () => {
   const short = (...marks: [MarkKind, number][]) =>
     segments(marks.map(([kind, count]) => ({ kind, count }))).map((s) => `${s.count} ${s.state}`);
   expect(short(["broken", 1], ["answer", 2], ["coding", 3], ["review", 1], ["done", 5])).toEqual([
     "3 input",
-    "4 working",
+    "3 coding",
+    "1 review",
     "5 done",
   ]);
-  expect(short(["review", 2])).toEqual(["2 working"]);
-  expect(short(["queued", 2])).toEqual(["2 working"]);
+  expect(short(["coding", 2], ["review", 1], ["done", 4])).toEqual(["2 coding", "1 review", "4 done"]);
+  expect(short(["answer", 1], ["review", 2])).toEqual(["1 input", "2 review"]);
+  expect(short(["review", 2])).toEqual(["2 review"]);
+  expect(short(["queued", 2])).toEqual(["2 queued"]);
   expect(short()).toEqual([]);
 });

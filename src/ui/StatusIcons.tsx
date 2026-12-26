@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** The four states of a project or of the whole team. The colors are part of the drawings. */
+/** The states of a project or of the whole team. The colors are part of the drawings. */
 const status =
   (children: ReactNode) =>
   ({ size = 16 }: { size?: number }) => (
@@ -39,6 +39,25 @@ export const WorkingIcon = status(
     <path d="M6.9 11.5 9.4 4.5h2.2l-2.5 7Z" fill="#FBBF24" />
     <path d="M11.3 11.5 13.8 4.5H16l-2.5 7Z" fill="#FBBF24" transform="translate(-1.2 0)" />
   </g>,
+);
+
+/** The dashed ring of a task in review, centered on (8, 8), in the blue of `--review`. */
+export const ReviewIcon = status(
+  <circle
+    cx="8"
+    cy="8"
+    r="4.5"
+    stroke="#74A9F7"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    pathLength="24"
+    strokeDasharray="1.6 1.4"
+  />,
+);
+
+/** The three lines of a task in queue, moved to the middle of 16 px, in the grey of `--queued`. */
+export const QueuedIcon = status(
+  <path d="M3.5 4.5h9M3.5 8h9M3.5 11.5h5" stroke="#8A929C" strokeWidth="1.7" strokeLinecap="round" />,
 );
 
 /** A dot with a soft halo. */

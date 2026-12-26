@@ -7,7 +7,7 @@ import { tally } from "../domain/tally";
 import { DEFAULTS } from "../state/settings";
 import type { Updater } from "../state/useUpdater";
 import { Panel, type View } from "./Panel";
-import { AsleepIcon, DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
+import { AsleepIcon, DoneIcon, NeedsInputIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
 
 const updater: Updater = { version: "1.0.0", state: { step: "off" }, check: () => {}, install: () => {} };
 
@@ -71,24 +71,43 @@ test("everything asleep: the crescent alone, with the words and the real count a
 test("busy: the icons of the bar with their counts, and no summary text", () => {
   const html = draw([BUSY, { openIssues: [issue(4, ["blocked"])] }, ...ASLEEP]);
   const top = header(html);
-  const places = [NeedsInputIcon, WorkingIcon, DoneIcon].map((icon) => top.indexOf(svg(icon)));
+  const icons = [NeedsInputIcon, WorkingIcon, ReviewIcon, DoneIcon];
+  const places = icons.map((icon) => top.indexOf(svg(icon)));
   expect(places.every((p) => p > 0)).toBe(true);
   expect(places).toEqual([...places].sort((a, b) => a - b));
-  expect(top.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["1", "3", "1"]);
-  expect(top).toContain('title="2 tasks being coded, 1 task in review"');
+  expect(top.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["1", "2", "1", "1"]);
+  expect(top).toContain('title="2 tasks being coded"');
+  expect(top).toContain('title="1 task in review"');
   expect(top).toContain('title="1 task needs you"');
   expect(top).toContain('<span class="sr-only">1 task needs you</span>');
   expect(top).not.toContain("1 task needs you</strong>");
   expect(top).not.toContain("asleep");
-  expect(seen(html)).toEqual(["1", "3", "1"]);
+  expect(seen(html)).toEqual(["1", "2", "1", "1"]);
 
-  // Two tasks being coded and one in review: a single count, with its words out of sight.
+  // Two tasks being coded and one in review: a count each, with its words out of sight.
   const busy = header(draw([BUSY]));
   expect(busy).toContain(svg(WorkingIcon));
-  expect(busy).toContain('title="2 tasks being coded, 1 task in review"');
-  expect(busy).toContain('<span class="sr-only">2 tasks being coded, 1 task in review</span>');
+  expect(busy).toContain(svg(ReviewIcon));
+  expect(busy).toContain('<span class="sr-only">2 tasks being coded</span>');
+  expect(busy).toContain('<span class="sr-only">1 task in review</span>');
   expect(busy).not.toContain('class="headline"');
-  expect(seen(draw([BUSY]))).toEqual(["3", "1"]);
+  expect(seen(draw([BUSY]))).toEqual(["2", "1", "1"]);
+});
+
+test("the queue has its own icon in the header, only when there is nothing else to count", () => {
+  const queue = { repo: "o/queue", openIssues: [issue(1, ["ready"]), issue(2, ["ready"])] };
+  const alone = draw([queue, ...ASLEEP]);
+  expect(header(alone)).toContain(svg(QueuedIcon));
+  expect(header(alone)).not.toContain(svg(WorkingIcon));
+  expect(header(alone)).toContain('title="2 tasks in queue"');
+  expect(header(alone)).toContain('<span class="sr-only">2 tasks in queue</span>');
+  expect(seen(alone)).toEqual(["2"]);
+
+  const review = { repo: "o/review", openPulls: [pull(9, [check("ci", null)])] };
+  const reviewing = draw([queue, review]);
+  expect(header(reviewing)).toContain(svg(ReviewIcon));
+  expect(header(reviewing)).not.toContain(svg(QueuedIcon));
+  expect(seen(reviewing)).toEqual(["1"]);
 });
 
 test("asleep projects take one row each, under the busy ones", () => {
@@ -181,7 +200,7 @@ test("nobody is asleep before the first answer, or without a project", () => {
 test("the header says when the data is a sample", () => {
   expect(count(header(draw([BUSY], true)), "Sample data")).toBe(1);
   expect(count(header(draw(ASLEEP, true)), "Sample data")).toBe(1);
-  expect(seen(draw([BUSY], true))).toEqual(["3", "1", "Sample data"]);
+  expect(seen(draw([BUSY], true))).toEqual(["2", "1", "1", "Sample data"]);
   expect(seen(draw(ASLEEP, true))).toEqual(["Sample data"]);
   expect(draw([BUSY])).not.toContain("Sample data");
 });
