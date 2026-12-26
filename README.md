@@ -6,8 +6,67 @@ A small bar floats at the bottom right of the screen, or in the corner chosen in
 
 ## Install
 
-1. Install [GitHub CLI](https://cli.github.com) and sign in once with `gh auth login`.
-2. Download `agentdock_x.y.z_x64-setup.exe` from [GitHub Releases](https://github.com/ClementGeyer/agentdock/releases) and run it. The installer is not code-signed yet, so Windows may warn you about it.
+For Windows, one step at a time. You need a GitHub account.
+
+### 1. Install GitHub CLI
+
+agentdock signs in to GitHub through GitHub CLI, a small tool called `gh`.
+
+1. Open the Start menu, type `PowerShell` and press Enter. A terminal opens.
+2. Paste this command and press Enter. Accept what winget and Windows ask.
+
+   ```powershell
+   winget install --id GitHub.cli
+   ```
+
+3. Close the terminal window and open a new one. The old one does not know `gh` yet.
+
+If `winget` does not work, download the installer from <https://cli.github.com> and run it instead.
+
+### 2. Sign in to GitHub
+
+1. In the new terminal, run:
+
+   ```powershell
+   gh auth login
+   ```
+
+2. Choose the answers with the arrow keys and press Enter after each one: **GitHub.com**, then **HTTPS**, then **Login with a web browser**. If it also asks to authenticate Git with your GitHub credentials, agentdock does not need it: answer `n` if you do not use Git.
+3. The terminal shows a one-time code. Copy it, press Enter, paste it in the page that opens in your browser and approve.
+4. Check that it worked:
+
+   ```powershell
+   gh auth status
+   ```
+
+   It should say "Logged in to github.com", with your account name.
+
+### 3. Install agentdock
+
+1. Open [GitHub Releases](https://github.com/ClementGeyer/agentdock/releases). Under the latest version, in **Assets**, download `agentdock_x.y.z_x64-setup.exe`. `x.y.z` is the version number.
+2. Run the file. The installer is not code-signed yet, so Windows SmartScreen may appear and say that it protected your PC. Click **More info**, then **Run anyway**.
+3. Follow the installer. If agentdock does not open at the end, start it from the Start menu.
+
+### 4. Check that it works
+
+A small dark bar floats at the bottom right of the screen, just above the taskbar. Move the pointer onto it: the panel opens.
+
+Your repos get there in two ways:
+
+- **Automatically:** a repo that has the three labels `ready`, `in-progress` and `blocked` is followed without doing anything.
+- **By hand:** for any other repo, open **Settings** in the panel, then **Followed repos**, and switch it on.
+
+With no repo to follow, the bar says "All asleep". When nothing is going on in your repos, it counts them, like "3 asleep". Both are normal.
+
+### 5. If something goes wrong
+
+- **The terminal does not find `gh`, or agentdock says that GitHub CLI is not installed:** close every terminal window and open a new one. Then quit agentdock with a right click on its tray icon, and start it again.
+- **agentdock says that you are signed out:** do step 2 again, then click "Try again" in the panel.
+- **An error shows instead of your projects, and you signed `gh` in with a fine-grained token:** GitHub does not let these tokens read check results on private repos, and the app does not handle that yet. Sign in with the browser instead, as in step 2, then quit agentdock and start it again.
+
+### 6. Optional: try versions before their release
+
+`agentdock Dev` is a separate app for testing pre-releases. It installs side by side with the stable agentdock, with its own settings, and does not replace it. Both can run at the same time. When there is one to try, it is on GitHub Releases, marked "Pre-release". You do not need it to use agentdock.
 
 ## Use
 
