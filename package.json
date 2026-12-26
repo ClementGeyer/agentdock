@@ -9,7 +9,8 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tauri:build:dev": "tauri build --config src-tauri/tauri.dev.conf.json --no-sign"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
