@@ -41,7 +41,7 @@ test("the outlines are bright silver", () => {
   const tokens = ["rim", "rim-dim", "control-line", "line", "focus", "divider", "silver"];
   expect(tokens.map(color)).toEqual(["6e7785", "4c5361", "a6aebc", "3a3f4a", "e6ebf2", "6e7785", "c8cdd6"]);
   expect(color("rim-hover")).toBe("848d9c");
-  const hover = /\.dock:not\(\[data-open\]\) \.surface:hover \{([^}]*)\}/.exec(css)?.[1];
+  const hover = /\.dock:not\(\[data-open\]\) \.capsule:hover \{([^}]*)\}/.exec(css)?.[1];
   expect(hover).toContain("border-color: var(--rim-hover);");
   const divider = /\.bar-divider \{([^}]*)\}/.exec(css)?.[1];
   expect(divider).toContain("background: var(--divider);");
@@ -69,10 +69,32 @@ test("the closed bar is as wide as its content", () => {
   for (const rule of rules) expect(rule).not.toContain("min-width");
 });
 
+test("the panel opens like a flyout: only opacity and transform move, in 150 ms, without a delay", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(css).toContain("--flyout: 150ms;");
+  expect(css).toContain("--flyout-ease: cubic-bezier(0.2, 0, 0, 1);");
+  // The last rule for the surface alone. The first one is shared with the capsule.
+  const closed = css.split("\n}\n\n.surface {")[1]?.split("\n}")[0];
+  expect(closed).toContain("opacity: 0;");
+  expect(closed).toContain("transform: translateY(calc(6px * (2 * var(--up) - 1)));");
+  expect(closed).toContain("transition: var(--flyout) var(--flyout-ease);");
+  expect(closed).toContain("transition-property: opacity, transform;");
+  expect(rule("[data-open] .surface")).toMatch(/opacity: 1;\s+transform: none;/);
+  // The bar stays until the panel covers it.
+  expect(rule("[data-open] .capsule")).toContain("transition: opacity 0s var(--flyout);");
+  // Nothing animates the layout, anywhere.
+  for (const [, value] of css.matchAll(/transition(?:-property)?:([^;]*);/g)) {
+    expect(value).not.toMatch(/\b(left|right|top|bottom|width|height)\b/);
+  }
+  const reduced = css.split("@media (prefers-reduced-motion: reduce) {")[1];
+  expect(reduced).toContain("transition: none !important;");
+});
+
 test("settings keep the height of the work view and scroll inside it, with the version at the bottom", () => {
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(".panel[data-locked]")).toContain("height: var(--locked-height);");
-  expect(css).toMatch(/\.panel \{[^}]*max-height: calc\(100vh/);
+  // The surface has the same limit, or it would be taller than its panel in a small window.
+  expect(css).toMatch(/\n\.surface,\n\.panel \{[^}]*max-height: calc\(100vh/);
   expect(rule(".scroll")).toContain("overflow-y: auto;");
   expect(rule(".settings-dock")).toContain("flex: 1 0 auto;");
   expect(rule(".setting-version")).toContain("margin-top: auto;");
