@@ -19,9 +19,6 @@ import { allAsleepLabel, asleepLabel } from "./words";
 
 export type View = "work" | "settings" | "repos" | { project: string };
 
-/** Settings, and the page it leads to, keep the height the panel had on the work view. */
-export const keepsHeight = (view: View) => view === "settings" || view === "repos";
-
 interface Props {
   ref: Ref<HTMLElement>;
   dock: ReturnType<typeof useDock>;
@@ -99,13 +96,7 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
   };
 
   return (
-    <section
-      className="panel"
-      ref={ref}
-      inert={!open}
-      aria-label="agentdock"
-      data-locked={keepsHeight(view) || undefined}
-    >
+    <section className="panel" ref={ref} inert={!open} aria-label="agentdock">
       <header>
         {title ? (
           <>

@@ -9,7 +9,7 @@ import { useNotifications } from "./state/useNotifications";
 import { useUpdater } from "./state/useUpdater";
 import { Bar } from "./ui/Bar";
 import { measure } from "./ui/measure";
-import { keepsHeight, Panel, type View } from "./ui/Panel";
+import { Panel, type View } from "./ui/Panel";
 import { useOpen } from "./ui/useOpen";
 import { usePlacement } from "./ui/usePlacement";
 
@@ -33,7 +33,6 @@ export function App() {
   const { open, handlers, onShrink } = useOpen(settings.pinned, unpin);
   const now = useNow(open);
   const [view, setView] = useState<View>("work");
-  const locked = keepsHeight(view);
   useNotifications(dock.projects, settings.notifications);
   useEffect(
     () => onAppEvent("dock:toggle", () => update({ pinned: !settings.pinned })),
@@ -60,7 +59,7 @@ export function App() {
           panel: panel.current,
           border: 2 * Number.parseFloat(getComputedStyle(surface.current).borderTopWidth),
         },
-        { settings, open, locked, last: height.current },
+        { settings, open },
       );
       // Its edge can pass the pointer, which must not close the dock at once.
       if (height.current !== null && panelHeight < height.current) onShrink();
@@ -73,7 +72,7 @@ export function App() {
     if (panel.current) observer.observe(panel.current);
     send();
     return () => observer.disconnect();
-  }, [settings, open, locked, onShrink]);
+  }, [settings, open, onShrink]);
 
   const projects = dock.projects ?? [];
   const seenAt = open ? now : (dock.syncedAt ?? now);

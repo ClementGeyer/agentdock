@@ -119,6 +119,7 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - The bar stays until the panel covers it, and is back as soon as the panel leaves: never a moment with nothing on screen.
 - The queue and the older finished tasks open like a drawer: the height in 200 ms and the opacity in 160 ms, both ways, with the curve of the flyout for the height. The arrow turns in 180 ms.
 - When the panel gets shorter and leaves the pointer outside, it waits a second for the pointer to come back.
+- It stays open during a search in Followed repos, even with the pointer outside, until the field is left.
 - On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s), the diamond pulses (2.4 s). Review, queued, done and asleep are still.
 - With reduced motion, everything happens at once and nothing loops.
 
