@@ -1,11 +1,12 @@
 import type { Ref } from "react";
-import { isIdle } from "../domain/fold";
+import { fold, isIdle } from "../domain/fold";
 import { segments, type Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
 import { isFollowed, type useDock } from "../state/useDock";
 import type { Updater } from "../state/useUpdater";
 import { Crayon } from "./controls";
+import { DoneToday } from "./ItemLine";
 import { BackIcon, PinIcon, SettingsIcon } from "./icons";
 import { Problem } from "./Problem";
 import { ProjectSection } from "./ProjectSection";
@@ -80,13 +81,15 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
             <h2>{asleepLabel(idle.length)}</h2>
             {idle.map((p) => (
               <div className="asleep-row" key={p.repo} data-color={colors[p.repo]}>
-                <AsleepIcon size={14} />
-                <i className="asleep-dot" />
-                <button type="button" className="asleep-name" onClick={() => openLink(p.url)}>
-                  {p.name}
-                </button>
-                <span className="asleep-tag">Asleep</span>
-                <Crayon project={p.name} onClick={() => setView({ project: p.repo })} />
+                <div className="project-band">
+                  <AsleepIcon size={14} />
+                  <button type="button" className="project-name" onClick={() => openLink(p.url)}>
+                    {p.name}
+                  </button>
+                  <span className="asleep-tag">Asleep</span>
+                  <Crayon project={p.name} onClick={() => setView({ project: p.repo })} />
+                </div>
+                <DoneToday count={fold(p, now).moreDone.length} />
               </div>
             ))}
           </section>

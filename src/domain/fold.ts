@@ -12,11 +12,11 @@ const isActive = (item: Item) => item.stage !== "queued" && item.stage !== "merg
 export interface Folded {
   /** Always in full. */
   active: Item[];
-  /** Behind a counter. */
+  /** Behind a counter, in a drawer. */
   queued: Item[];
   /** The latest ones that just finished. */
   done: Item[];
-  /** The rest of the day, behind a counter. */
+  /** The rest of the day, shown as a number only. */
   moreDone: Item[];
 }
 

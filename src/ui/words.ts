@@ -30,9 +30,8 @@ export const asleepLabel = (count: number) => (count > 0 ? `${count} asleep` : "
 export const allAsleepLabel = (count: number) =>
   count > 0 ? `All asleep, ${asleepLabel(count)}` : "All asleep";
 
-/** "3 more tasks in queue" */
-export const queueCounter = (count: number, more: boolean) =>
-  `${count}${more ? " more" : ""} ${MARK_WORDS.queued[count === 1 ? 0 : 1]}`;
+/** "13 tasks done today": the finished work that is not news anymore. */
+export const doneTodayLabel = (count: number) => `${count} ${count === 1 ? "task" : "tasks"} done today`;
 
 /** "Claude Opus 5.6 · xhigh". An effort says nothing without its model. */
 export const agentName = ({ name, model, effort }: Agent) =>

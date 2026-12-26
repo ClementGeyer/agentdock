@@ -422,11 +422,15 @@ header > .icon:first-child {
 
 /* Projects and their lines */
 
-.project {
-  margin: 0 8px 10px;
+.project,
+.asleep-row {
   border: 1px solid oklch(0.36 calc(0.035 * var(--chroma, 1)) var(--hue));
   border-radius: 10px;
   background: var(--block);
+}
+
+.project {
+  margin: 0 8px 10px;
 }
 
 /* Stays in sight while its tasks scroll. */
@@ -574,8 +578,11 @@ header > .icon:first-child {
   color: var(--muted);
 }
 
+/* The words and the arrow of the queue, which opens the drawer right below. */
 .counter {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 3px;
   width: 100%;
   padding: 5px 12px 6px 35px;
   font-size: 12px;
@@ -584,6 +591,15 @@ header > .icon:first-child {
 
 .counter:hover {
   color: var(--text);
+}
+
+.counter svg {
+  flex: none;
+  transition: rotate 180ms var(--flyout-ease);
+}
+
+.counter[aria-expanded="true"] svg {
+  rotate: 180deg;
 }
 
 /* The tasks behind a counter slide open. A grid row can go from nothing to the height of its content, which `height`
@@ -606,6 +622,12 @@ header > .icon:first-child {
 
 .drawer-inner {
   min-height: 0;
+}
+
+/* On the bottom edge of the card. On the task, not on .drawer-inner, whose padding would show in a closed drawer. */
+.drawer:last-child .item:last-child {
+  padding-bottom: 7px;
+  border-radius: 0 0 9px 9px;
 }
 
 /* Finished work lies in a sunken tray, under what is still moving. */
@@ -631,28 +653,11 @@ header > .icon:first-child {
   color: var(--faint);
 }
 
-/* The rest of the day: a number and an arrow, no words. */
-.more-done {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: 100%;
-  padding: 1px 0;
-  font: 11px / 1 var(--mono);
+/* The rest of the day: a plain line, level with the titles. It opens nothing, so nothing changes under the pointer. */
+.done-today {
+  padding: 3px 12px 4px 35px;
+  font-size: 12px;
   color: var(--faint);
-}
-
-.more-done:hover {
-  color: var(--text);
-}
-
-.more-done svg {
-  transition: rotate 180ms var(--flyout-ease);
-}
-
-.more-done[aria-expanded="true"] svg {
-  rotate: 180deg;
 }
 
 /* The bottom edge of the line, 12 px from both sides. In a grid column, `left` would count from that column instead. */
@@ -742,7 +747,7 @@ header > .icon:first-child {
   color: var(--muted);
 }
 
-/* The projects with nothing to show, one per row. */
+/* The projects with nothing to show, one small card each: the band of a project, and its finished work as a number. */
 .asleep {
   padding-inline: 8px;
 }
@@ -755,43 +760,31 @@ header > .icon:first-child {
 }
 
 .asleep-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding-inline-start: 10px;
-  border-radius: 8px;
-}
-
-.asleep-row:hover {
-  background: var(--raised);
-}
-
-.asleep-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: oklch(0.6 calc(0.09 * var(--chroma, 1)) var(--hue));
-}
-
-.asleep-name {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  white-space: nowrap;
+  /* The band is often alone in its card: cut to all four corners. */
   overflow: hidden;
-  text-overflow: ellipsis;
+  margin-bottom: 6px;
 }
 
+/* The crescent stands where the marks of the tasks are, and the name where their titles start. */
+.asleep-row .project-band {
+  position: static;
+  align-items: center;
+  padding-inline-start: 12px;
+}
+
+.asleep-row .project-name {
+  padding-inline-start: 9px;
+}
+
+/* --faint would be too dim on the color of the band. */
 .asleep-tag {
   flex: none;
   font-size: 12px;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .asleep-row .crayon {
-  height: 100%;
+  align-self: stretch;
 }
 
 /* Settings */

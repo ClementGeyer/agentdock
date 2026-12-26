@@ -1,12 +1,12 @@
 import { type ReactNode, useState } from "react";
 import { fold } from "../domain/fold";
 import type { ProjectColor } from "../domain/identity";
-import type { Item, Project } from "../domain/model";
+import type { Project } from "../domain/model";
 import { openLink } from "../platform";
 import { Crayon } from "./controls";
-import { ActiveLine, DoneLine, QueuedLine } from "./ItemLine";
+import { ActiveLine, DoneLine, DoneToday, QueuedLine } from "./ItemLine";
 import { ChevronIcon } from "./icons";
-import { queueCounter } from "./words";
+import { markLabel } from "./words";
 
 interface Props {
   project: Project;
@@ -28,9 +28,7 @@ function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
 /** A project and its tasks, in one block with its own color. */
 export function ProjectSection({ project, color, now, onEdit }: Props) {
   const [queueOpen, setQueueOpen] = useState(false);
-  const [doneOpen, setDoneOpen] = useState(false);
   const { active, queued, done, moreDone } = fold(project, now);
-  const line = (item: Item) => <DoneLine key={item.key} item={item} now={now} />;
 
   return (
     <section className="project" aria-label={project.name} data-color={color}>
@@ -51,7 +49,8 @@ export function ProjectSection({ project, color, now, onEdit }: Props) {
             aria-expanded={queueOpen}
             onClick={() => setQueueOpen(!queueOpen)}
           >
-            {queueCounter(queued.length, active.length > 0)}
+            {markLabel("queued", queued.length)}
+            <ChevronIcon />
           </button>
           <Drawer open={queueOpen}>
             {queued.map((item) => (
@@ -62,23 +61,10 @@ export function ProjectSection({ project, color, now, onEdit }: Props) {
       )}
       {done.length + moreDone.length > 0 && (
         <div className="finished">
-          {done.map(line)}
-          {moreDone.length > 0 && (
-            <>
-              <Drawer open={doneOpen}>{moreDone.map(line)}</Drawer>
-              <button
-                type="button"
-                className="more-done"
-                aria-expanded={doneOpen}
-                aria-label={`${moreDone.length} more finished today`}
-                title={`${moreDone.length} more finished today`}
-                onClick={() => setDoneOpen(!doneOpen)}
-              >
-                {!doneOpen && `+${moreDone.length}`}
-                <ChevronIcon />
-              </button>
-            </>
-          )}
+          {done.map((item) => (
+            <DoneLine key={item.key} item={item} now={now} />
+          ))}
+          <DoneToday count={moreDone.length} />
         </div>
       )}
     </section>

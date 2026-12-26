@@ -126,8 +126,22 @@ test("drawers slide open with their arrow, and are the only thing that animates 
   expect(rule(".drawer-inner")).toContain("min-height: 0;");
   // Halfway, the row is shorter than the drawer: cutting there would leave a gap under the tasks.
   expect(rule(".drawer-inner")).not.toContain("overflow");
-  expect(rule(".more-done svg")).toContain("transition: rotate 180ms var(--flyout-ease);");
+  expect(rule(".counter svg")).toContain("transition: rotate 180ms var(--flyout-ease);");
+  expect(rule('.counter[aria-expanded="true"] svg')).toContain("rotate: 180deg;");
   expect(css.match(/transition[^;]*grid-template/g)).toHaveLength(1);
+});
+
+test("an asleep project has the outline and the band of a busy one", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule(".project,\n.asleep-row")).toMatch(/border: 1px solid oklch\([^;]*var\(--hue\)\);/);
+  expect(rule(".project-band")).toMatch(/background: oklch\([^;]*var\(--hue\)\);/);
+  expect(rule(".project-name")).toMatch(/color: oklch\([^;]*var\(--hue\)\);/);
+  expect(rule(".asleep-row .project-band")).not.toMatch(/background|color/);
+  expect(css).not.toContain("asleep-dot");
+  // The crayon shows anywhere on the card.
+  expect(rule(":is(.project-band, .asleep-row):hover .crayon,\n.crayon:focus-visible")).toContain(
+    "opacity: 1;",
+  );
 });
 
 test("reduced motion stops every animation and transition, drawers and arrows included", () => {

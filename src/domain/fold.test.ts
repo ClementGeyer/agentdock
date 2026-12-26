@@ -22,7 +22,7 @@ test("splits a project into active, queued, just finished and the rest", () => {
   expect(numbers(NOW + 30 * 60_000)).toEqual([[1], [2, 3, 4], [], [5, 6, 7]]);
 });
 
-test("shows the three latest finished tasks, the rest waits behind the counter", () => {
+test("shows the three latest finished tasks, the rest is only counted", () => {
   const busy = buildProject(repo({ closedIssues: [5, 1, 4, 2, 3].map((n) => done(n, n)) }), NOW);
   const { done: shown, moreDone } = fold(busy, NOW);
   expect([shown, moreDone].map((items) => items.map((i) => i.number))).toEqual([

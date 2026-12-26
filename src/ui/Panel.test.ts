@@ -1,6 +1,8 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { ago, check, issue, NOW, pull, repo, run } from "../domain/fixtures";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
@@ -11,28 +13,28 @@ import { AsleepIcon, DoneIcon, NeedsInputIcon, QueuedIcon, ReviewIcon, WorkingIc
 
 const updater: Updater = { version: "1.0.0", state: { step: "off" }, check: () => {}, install: () => {} };
 
-const draw = (
+const panel = (
   repos: Parameters<typeof repo>[0][] | null,
   sample = false,
   pinned = false,
   view: View = "work",
+  setView: (view: View) => void = () => {},
 ) => {
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
-  return renderToStaticMarkup(
-    createElement(Panel, {
-      ref: null,
-      dock: { projects, repos: [], syncedAt: NOW, error: null, sample, refresh: () => {} },
-      marks: tally(projects ?? [], NOW),
-      open: true,
-      now: NOW,
-      settings: { ...DEFAULTS, pinned, colors: { "o/sample-portfolio": "teal" } },
-      updater,
-      update: () => {},
-      view,
-      setView: () => {},
-    }),
-  );
+  return createElement(Panel, {
+    ref: null,
+    dock: { projects, repos: [], syncedAt: NOW, error: null, sample, refresh: () => {} },
+    marks: tally(projects ?? [], NOW),
+    open: true,
+    now: NOW,
+    settings: { ...DEFAULTS, pinned, colors: { "o/sample-portfolio": "teal" } },
+    updater,
+    update: () => {},
+    view,
+    setView,
+  });
 };
+const draw = (...args: Parameters<typeof panel>) => renderToStaticMarkup(panel(...args));
 const svg = (icon: typeof DoneIcon, size?: number) => renderToStaticMarkup(createElement(icon, { size }));
 const count = (html: string, part: string) => html.split(part).length - 1;
 const header = (html: string) => html.slice(0, html.indexOf("</header>"));
@@ -110,7 +112,7 @@ test("the queue has its own icon in the header, only when there is nothing else 
   expect(seen(reviewing)).toEqual(["1"]);
 });
 
-test("asleep projects take one row each, under the busy ones", () => {
+test("asleep projects take one small card each, under the busy ones", () => {
   const html = body(draw([BUSY, ...ASLEEP]));
   expect(html.indexOf('class="project"')).toBeLessThan(html.indexOf('class="asleep"'));
   expect(html).toContain("<h2>3 asleep</h2>");
@@ -118,12 +120,60 @@ test("asleep projects take one row each, under the busy ones", () => {
   expect(rows).toHaveLength(3);
   rows.forEach((row, i) => {
     const name = ASLEEP[i]?.repo.slice(2);
-    const parts = [svg(AsleepIcon, 14), "asleep-dot", `>${name}</button>`, ">Asleep<", `"Customize ${name}"`];
+    // The band of a busy project, which has the color of the project.
+    expect(row).toMatch(/^[^>]*><div class="project-band"><svg/);
+    const parts = [svg(AsleepIcon, 14), `class="project-name">${name}<`, ">Asleep<", `"Customize ${name}"`];
     const places = parts.map((part) => row.indexOf(part));
     expect(places.every((p) => p > 0)).toBe(true);
     expect(places).toEqual([...places].sort((a, b) => a - b));
   });
   expect(html).toContain('class="asleep-row" data-color="teal"');
+  // The band says the color: no dot next to it.
+  expect(html).not.toContain("asleep-dot");
+});
+
+test("an asleep project counts what it finished earlier today, and says nothing without any", () => {
+  const closed = (count: number) =>
+    Array.from({ length: count }, (_, i) => issue(i + 1, [], { closedAt: ago(90 + i) }));
+  const [one, many, none] = ASLEEP;
+  const html = body(
+    draw([{ ...one, closedIssues: closed(1) }, { ...many, closedIssues: closed(13) }, { ...none }]),
+  );
+  const cards = html.split('class="asleep-row"').slice(1);
+  expect(cards.map((card) => /<p class="done-today">([^<]*)<\/p>/.exec(card)?.[1])).toEqual([
+    "1 task done today",
+    "13 tasks done today",
+    undefined,
+  ]);
+  expect(cards[2]).not.toContain("done today");
+  // Under the band, with nothing to open.
+  expect(cards[0]).toContain('</button></div><p class="done-today">');
+  expect(html).not.toMatch(/class="(drawer|counter|item)|aria-expanded/);
+});
+
+test("on an asleep card, the name opens the repo and the crayon only its page", () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const setView = vi.fn();
+  const place = document.createElement("div");
+  const root = createRoot(place);
+  act(() => root.render(panel(ASLEEP, false, false, "work", setView)));
+  const click = (selector: string) =>
+    act(() => place.querySelector<HTMLElement>(`.asleep-row ${selector}`)?.click());
+
+  click(".crayon");
+  expect(setView).toHaveBeenCalledExactlyOnceWith({ project: "o/sample-portfolio" });
+  expect(open).not.toHaveBeenCalled();
+
+  click(".project-name");
+  expect(open).toHaveBeenCalledExactlyOnceWith(
+    "https://github.com/o/sample-portfolio",
+    "_blank",
+    expect.anything(),
+  );
+  expect(setView).toHaveBeenCalledOnce();
+  act(() => root.unmount());
+  open.mockRestore();
 });
 
 const WORKFLOW = "--model claude-opus-5-6 --effort xhigh";
