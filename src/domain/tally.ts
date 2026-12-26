@@ -25,7 +25,8 @@ export function tally(projects: Project[], now: number): Tally[] {
   return marks.length > 0 ? marks : [count("queued")].filter((m) => m.count > 0);
 }
 
-export type BarState = "input" | "working" | "done";
+/** Most urgent first. */
+export type BarState = "input" | "coding" | "review" | "queued" | "done";
 
 export interface Segment {
   state: BarState;
@@ -36,11 +37,13 @@ export interface Segment {
 
 const SEGMENTS: [BarState, MarkKind[]][] = [
   ["input", ["broken", "answer"]],
-  ["working", ["coding", "review", "queued"]],
+  ["coding", ["coding"]],
+  ["review", ["review"]],
+  ["queued", ["queued"]],
   ["done", ["done"]],
 ];
 
-/** The bar and the top of the panel show three states at most, and only those with a count. */
+/** The bar and the top of the panel show only the states with a count: four at most, since the queue comes alone. */
 export const segments = (marks: Tally[]): Segment[] =>
   SEGMENTS.map(([state, kinds]) => {
     const own = marks.filter((m) => kinds.includes(m.kind));

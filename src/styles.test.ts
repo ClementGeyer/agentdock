@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
+import { QueuedIcon, ReviewIcon } from "./ui/StatusIcons";
 
 const css = readFileSync("src/styles.css", "utf8");
 const color = (token: string) => {
@@ -31,6 +34,15 @@ test.each(SURFACES)("words and controls stand out on --%s", (surface) => {
   }
 });
 
+test.each([
+  ["review", ReviewIcon],
+  ["queued", QueuedIcon],
+] as const)("the %s icon has the color of its tasks, and stands out on the dock", (token, icon) => {
+  const strokes = renderToStaticMarkup(createElement(icon)).match(/(?<= stroke="#)[^"]+/g);
+  expect(strokes?.map((s) => s.toLowerCase())).toEqual([color(token)]);
+  expect(contrast(token, "surface")).toBeGreaterThanOrEqual(3);
+});
+
 test("the list has no padding above it, which would hold the sticky project names too low", () => {
   const list = /\.scroll \{([^}]*)\}/.exec(css)?.[1];
   expect(list).toContain("padding-bottom: 8px;");
@@ -52,7 +64,7 @@ test("the working bars breathe without getting dim, and needs input still pulses
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule("@keyframes breathe")).toContain("opacity: 0.8;");
   expect(rule("@keyframes wait")).toContain("opacity: 0.45;");
-  expect(rule(".segment:not([data-waiting]) .status-breathe")).toContain("animation: breathe 800ms");
+  expect(rule(".segment .status-breathe")).toContain("animation: breathe 800ms");
   expect(rule(".segment .status-pulse")).toContain("animation: wait 1.2s");
 });
 

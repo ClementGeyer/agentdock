@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { MarkKind, Tally } from "../domain/tally";
 import { Bar } from "./Bar";
-import { AsleepIcon, DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
+import { AsleepIcon, DoneIcon, NeedsInputIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
 
 const draw = (
   counts: Partial<Record<MarkKind, number>>,
@@ -15,14 +15,28 @@ const draw = (
 const svg = (icon: typeof DoneIcon, size?: number) => renderToStaticMarkup(createElement(icon, { size }));
 const count = (html: string, part: string) => html.split(part).length - 1;
 
-test("the capsule shows needs input, working and done, in this order, with a divider between them", () => {
+test("the capsule shows needs input, coding, review and done, in this order, with a divider between them", () => {
   const html = draw({ broken: 1, answer: 1, coding: 2, review: 1, done: 4 });
   expect(html).toContain('data-state="active"');
-  const places = [NeedsInputIcon, WorkingIcon, DoneIcon].map((icon) => html.indexOf(svg(icon)));
+  const icons = [NeedsInputIcon, WorkingIcon, ReviewIcon, DoneIcon];
+  const places = icons.map((icon) => html.indexOf(svg(icon)));
   expect(places.every((p) => p > 0)).toBe(true);
   expect(places).toEqual([...places].sort((a, b) => a - b));
-  expect(html.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["2", "3", "4"]);
-  expect(count(html, "bar-divider")).toBe(2);
+  expect(html.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["2", "2", "1", "4"]);
+  expect(count(html, "bar-divider")).toBe(3);
+});
+
+test("review has its own blue count, next to coding or without it", () => {
+  const mixed = draw({ coding: 2, review: 1, done: 4 });
+  expect(mixed).toContain(`${svg(WorkingIcon)}<span aria-hidden="true">2</span>`);
+  expect(mixed).toContain(`${svg(ReviewIcon)}<span aria-hidden="true">1</span>`);
+  expect(mixed).toContain(`${svg(DoneIcon)}<span aria-hidden="true">4</span>`);
+  expect(mixed).toContain('<span class="sr-only">1 task in review</span>');
+
+  const waiting = draw({ answer: 1, review: 2 });
+  expect(waiting.indexOf(svg(NeedsInputIcon))).toBeLessThan(waiting.indexOf(svg(ReviewIcon)));
+  expect(waiting).toContain(svg(ReviewIcon));
+  expect(waiting).not.toContain(svg(WorkingIcon));
 });
 
 test("a state without a count has no segment and no divider", () => {
@@ -40,10 +54,12 @@ test("each segment keeps its words for screen readers, until the panel says them
   expect(renderToStaticMarkup(open)).toContain('aria-hidden="true" data-state="asleep"');
 });
 
-test("a queue alone counts as working, but nothing moves", () => {
-  expect(draw({ queued: 3 })).toContain('data-waiting="true"');
-  expect(draw({ queued: 3 })).toContain(svg(WorkingIcon));
-  expect(draw({ coding: 1 })).not.toContain("data-waiting");
+test("a queue alone has its own icon, and nothing moves", () => {
+  const html = draw({ queued: 3 });
+  expect(html).toContain(`${svg(QueuedIcon)}<span aria-hidden="true">3</span>`);
+  expect(html).toContain('<span class="sr-only">3 tasks in queue</span>');
+  expect(count(html, "<svg")).toBe(1);
+  expect(html).not.toMatch(/status-(breathe|pulse)/);
 });
 
 test("the pill counts the projects that are asleep, and never says idle", () => {

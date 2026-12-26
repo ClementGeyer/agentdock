@@ -1,10 +1,12 @@
 import type { BarState, Segment } from "../domain/tally";
-import { DoneIcon, NeedsInputIcon, WorkingIcon } from "./StatusIcons";
+import { DoneIcon, NeedsInputIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
 import { markLabel } from "./words";
 
 const ICONS: Record<BarState, typeof DoneIcon> = {
   input: NeedsInputIcon,
-  working: WorkingIcon,
+  coding: WorkingIcon,
+  review: ReviewIcon,
+  queued: QueuedIcon,
   done: DoneIcon,
 };
 
@@ -13,11 +15,7 @@ export function StateCount({ state, count, marks, titled }: Segment & { titled?:
   const Icon = ICONS[state];
   const words = marks.map((m) => markLabel(m.kind, m.count)).join(", ");
   return (
-    <span
-      className="segment"
-      data-waiting={marks.every((m) => m.kind === "queued") || undefined}
-      title={titled ? words : undefined}
-    >
+    <span className="segment" title={titled ? words : undefined}>
       <Icon />
       <span aria-hidden="true">{count}</span>
       <span className="sr-only">{words}</span>

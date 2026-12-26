@@ -264,7 +264,7 @@ button {
 }
 
 /* Only the light changes, never the place, and only while something really runs or waits for Clément. */
-.segment:not([data-waiting]) .status-breathe {
+.segment .status-breathe {
   animation: breathe 800ms ease-in-out infinite alternate;
 }
 

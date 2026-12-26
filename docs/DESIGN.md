@@ -32,14 +32,16 @@ Projects have their own colors, muted and far from the state colors: indigo, vio
 
 Projects with nothing to show are called "asleep" on screen.
 
-### The four states
+### The state icons
 
-The closed bar and the top of the panel sum everything up in three states at most, then asleep. Each has its own icon in `StatusIcons.tsx`, exact drawings with their colors:
+The closed bar and the top of the panel sum everything up in four states at most: needs input, coding, in review and done. The queue only shows when it is alone, and asleep when there is nothing at all. Each has its own icon in `StatusIcons.tsx`, exact drawings with their colors:
 
 | Icon | State | Counts | Color |
 | --- | --- | --- | --- |
 | Compact coral diamond with exclamation (`◆!`) | Needs input | Failed, or waits for an answer | coral `#F87171` |
-| Three slanted bars | Working | Coding and in review, or the queue when it is alone | amber `#FBBF24`, silver `#D0D7E3`, all at full opacity |
+| Three slanted bars | Coding | Being coded | amber `#FBBF24`, silver `#D0D7E3`, all at full opacity |
+| Dotted ring, like the mark of the task | In review | Pull request in review | blue `#74A9F7`, the `--review` of the panel |
+| Three lines, the last one short, like the mark of the task | Queued | The queue, when it is alone | grey `#8A929C`, the `--queued` of the panel |
 | Soft haloed dot | Done | Finished in the last 30 minutes | emerald `#9BE8BC`, halo `#4ADE80` |
 | Plump filled crescent | Asleep | Projects with nothing to show | silver `#D0D7E3` |
 
@@ -116,13 +118,13 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - Only opacity and transform move. Nothing changes size during the animation, and the words arrive with the panel.
 - The bar stays until the panel covers it, and is back as soon as the panel leaves: never a moment with nothing on screen.
 - When the panel gets shorter and leaves the pointer outside, it waits a second for the pointer to come back.
-- On the four state icons, only light changes, never the place: the working bars breathe between full opacity and 0.8 (1.6 s) while something really runs, the diamond pulses (2.4 s). Done, asleep and a queue alone are still.
+- On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s), the diamond pulses (2.4 s). Review, queued, done and asleep are still.
 - With reduced motion, everything happens at once and nothing loops.
 
 ## Components to reuse
 
 - `Bar`: the closed dock
-- `StatusIcons`: the four state icons, at 16 px or any other `size`
+- `StatusIcons`: the state icons, at 16 px or any other `size`
 - `StateCount`: a state icon and its number, on the bar and at the top of the panel
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
