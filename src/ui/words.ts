@@ -30,8 +30,12 @@ export const asleepLabel = (count: number) => (count > 0 ? `${count} asleep` : "
 export const allAsleepLabel = (count: number) =>
   count > 0 ? `All asleep, ${asleepLabel(count)}` : "All asleep";
 
-/** "13 tasks done today": the finished work that is not news anymore. */
-export const doneTodayLabel = (count: number) => `${count} ${count === 1 ? "task" : "tasks"} done today`;
+/** "3h ago": the last real work on a project. */
+export function lastWorkLabel(at: string | null, now: number): string {
+  if (at === null) return "No recent activity";
+  const time = elapsed(at, now);
+  return time === "now" ? "just now" : `${time} ago`;
+}
 
 /** "Claude Opus 5.6 · xhigh". An effort says nothing without its model. */
 export const agentName = ({ name, model, effort }: Agent) =>

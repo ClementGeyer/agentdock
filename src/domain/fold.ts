@@ -3,7 +3,7 @@ import type { Item, Project } from "./model";
 const JUST_DONE = 30 * 60_000;
 const DONE_SHOWN = 3;
 
-/** Finished work stays readable for half an hour before it folds into "done today". */
+/** Finished work stays readable for half an hour before it leaves the panel. */
 export const isJustDone = (item: Item, now: number) =>
   item.stage === "merged" && now - Date.parse(item.since) < JUST_DONE;
 
@@ -16,18 +16,13 @@ export interface Folded {
   queued: Item[];
   /** The latest ones that just finished. */
   done: Item[];
-  /** The rest of the day, shown as a number only. */
-  moreDone: Item[];
 }
 
 export function fold(project: Project, now: number): Folded {
-  const merged = project.items.filter((i) => i.stage === "merged");
-  const done = merged.filter((i) => isJustDone(i, now)).slice(0, DONE_SHOWN);
   return {
     active: project.items.filter(isActive),
     queued: project.items.filter((i) => i.stage === "queued"),
-    done,
-    moreDone: merged.filter((i) => !done.includes(i)),
+    done: project.items.filter((i) => isJustDone(i, now)).slice(0, DONE_SHOWN),
   };
 }
 

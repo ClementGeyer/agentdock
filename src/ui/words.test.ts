@@ -4,9 +4,9 @@ import {
   agentName,
   allAsleepLabel,
   asleepLabel,
-  doneTodayLabel,
   elapsed,
   fullTitle,
+  lastWorkLabel,
   markLabel,
   reference,
   trackFill,
@@ -51,9 +51,28 @@ test("projects with nothing to show are asleep", () => {
   expect([allAsleepLabel(3), allAsleepLabel(0)]).toEqual(["All asleep, 3 asleep", "All asleep"]);
 });
 
-test("the queue and the finished work of the day are counted in words", () => {
+test("the queue is counted in words", () => {
   expect([markLabel("queued", 1), markLabel("queued", 3)]).toEqual(["1 task in queue", "3 tasks in queue"]);
-  expect([doneTodayLabel(1), doneTodayLabel(13)]).toEqual(["1 task done today", "13 tasks done today"]);
+});
+
+test("the last work is a time ago, in days after 24 hours", () => {
+  const [minute, hour, day] = [60, 3600, 86_400];
+  const words = [
+    [0, "just now"],
+    [minute - 1, "just now"],
+    [minute, "1m ago"],
+    [12 * minute, "12m ago"],
+    [hour, "1h ago"],
+    [3 * hour, "3h ago"],
+    [day - 1, "23h ago"],
+    [day, "1d ago"],
+    [2 * day, "2d ago"],
+    [40 * day, "40d ago"],
+  ] as const;
+  expect(words.map(([s]) => lastWorkLabel(before(s), NOW))).toEqual(words.map(([, label]) => label));
+  // The clock of GitHub can be a little ahead.
+  expect(lastWorkLabel(before(-30), NOW)).toBe("just now");
+  expect(lastWorkLabel(null, NOW)).toBe("No recent activity");
 });
 
 test("an AI goes by its name, its model and its effort", () => {

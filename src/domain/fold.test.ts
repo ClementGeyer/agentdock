@@ -17,18 +17,14 @@ const project = buildProject(
 const numbers = (now: number) =>
   Object.values(fold(project, now)).map((items: Item[]) => items.map((i) => i.number));
 
-test("splits a project into active, queued, just finished and the rest", () => {
-  expect(numbers(NOW)).toEqual([[1], [2, 3, 4], [5, 6], [7]]);
-  expect(numbers(NOW + 30 * 60_000)).toEqual([[1], [2, 3, 4], [], [5, 6, 7]]);
+test("splits a project into active, queued and just finished", () => {
+  expect(numbers(NOW)).toEqual([[1], [2, 3, 4], [5, 6]]);
+  expect(numbers(NOW + 30 * 60_000)).toEqual([[1], [2, 3, 4], []]);
 });
 
-test("shows the three latest finished tasks, the rest is only counted", () => {
+test("shows the three latest finished tasks", () => {
   const busy = buildProject(repo({ closedIssues: [5, 1, 4, 2, 3].map((n) => done(n, n)) }), NOW);
-  const { done: shown, moreDone } = fold(busy, NOW);
-  expect([shown, moreDone].map((items) => items.map((i) => i.number))).toEqual([
-    [1, 2, 3],
-    [4, 5],
-  ]);
+  expect(fold(busy, NOW).done.map((i) => i.number)).toEqual([1, 2, 3]);
 });
 
 test("a project is idle once its last finished task folds", () => {

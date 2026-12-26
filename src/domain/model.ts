@@ -51,4 +51,6 @@ export interface Project {
   url: string;
   items: Item[];
   backlog: number;
+  /** The last real work, however old. Null when there is none in what was fetched. */
+  lastWorkAt: string | null;
 }

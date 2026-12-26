@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { fold, isIdle } from "../domain/fold";
+import { isIdle } from "../domain/fold";
 import { segments, type Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
@@ -86,10 +86,9 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
                   <button type="button" className="project-name" onClick={() => openLink(p.url)}>
                     {p.name}
                   </button>
-                  <span className="asleep-tag">Asleep</span>
                   <Crayon project={p.name} onClick={() => setView({ project: p.repo })} />
                 </div>
-                <DoneToday count={fold(p, now).moreDone.length} />
+                <DoneToday project={p} now={now} />
               </div>
             ))}
           </section>

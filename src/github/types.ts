@@ -53,6 +53,8 @@ export interface RawRun {
   name: string;
   display_title: string;
   head_branch: string | null;
+  /** What started it, e.g. "issue_comment" or "schedule". */
+  event: string;
   status: string;
   conclusion: string | null;
   created_at: string;
