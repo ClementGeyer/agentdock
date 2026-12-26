@@ -11,13 +11,12 @@ import { queueCounter } from "./words";
 interface Props {
   project: Project;
   color: ProjectColor | undefined;
-  crowded: boolean;
   now: number;
   onEdit: () => void;
 }
 
 /** A project and its tasks, in one block with its own color. */
-export function ProjectSection({ project, color, crowded, now, onEdit }: Props) {
+export function ProjectSection({ project, color, now, onEdit }: Props) {
   const [queueOpen, setQueueOpen] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const { active, queued, done, moreDone } = fold(project, now);
@@ -32,7 +31,7 @@ export function ProjectSection({ project, color, crowded, now, onEdit }: Props) 
         <Crayon project={project.name} onClick={onEdit} />
       </div>
       {active.map((item) => (
-        <ActiveLine key={item.key} item={item} now={now} compact={crowded && item.stage !== "attention"} />
+        <ActiveLine key={item.key} item={item} now={now} />
       ))}
       {queued.length > 0 && (
         <button

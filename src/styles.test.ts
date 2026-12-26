@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
+import { PANEL_MAX_HEIGHT } from "./ui/measure";
 import { QueuedIcon, ReviewIcon } from "./ui/StatusIcons";
 
 const css = readFileSync("src/styles.css", "utf8");
@@ -102,12 +103,17 @@ test("the panel opens like a flyout: only opacity and transform move, in 150 ms,
   expect(reduced).toContain("transition: none !important;");
 });
 
+test("the panel stops growing where the surface does, in any window, and its list scrolls", () => {
+  const limit = css.split("\n.surface,\n.panel {")[1]?.split("\n}")[0];
+  expect(limit).toContain(`max-height: calc(min(${PANEL_MAX_HEIGHT}px, 100vh - var(--gap)) - 2px);`);
+  const list = css.split("\n.scroll {")[1]?.split("\n}")[0];
+  expect(list).toContain("overflow-y: auto;");
+  expect(list).toContain("scrollbar-width: thin;");
+});
+
 test("settings keep the height of the work view and scroll inside it, with the version at the bottom", () => {
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(".panel[data-locked]")).toContain("height: var(--locked-height);");
-  // The surface has the same limit, or it would be taller than its panel in a small window.
-  expect(css).toMatch(/\n\.surface,\n\.panel \{[^}]*max-height: calc\(100vh/);
-  expect(rule(".scroll")).toContain("overflow-y: auto;");
   expect(rule(".settings-dock")).toContain("flex: 1 0 auto;");
   expect(rule(".setting-version")).toContain("margin-top: auto;");
   expect(rule(".settings-dock > .setting + .setting")).toContain("border-top: 1px solid var(--hairline);");

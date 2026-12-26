@@ -154,7 +154,7 @@ test("a full line has its model under the track, and only numbers next to the cu
     expect(line.indexOf('class="track"')).toBeLessThan(line.indexOf('class="item-model"'));
     expect(line).toMatch(/<span class="item-model">[^<]+<\/span><\/button>$/);
     const status = line.slice(line.indexOf('class="item-status"'), line.indexOf('class="track"'));
-    expect(status).not.toMatch(/item-agent|Claude|Opus/);
+    expect(status).not.toMatch(/Claude|Opus/);
     expect(status).toContain("item-ref");
   }
   expect(drawn[0]).toContain('class="item-model">Claude Opus 5.6 · xhigh</span>');
@@ -172,23 +172,59 @@ test("the model line says what is known, and is not there without an AI", () => 
   expect(nobody).not.toMatch(/item-model|data-under/);
 });
 
-test("one-row lines and tasks that need Clément only name the AI, on the title row", () => {
+test("many tasks at once, in one repo or several, all keep their full line", () => {
+  const comments = {
+    nodes: [{ author: { login: "claude" }, body: "- [x] Read\n- [ ] Add tests", createdAt: ago(5) }],
+  };
+  const coding = (...numbers: number[]) => ({
+    ...running(...numbers),
+    openIssues: numbers.map((n) => issue(n, ["in-progress"], { comments })),
+  });
+  const review = {
+    openPulls: [6, 7].map((n) => pull(n, [check("ci", null)], { headRefName: `claude/issue-${n}-x` })),
+    workflow: WORKFLOW,
+  };
+  const failed = {
+    openPulls: [pull(8, [check("ci", "FAILURE")], { headRefName: "claude/issue-8-x" })],
+    workflow: WORKFLOW,
+  };
+  for (const [repos, total] of [
+    [[coding(1, 2, 3, 4, 5)], 5],
+    [[1, 2, 3, 4, 5].map((n) => coding(n)), 5],
+    [[coding(1, 2, 3), coding(4, 5), review, failed], 8],
+  ] as const) {
+    const drawn = lines(draw([...repos]));
+    expect(drawn).toHaveLength(total);
+    for (const line of drawn) {
+      expect(line).toMatch(/class="item-status"><strong>[^<]+<\/strong><span class="item-detail">[^<]+</);
+      expect(line).toMatch(/class="item-ref">(PR )?#\d</);
+      expect(count(line, 'class="track"')).toBe(1);
+      expect(count(line, 'class="item-model"')).toBe(1);
+    }
+  }
+  const crowd = lines(draw([coding(1, 2, 3, 4, 5)]));
+  for (const line of crowd) {
+    expect(line).toContain('class="item-detail">Add tests</span>');
+    expect(line).toContain('class="item-steps">1/2</span>');
+    expect(line).toContain('class="item-model">Claude Opus 5.6 · xhigh</span>');
+  }
+  // The same line, alone or in a crowd.
+  expect(crowd[0]).toBe(lines(draw([coding(1)]))[0]);
+});
+
+test("a task that needs Clément has its model line, and its reference on the title row", () => {
   const blocked = {
     ...running(5),
     openIssues: [issue(5, ["blocked"])],
     runs: [run(5, "Issue 5", { status: "completed", conclusion: "success" })],
   };
-  const crowd = draw([running(1, 2, 3, 4)]);
-  expect(count(crowd, 'data-compact="true"')).toBe(4);
-  for (const html of [draw([blocked]), crowd, draw([running(1, 2, 3, 4), blocked])]) {
-    expect(html).not.toMatch(/item-model|data-under/);
-    for (const line of lines(html)) {
-      const title = line.slice(line.indexOf('class="item-title"'), line.indexOf('class="item-time"'));
-      expect(title).toContain('class="item-agent">Claude</span>');
-      expect(count(line, "item-agent")).toBe(1);
-    }
+  for (const html of [draw([blocked]), draw([blocked, running(1, 2, 3, 4)])]) {
+    const line = lines(html).find((l) => l.includes('data-stage="attention"')) ?? "";
+    const title = line.slice(line.indexOf('class="item-title"'), line.indexOf('class="item-status"'));
+    expect(title).toContain('class="item-ref">#5</span><span class="item-time"');
+    expect(count(line, "item-ref")).toBe(1);
+    expect(line).toMatch(/<span class="item-model">Claude Opus 5\.6 · xhigh<\/span><\/button>$/);
   }
-  expect(lines(draw([blocked]))[0]).toContain('data-stage="attention"');
 });
 
 test("nobody is asleep before the first answer, or without a project", () => {

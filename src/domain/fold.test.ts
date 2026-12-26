@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { ago, issue, NOW, pull, repo } from "./fixtures";
-import { fold, isCrowded, isIdle } from "./fold";
+import { fold, isIdle } from "./fold";
 import type { Item } from "./model";
 import { buildProject } from "./stage";
 
@@ -36,11 +36,4 @@ test("a project is idle once its last finished task folds", () => {
   expect([isIdle(finished, NOW), isIdle(finished, NOW + 30 * 60_000)]).toEqual([false, true]);
   expect(isIdle(buildProject(repo(), NOW), NOW)).toBe(true);
   expect(isIdle(buildProject(repo({ openIssues: [issue(1, ["ready"])] }), NOW), NOW)).toBe(false);
-});
-
-test("more than three active tasks, in all projects, are a crowd", () => {
-  const busy = (...n: number[]) =>
-    buildProject(repo({ openIssues: n.map((i) => issue(i, ["in-progress"])) }), NOW);
-  expect([isCrowded([busy(1, 2), busy(3)]), isCrowded([busy(1, 2), busy(3, 4)])]).toEqual([false, true]);
-  expect(isCrowded([project])).toBe(false);
 });
