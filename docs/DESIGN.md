@@ -129,7 +129,7 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - `StateCount`: a state icon and its number, on the bar and at the top of the panel
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
-- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
+- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), 12 px from both sides of the block, and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
 - `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. The rest of the day opens from a number and an arrow
 - `.counter`: the queue, as a number that opens on click
 - `Drawer`: the tasks behind a number, in `ProjectSection.tsx`. It slides, and its closed tasks are out of reach of the keyboard
