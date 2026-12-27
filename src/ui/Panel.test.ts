@@ -409,7 +409,7 @@ const page = (view: View, repos: Parameters<typeof draw>[0] = [BUSY]) => draw(re
 const root = (html: string) => html.slice(0, html.indexOf(">"));
 
 test("the panel is the same on every page: none asks for another height than its content", () => {
-  for (const view of ["settings", "repos", { project: "o/busy" }] as const) {
+  for (const view of ["settings", "repos", "feedback", { project: "o/busy" }] as const) {
     expect(root(page(view))).toBe(root(page("work")));
   }
 });
@@ -425,10 +425,40 @@ test("the header of Settings has Back, its title and the pin", () => {
 
 test("Settings lists what concerns the whole dock, the version last, and no sample data", () => {
   const html = body(page("settings"));
-  const rows = ["Position", "Start with Windows", "Notifications", "Followed repos", "Version 1.0.0"];
+  const rows = [
+    "Position",
+    "Start with Windows",
+    "Notifications",
+    "Followed repos",
+    "Send feedback",
+    "Version 1.0.0",
+  ];
   const places = rows.map((row) => html.indexOf(row));
   expect(places.every((p) => p > 0)).toBe(true);
   expect(places).toEqual([...places].sort((a, b) => a - b));
   expect(html).not.toMatch(/sample|pretend/i);
   expect(count(html, 'role="switch"')).toBe(2);
+});
+
+test("feedback opens from the settings alone, and its Back returns there", () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  for (const view of ["work", "repos", { project: "o/busy" }] as const) {
+    expect(page(view)).not.toMatch(/feedback/i);
+  }
+  const setView = vi.fn();
+  const place = document.createElement("div");
+  const root = createRoot(place);
+  const show = (view: View) => act(() => root.render(panel([BUSY], false, false, view, setView)));
+  show("settings");
+  const row = [...place.querySelectorAll<HTMLElement>(".setting-link")].at(-1);
+  expect(row?.textContent).toBe("Send feedback");
+  act(() => row?.click());
+  expect(setView).toHaveBeenCalledExactlyOnceWith("feedback");
+
+  show("feedback");
+  expect(place.querySelector("h1")?.textContent).toBe("Feedback");
+  expect(place.querySelector("textarea")).not.toBeNull();
+  act(() => place.querySelector<HTMLElement>('[aria-label="Back"]')?.click());
+  expect(setView).toHaveBeenLastCalledWith("settings");
+  act(() => root.unmount());
 });

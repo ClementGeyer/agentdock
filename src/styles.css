@@ -935,16 +935,18 @@ label.setting > span {
 .choice {
   display: flex;
   flex-wrap: wrap;
+  min-width: 0;
   padding: 2px;
+  border: 0;
   border-radius: 8px;
   background: var(--raised);
 }
 
-.choice label {
+.choice :is(label, button) {
   flex: auto;
 }
 
-.choice label span {
+.choice :is(label span, button) {
   display: block;
   text-align: center;
   padding: 3px 12px;
@@ -953,7 +955,7 @@ label.setting > span {
   color: var(--muted);
 }
 
-.choice input:checked + span {
+.choice :is(input:checked + span, [aria-pressed="true"]) {
   background: var(--line);
   color: var(--text);
 }
@@ -1031,6 +1033,9 @@ label.setting > span {
   display: block;
   width: calc(100% - 32px);
   margin: 2px 16px 6px;
+}
+
+:is(.search, .feedback textarea) {
   padding: 7px 10px;
   font: inherit;
   color: inherit;
@@ -1040,6 +1045,44 @@ label.setting > span {
 }
 
 .search::placeholder {
+  color: var(--faint);
+}
+
+/* The feedback form: pills, a message, Submit. */
+
+.feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 16px 8px;
+}
+
+.feedback :is(.choice, textarea, .problem) {
+  width: 100%;
+  margin: 0;
+}
+
+.feedback textarea {
+  resize: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.feedback-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.feedback-label span {
+  font: 11.5px / 1.6 var(--mono);
+  color: var(--faint);
+}
+
+.feedback-note {
+  font-size: 11px;
   color: var(--faint);
 }
 
@@ -1070,8 +1113,17 @@ code {
   border: 1px solid var(--control-line);
 }
 
-:is(.button, .search):hover {
+:is(.button, .search, .feedback textarea):enabled:hover {
   border-color: var(--silver);
+}
+
+.button:disabled {
+  border-color: var(--line);
+  color: var(--faint);
+}
+
+.feedback textarea:disabled {
+  color: var(--muted);
 }
 
 .loading {

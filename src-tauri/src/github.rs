@@ -1,7 +1,8 @@
-//! Every GitHub request goes through here. Only reads are possible, and the token never leaves Rust.
+//! Everything the app asks GitHub by itself goes through here. Only reads are possible, and the token never leaves Rust.
+//! The one write is in `feedback.rs`, and only a click on Submit starts it.
 
 use std::collections::HashMap;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use reqwest::{header, Client, Response, StatusCode};
@@ -31,7 +32,7 @@ pub struct Error {
 }
 
 impl Error {
-    fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
+    pub(crate) fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self {
             kind,
             message: message.into(),
@@ -124,27 +125,32 @@ fn is_rate_limited(status: StatusCode, headers: &header::HeaderMap) -> bool {
                 || headers.get("x-ratelimit-remaining").is_some_and(|v| v == "0")))
 }
 
-fn gh(args: &[&str]) -> Result<String, Error> {
+/// Runs GitHub CLI, without a shell and without a window. An error only means that it was not found.
+pub(crate) fn run_gh(args: &[&str]) -> Result<Output, Error> {
     // The app may have started before gh was added to PATH.
     let installed = std::env::var("ProgramFiles").map(|p| format!("{p}\\GitHub CLI\\gh.exe"));
     for program in std::iter::once("gh".to_string()).chain(installed) {
         let mut command = Command::new(program);
-        command.args(args);
+        command.args(args).stdin(Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let Ok(output) = command.output() else { continue };
-        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        return if output.status.success() {
-            Ok(text)
-        } else {
-            Err(Error::new(ErrorKind::SignedOut, "gh is not signed in"))
-        };
+        if let Ok(output) = command.output() {
+            return Ok(output);
+        }
     }
     Err(Error::new(ErrorKind::GhMissing, "GitHub CLI was not found"))
+}
+
+fn gh(args: &[&str]) -> Result<String, Error> {
+    let output = run_gh(args)?;
+    if !output.status.success() {
+        return Err(Error::new(ErrorKind::SignedOut, "gh is not signed in"));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 /// GraphQL runs a single operation when none is named, so checking how the document starts is enough.

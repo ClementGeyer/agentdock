@@ -14,6 +14,7 @@ interface Props {
   updater: Updater;
   update: (change: Partial<Settings>) => void;
   onRepos: () => void;
+  onFeedback: () => void;
 }
 
 function useAutostart() {
@@ -29,7 +30,7 @@ function useAutostart() {
 }
 
 /** Only what concerns the whole dock. A project has its own page. */
-export function SettingsView({ settings, followed, updater, update, onRepos }: Props) {
+export function SettingsView({ settings, followed, updater, update, onRepos, onFeedback }: Props) {
   const [autostart, setAutostart] = useAutostart();
   const [screens, setScreens] = useState(1);
   useEffect(() => void countScreens().then(setScreens), []);
@@ -64,6 +65,10 @@ export function SettingsView({ settings, followed, updater, update, onRepos }: P
           {followed}
           <NextIcon />
         </span>
+      </button>
+      <button type="button" className="setting setting-link" onClick={onFeedback}>
+        Send feedback
+        <NextIcon />
       </button>
       <VersionRow updater={updater} />
     </div>

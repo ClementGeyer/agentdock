@@ -138,6 +138,23 @@ test("the dock stays open during a search, which makes the list shorter, until t
   expect(isOpen()).toBe(false);
 });
 
+test("the dock stays open while a feedback is written, and keeps it when it closes", async () => {
+  await go(SETTINGS);
+  await go(".setting-link:nth-last-child(2)");
+  expect(find("h1").textContent).toBe("Feedback");
+  const field = find<HTMLTextAreaElement>("textarea");
+  act(() => field.focus());
+  pointer(false);
+  wait(5000);
+  expect(isOpen()).toBe(true);
+  act(() => field.blur());
+  wait(220);
+  expect(isOpen()).toBe(false);
+  expect(find("textarea")).toBe(field);
+  await go(BACK);
+  expect(find("h1").textContent).toBe("Settings");
+});
+
 test("Escape closes the dock during a search, and the pointer opens it again", async () => {
   await go(SETTINGS);
   await go(".setting-link");

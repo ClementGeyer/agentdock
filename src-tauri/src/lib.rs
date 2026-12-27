@@ -1,4 +1,5 @@
 mod dock;
+mod feedback;
 mod github;
 mod tray;
 
@@ -28,6 +29,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             github::github_query,
             github::github_runs,
+            feedback::submit_feedback,
             dock::dock_layout
         ])
         .run(tauri::generate_context!())

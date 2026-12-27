@@ -16,11 +16,11 @@ export function delay(wanted: boolean, pinned: boolean, sinceShrink = Number.POS
   return sinceShrink < SHRINK_NOTICED ? CLOSE_AFTER_SHRINK : CLOSE_AFTER;
 }
 
-const isSearch = (target: EventTarget | null) =>
-  target instanceof HTMLInputElement && target.type === "search";
+const isTextField = (target: EventTarget | null) =>
+  target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && target.type === "search");
 
-/** The dock is open while the pointer is on it, while Clément types in a search field, or while it is pinned. Call
-    `onShrink` when the panel gets shorter. */
+/** The dock is open while the pointer is on it, while Clément types in a search field or a message, or while it is
+    pinned. Call `onShrink` when the panel gets shorter. */
 export function useOpen(pinned: boolean, unpin: () => void) {
   const [inside, setInside] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -36,9 +36,10 @@ export function useOpen(pinned: boolean, unpin: () => void) {
     return () => clearTimeout(timer);
   }, [pinned, wanted]);
 
-  // A search makes the list shorter, so the panel can leave the pointer outside in the middle of a word.
+  // A search makes the list shorter, so the panel can leave the pointer outside in the middle of a word. A message takes
+  // a while to write, and the pointer moves away meanwhile.
   useEffect(() => {
-    const onFocus = (e: FocusEvent) => setTyping(e.type === "focusin" && isSearch(e.target));
+    const onFocus = (e: FocusEvent) => setTyping(e.type === "focusin" && isTextField(e.target));
     window.addEventListener("focusin", onFocus);
     window.addEventListener("focusout", onFocus);
     return () => {
