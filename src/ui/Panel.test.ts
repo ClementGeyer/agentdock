@@ -308,6 +308,42 @@ test("nobody is asleep before the first answer, or without a project", () => {
   expect(draw([BUSY])).not.toMatch(/asleep/i);
 });
 
+test("without a followed repo, the panel says so in plain words and opens the repo picker in one click", () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const setView = vi.fn();
+  const place = document.createElement("div");
+  const root = createRoot(place);
+  act(() => root.render(panel([], false, false, "work", setView)));
+
+  const empty = place.querySelector(".empty");
+  // The words, then the button right under them, and nothing else.
+  expect([...(empty?.children ?? [])].map((part) => [part.tagName, part.textContent])).toEqual([
+    ["P", "No repositories followed yet. Pick the GitHub repos you want to watch."],
+    ["BUTTON", "Pick repositories"],
+  ]);
+  expect(place.querySelector(".scroll")?.textContent).not.toMatch(
+    /No project to follow|label|ready|in-progress|blocked|settings/i,
+  );
+  const pick = empty?.querySelector<HTMLButtonElement>("button");
+  expect(pick?.type).toBe("button");
+  expect(pick?.className).toBe("button");
+  expect(pick?.tabIndex).toBe(0);
+
+  act(() => pick?.click());
+  expect(setView).toHaveBeenCalledExactlyOnceWith("repos");
+  act(() => root.render(panel([], false, false, "repos", setView)));
+  expect(place.querySelector("h1")?.textContent).toBe("Followed repos");
+  expect(place.querySelector(".empty")).toBeNull();
+  act(() => root.unmount());
+});
+
+test("the empty state waits for the first answer, and leaves once a repo is followed", () => {
+  expect(draw(null)).toContain('class="loading"');
+  for (const html of [draw(null), draw([BUSY]), draw(ASLEEP)]) {
+    expect(html).not.toMatch(/class="empty"|Pick repositories/);
+  }
+});
+
 test("the header says when the data is a sample", () => {
   expect(count(header(draw([BUSY], true)), "Sample data")).toBe(1);
   expect(count(header(draw(ASLEEP, true)), "Sample data")).toBe(1);
