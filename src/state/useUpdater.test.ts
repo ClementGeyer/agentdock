@@ -39,7 +39,7 @@ const fails = () => vi.mocked(check).mockRejectedValue("Could not fetch a valid 
 async function rows(task: typeof lookForUpdate, asked = false) {
   const seen: (string | undefined)[] = [];
   await task((state: UpdateState) => {
-    const { words, action } = updateRow(state, asked);
+    const { words, action } = updateRow(state, version, asked);
     seen.push(words ?? action?.label);
   });
   return seen;
@@ -48,7 +48,7 @@ const memory = () => JSON.parse(saved["agentdock:update"] ?? "null");
 
 test("a check tells whether there is an update, and remembers it", async () => {
   vi.mocked(check).mockResolvedValue(null);
-  expect(await rows(lookForUpdate, true)).toEqual(["Checking for updates", "Up to date"]);
+  expect(await rows(lookForUpdate, true)).toEqual(["Checking for updates", `Up to date (v${version})`]);
   expect(await rows(lookForUpdate)).toEqual(["Checking for updates", "Check for updates"]);
   expect(memory()).toEqual({ at: expect.any(Number), latest: version });
 

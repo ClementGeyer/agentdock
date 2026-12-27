@@ -124,9 +124,9 @@ test("a check by hand says up to date for six seconds, then can be asked again",
     await wait(20_000);
     expect(says()).toBe("Checking for updates");
     await answer(null);
-    expect(says()).toBe("Up to date");
+    expect(says()).toBe(`Up to date (v${version})`);
     await wait(5_999);
-    expect(says()).toBe("Up to date");
+    expect(says()).toBe(`Up to date (v${version})`);
     await wait(1);
     expect(says()).toBe("[Check for updates]");
   }
@@ -139,7 +139,7 @@ test("leaving the settings forgets up to date, and its timer", async () => {
   const { answer } = nextCheck();
   await click();
   await answer(null);
-  expect(says()).toBe("Up to date");
+  expect(says()).toBe(`Up to date (v${version})`);
   expect(vi.getTimerCount()).toBe(idle + 1);
 
   await wait(1_000);
@@ -221,7 +221,7 @@ test("the timer goes when the state changes, or with the page", async () => {
     await click();
     expect(says()).toBe("Checking for updates");
     act(() => draw({ step: "current" }));
-    expect(says()).toBe("Up to date");
+    expect(says()).toBe(`Up to date (v${version})`);
     expect(vi.getTimerCount()).toBe(1);
     act(leave);
     expect(vi.getTimerCount()).toBe(0);
