@@ -19,7 +19,7 @@ export function VersionRow({ updater }: { updater: Updater }) {
     const timer = setTimeout(() => setAsked(false), ANSWER_FOR);
     return () => clearTimeout(timer);
   }, [asked, state]);
-  const { words, hint, action } = updateRow(state, asked);
+  const { words, hint, action } = updateRow(state, updater.version, asked);
   return (
     <div className="setting setting-version">
       <span>
