@@ -54,6 +54,9 @@
 
 - `agentdock Dev` is a second app for trying a version before its release, installed beside the stable one. `src-tauri/tauri.dev.conf.json` holds only what differs from `tauri.conf.json`, and `tauri build --config` merges the two.
 - Its `productName`, `agentdock Dev`, gives it its own install folder and its own entry in the installed apps. Its `identifier`, `dev.agentdock.app.dev` instead of `dev.agentdock.app`, gives it its own app data, so its own settings, and lets both run at the same time.
+- `npm run tauri:dev` runs the code you are editing under that same identifier. A plain `tauri dev` has the one of the stable app: `tauri-plugin-single-instance` would find the installed agentdock, open its panel and quit. For the same reason, quit an installed `agentdock Dev` before `npm run tauri:dev`.
+- Everything that tells it apart at run time comes from its identifier ending in `.dev`: `is_dev` in `lib.rs`, and `isDevBuild` in `platform.ts`, which asks Tauri for it. The page gets the answer just after the start, through `useDevBuild.ts`. A browser has no identifier, so there `npm run dev` counts as the dev build and a built page does not.
+- It has a `DEV` badge in the header of the panel, a dot on the tray icon (see The icons), and another default corner (see Position). The name in the tray, in the tooltip and in "Quit agentdock Dev", is the `productName`.
 - It looks for updates in `https://github.com/ClementGeyer/agentdock/releases/download/dev-latest/latest.json`, never in the latest stable release. The updater key and the CSP are not in the overlay: they come from `tauri.conf.json`.
 - The merge replaces arrays as a whole. The overlay therefore repeats every field of the window to change its title: a change to the window in `tauri.conf.json` must be made there too. `src/config.test.ts` checks that they agree.
 - `npm run tauri:build:dev` builds its installer on your computer, without the private key. In `release.yml`, a `v*` tag with a hyphen, like `v1.1.0-rc.1`, builds it signed, as a draft pre-release.
@@ -64,6 +67,7 @@
 - The app icon: `npx tauri icon assets/brand/agentdock-icon-1024.png`. `bundle.icon` in `tauri.conf.json` lists the ones the build uses, and the dev build inherits them. The command also writes iOS and Android icons, which git ignores. `src-tauri/icon.svg` is a copy of `assets/brand/agentdock-icon.svg`.
 - The tray icon: `npx tauri icon assets/brand/agentdock-tray-template.svg -p 16 -p 32 -o src-tauri/icons/tray`. Each size is drawn from the SVG, never shrunk from a larger one. `tray.rs` puts both in the app and picks one when it starts, from the scale of the main screen: 16 px at 100%, 32 px above.
 - The tray icon is one color, black. macOS tints it to match the menu bar (`icon_templated`). Windows does not, so it stays black on a dark taskbar.
+- The dev build has no icon of its own: `with_dot` in `tray.rs` draws a violet dot on the same glyph when the app starts. macOS would tint the dot too.
 
 ## The window
 
@@ -86,7 +90,7 @@
 
 ### Position
 
-- `settings.position` is one of the four corners, the `PLACES` of `src/domain/position.ts`: an `anchor` (top, bottom) and an `align` (left, right). It is `null` by default: bottom right. The monitor stays in `settings.screen`.
+- `settings.position` is one of the four corners, the `PLACES` of `src/domain/position.ts`: an `anchor` (top, bottom) and an `align` (left, right). It is `null` until a corner is chosen, which means bottom right, or bottom left in the dev build, so that it does not cover the stable app. The page sends `null` as it is, and Rust finds the default by itself: `homePlace` in `position.ts` and `home_for` in `dock.rs` must agree. The monitor stays in `settings.screen`.
 - Earlier versions had a place at the top center, and before that let the bar be dragged, so saved settings can hold a `center`, a `free` side, with `x` and `y` as fractions of the work area, and a `locked` field. They are turned into a corner when read, never rejected, and the next save writes the corner alone:
 
 | Saved | Corner |
@@ -97,6 +101,7 @@
 | `align: "center"`, at the top or the bottom | Bottom right |
 | An unknown side, a fraction outside 0 to 1, a free side without its fraction | Bottom right |
 
+- These corners are the same in both builds: only `null` gives the default of the build.
 - `parsePosition` in `position.ts` and `preset` in `dock.rs` both do it and must agree. Their tests share the same table.
 
 ### Trying it

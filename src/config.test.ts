@@ -46,6 +46,12 @@ test("the dev build installs beside the stable app", () => {
   expect(dev).toMatchObject({ productName: "agentdock Dev", identifier: "dev.agentdock.app.dev" });
 });
 
+test("both dev commands use the config of the dev build, so they never meet the stable app", () => {
+  const { scripts } = read("package.json");
+  expect(scripts["tauri:dev"]).toBe("tauri dev --config src-tauri/tauri.dev.conf.json");
+  expect(scripts["tauri:build:dev"]).toContain("--config src-tauri/tauri.dev.conf.json");
+});
+
 test("the dev build has the same windows as the stable app, apart from the title", () => {
   // Tauri replaces arrays as a whole: a field missing from the dev window would be lost, not inherited.
   const { windows } = read("src-tauri/tauri.conf.json").app;

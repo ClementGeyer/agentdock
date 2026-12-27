@@ -10,6 +10,7 @@ import { VersionRow } from "./VersionRow";
 
 interface Props {
   settings: Settings;
+  dev: boolean;
   followed: number;
   updater: Updater;
   update: (change: Partial<Settings>) => void;
@@ -30,14 +31,14 @@ function useAutostart() {
 }
 
 /** Only what concerns the whole dock. A project has its own page. */
-export function SettingsView({ settings, followed, updater, update, onRepos, onFeedback }: Props) {
+export function SettingsView({ settings, dev, followed, updater, update, onRepos, onFeedback }: Props) {
   const [autostart, setAutostart] = useAutostart();
   const [screens, setScreens] = useState(1);
   useEffect(() => void countScreens().then(setScreens), []);
 
   return (
     <div className="settings settings-dock">
-      <PositionRow position={settings.position} update={update} />
+      <PositionRow position={settings.position} dev={dev} update={update} />
       {screens > 1 && (
         <Choice<number | null>
           name="Screen"

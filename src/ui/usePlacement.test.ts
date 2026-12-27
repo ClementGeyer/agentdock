@@ -8,9 +8,12 @@ test.each<[PlaceName, boolean, number]>([
   ["top-right", false, 1],
   ["top-left", false, 0],
 ])("in a browser, the dock opens as it would from the %s", (name, up, pivot) => {
-  expect(previewPlacement(PLACES[name])).toEqual({ up, pivot, shown: true });
+  for (const dev of [false, true]) {
+    expect(previewPlacement(PLACES[name], dev)).toEqual({ up, pivot, shown: true });
+  }
 });
 
-test("in a browser, the default is the bottom right", () => {
-  expect(previewPlacement(null)).toEqual(previewPlacement(PLACES["bottom-right"]));
+test("in a browser, the default is the one of the build", () => {
+  expect(previewPlacement(null, false)).toEqual(previewPlacement(PLACES["bottom-right"], false));
+  expect(previewPlacement(null, true)).toEqual(previewPlacement(PLACES["bottom-left"], true));
 });

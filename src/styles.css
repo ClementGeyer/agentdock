@@ -404,6 +404,18 @@ header > .icon:first-child {
   color: var(--muted);
 }
 
+/* Only in agentdock Dev, to tell it from the stable app. No color: those are for states. */
+.dev-badge {
+  flex: none;
+  margin-inline: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: 500 10px / 16px var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
 .scroll {
   overflow-y: auto;
   scrollbar-width: thin;

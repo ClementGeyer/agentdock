@@ -19,6 +19,7 @@ const panel = (
   pinned = false,
   view: View = "work",
   setView: (view: View) => void = () => {},
+  dev = false,
 ) => {
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
   return createElement(Panel, {
@@ -27,6 +28,7 @@ const panel = (
     marks: tally(projects ?? [], NOW),
     open: true,
     now: NOW,
+    dev,
     settings: { ...DEFAULTS, pinned, colors: { "o/sample-portfolio": "teal" } },
     updater,
     update: () => {},
@@ -402,6 +404,22 @@ test("the header icons say what they do in a pill of the panel, never in a nativ
   ]);
   // No other button.
   expect(count(header(draw(ASLEEP)), "<button")).toBe(2);
+});
+
+test("the dev build says so in the header of every page, and the stable app never does", () => {
+  const views = ["work", "settings", "repos", "feedback", { project: "o/busy" }] as const;
+  for (const view of views) {
+    const [stable, dev] = [false, true].map((dev) => draw([BUSY], false, false, view, () => {}, dev));
+    expect(count(header(dev ?? ""), '<span class="dev-badge">DEV</span>')).toBe(1);
+    expect(stable).not.toMatch(/dev-badge|DEV/);
+  }
+  expect(seen(draw(ASLEEP, true, false, "work", () => {}, true))).toEqual(["Sample data", "DEV"]);
+});
+
+test("Settings marks the default corner of the build", () => {
+  const settings = (dev: boolean) => draw([BUSY], false, false, "settings", () => {}, dev);
+  expect(settings(false)).toContain("Position<small>Bottom right</small>");
+  expect(settings(true)).toContain("Position<small>Bottom left</small>");
 });
 
 /** The panel on another page than the work view. */

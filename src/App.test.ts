@@ -8,12 +8,14 @@ import type { DockLayout } from "./platform";
 const rust = vi.hoisted(() => ({
   layout: null as DockLayout | null,
   events: {} as Record<string, (payload: unknown) => void>,
+  dev: false,
 }));
 vi.mock("./platform", () => ({
   inApp: false,
   setDockLayout: (layout: DockLayout) => {
     rust.layout = layout;
   },
+  isDevBuild: async () => rust.dev,
   countScreens: async () => 1,
   openLink: () => {},
   onAppEvent: (name: string, handler: (payload: unknown) => void) => {
@@ -167,4 +169,24 @@ test("Escape closes the dock during a search, and the pointer opens it again", a
   pointer(true);
   wait(60);
   expect(isOpen()).toBe(true);
+});
+
+test("the dev build has its badge and its default corner, and leaves the place of the bar to Rust", async () => {
+  const seen = () => [
+    find(".dock").style.getPropertyValue("--pivot"),
+    page.querySelector(".dev-badge")?.textContent,
+  ];
+  expect(seen()).toEqual(["1", undefined]);
+  act(() => root.unmount());
+  rust.dev = true;
+  root = createRoot(page);
+  await act(async () => root.render(createElement(App)));
+  rust.dev = false;
+  expect(seen()).toEqual(["0", "DEV"]);
+  expect(rust.layout?.position).toBeNull();
+  // A corner chosen by hand wins, and is the one Rust gets.
+  await go(SETTINGS);
+  await go('[value="top-right"]');
+  expect(seen()).toEqual(["1", "DEV"]);
+  expect(rust.layout?.position).toEqual({ anchor: "top", align: "right" });
 });

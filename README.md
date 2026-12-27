@@ -66,7 +66,7 @@ With no repo to follow, the bar says "All asleep". When nothing is going on in y
 
 ### 6. Optional: try versions before their release
 
-`agentdock Dev` is a separate app for testing pre-releases. It installs side by side with the stable agentdock, with its own settings, and does not replace it. Both can run at the same time. When there is one to try, it is on GitHub Releases, marked "Pre-release". You do not need it to use agentdock.
+`agentdock Dev` is a separate app for testing pre-releases. It installs side by side with the stable agentdock, with its own settings, and does not replace it. Both can run at the same time: it starts at the bottom left of the screen, says `DEV` at the top of its panel and has a violet dot on its tray icon. When there is one to try, it is on GitHub Releases, marked "Pre-release". You do not need it to use agentdock.
 
 ## Use
 
@@ -99,7 +99,7 @@ Needs Node 22 or later, Rust and the Visual Studio C++ build tools.
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | The interface in a browser, on sample data |
-| `npm run tauri dev` | The real app, reloading as you edit |
+| `npm run tauri:dev` | The real app, reloading as you edit. It runs as `agentdock Dev`, so the installed agentdock can stay open. Quit an installed `agentdock Dev` first |
 | `npm run lint`, `npm test`, `npm run build` | The checks CI runs |
 | `npm run tauri build -- --no-sign` | The installer, in `src-tauri/target/release/bundle/nsis/`. Only the release workflow has the key that signs updates |
 

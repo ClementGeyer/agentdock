@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cornerToward, PLACES, type PlaceName, parsePosition, placeName } from "./position";
+import { cornerToward, homePlace, PLACES, type PlaceName, parsePosition, placeName } from "./position";
 
 const NAMES = Object.keys(PLACES) as PlaceName[];
 
@@ -59,7 +59,11 @@ test("a saved top center becomes the bottom right", () => {
 
 test("nothing saved is the default place", () => {
   for (const nothing of [null, undefined, 7, "top"]) expect(parsePosition(nothing)).toBeNull();
-  expect(placeName(null)).toBe("bottom-right");
+});
+
+test("the dev build has its default at the bottom left, away from the stable app", () => {
+  expect([homePlace(false), homePlace(true)]).toEqual(["bottom-right", "bottom-left"]);
+  expect([placeName(null, false), placeName(null, true)]).toEqual(["bottom-right", "bottom-left"]);
 });
 
 test("a position that makes no sense becomes the bottom right", () => {
@@ -96,6 +100,8 @@ test("an arrow leads to the corner on its side, and stays there at the edge", ()
   for (const key of ["Tab", " ", "Enter", "Escape", "a"]) expect(cornerToward(key, "top-left")).toBeNull();
 });
 
-test("the settings know the name of every place", () => {
-  expect(NAMES.map((name) => placeName(PLACES[name]))).toEqual(NAMES);
+test("the settings know the name of every place, which is the same in both builds", () => {
+  for (const dev of [false, true]) {
+    expect(NAMES.map((name) => placeName(PLACES[name], dev))).toEqual(NAMES);
+  }
 });

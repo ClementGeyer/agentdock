@@ -12,12 +12,14 @@ const CORNERS = Object.keys(PLACES) as PlaceName[];
 
 interface Props {
   position: Settings["position"];
+  /** The dev build has its own default corner. */
+  dev: boolean;
   update: (change: Partial<Settings>) => void;
 }
 
 /** Where the bar goes, on a miniature of the screen: each quarter of it is one corner. */
-export function PositionRow({ position, update }: Props) {
-  const current = placeName(position);
+export function PositionRow({ position, dev, update }: Props) {
+  const current = placeName(position, dev);
   const choose = (corner: PlaceName) => update({ position: PLACES[corner] });
 
   // On their own, the arrows would follow the order of the radios, and Up could lead to the left.
