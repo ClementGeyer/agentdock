@@ -25,6 +25,15 @@ test("notifies a fresh merge, not an old one or a repo that just appeared", () =
   expect(newsworthy([], merged(1), NOW)).toEqual([]);
 });
 
+test("notifies a merge once, before and after its issue is closed", () => {
+  const closedPulls = [pull(2, [], { ...branch, state: "MERGED", mergedAt: ago(1) })];
+  const working = build({ openIssues: [issue(1, ["in-progress"])] });
+  const merged = build({ openIssues: [issue(1, ["in-progress"])], closedPulls });
+  const closed = build({ closedIssues: [issue(1, [], { closedAt: ago(0) })], closedPulls });
+  expect(newsworthy(working, merged, NOW).map((i) => i.number)).toEqual([1]);
+  expect(newsworthy(merged, closed, NOW)).toEqual([]);
+});
+
 test("notifies a run that waits for a runner, once, however long it waits", () => {
   const waiting = (minutes: number, status = "queued") =>
     build({ openIssues: [issue(1, ["ready"])], runs: [queuedRun(5, "Issue 1", minutes, { status })] });
