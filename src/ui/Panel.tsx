@@ -1,5 +1,7 @@
 import type { Ref } from "react";
 import { isIdle } from "../domain/fold";
+import type { Project } from "../domain/model";
+import { projectLabels } from "../domain/stage";
 import { segments, type Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
@@ -38,7 +40,10 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
   const { colors } = settings;
   // Falls back to the list when the project is gone.
   const edited = typeof view === "object" ? projects?.find((p) => p.repo === view.project) : undefined;
-  const title = view === "settings" ? "Settings" : view === "repos" ? "Followed repos" : edited?.name;
+  const labels = projectLabels(projects ?? []);
+  const labelOf = (p: Project) => labels.get(p.repo) ?? p.name;
+  const title =
+    view === "settings" ? "Settings" : view === "repos" ? "Followed repos" : edited && labelOf(edited);
   const back: View = view === "repos" ? "settings" : "work";
   const unfollow = (repo: string) => {
     update({ follow: { ...settings.follow, [repo]: false } });
@@ -73,6 +78,7 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
           <ProjectSection
             key={p.repo}
             project={p}
+            label={labelOf(p)}
             color={colors[p.repo]}
             now={now}
             onEdit={() => setView({ project: p.repo })}
@@ -86,9 +92,9 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
                 <div className="project-band">
                   <AsleepIcon size={14} />
                   <button type="button" className="project-name" onClick={() => openLink(p.url)}>
-                    {p.name}
+                    {labelOf(p)}
                   </button>
-                  <Crayon project={p.name} onClick={() => setView({ project: p.repo })} />
+                  <Crayon project={labelOf(p)} onClick={() => setView({ project: p.repo })} />
                   <DoneToday project={p} now={now} />
                 </div>
               </div>

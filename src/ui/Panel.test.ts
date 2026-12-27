@@ -156,7 +156,7 @@ test("an asleep project says when it was last worked on, however long ago, but n
   expect(cards.map((card) => card.querySelector(".done-today")?.textContent)).toEqual([
     "3h ago",
     "2d ago",
-    "No recent activity",
+    "No agent runs yet",
     "12m ago",
   ]);
   expect(html).not.toContain("done today");
@@ -199,6 +199,34 @@ test("on an asleep card, the name opens the repo and the crayon only its page", 
   expect(setView).toHaveBeenCalledOnce();
   act(() => root.unmount());
   open.mockRestore();
+});
+
+test("two followed repos with the same name show their owner, busy or asleep, and the others do not", () => {
+  const names = (repos: Parameters<typeof draw>[0], view?: View) => {
+    const place = document.createElement("div");
+    place.innerHTML = draw(repos, false, false, view);
+    const texts = (selector: string) => [...place.querySelectorAll(selector)].map((e) => e.textContent);
+    const labels = (selector: string) =>
+      [...place.querySelectorAll(selector)].map((e) => e.getAttribute("aria-label"));
+    return {
+      busy: texts(".project .project-name"),
+      asleep: texts(".asleep-row .project-name"),
+      sections: labels(".project"),
+      crayons: labels(".crayon"),
+      title: place.querySelector("h1")?.textContent,
+    };
+  };
+  const twins = [{ ...BUSY, repo: "ann/app" }, { ...BUSY, repo: "ann/site" }, { repo: "bob/App" }];
+  expect(names(twins)).toMatchObject({
+    busy: ["ann/app", "site"],
+    asleep: ["bob/App"],
+    sections: ["ann/app", "site"],
+    crayons: ["Customize ann/app", "Customize site", "Customize bob/App"],
+  });
+  expect(names(twins, { project: "bob/App" }).title).toBe("bob/App");
+  expect(names(twins, { project: "ann/site" }).title).toBe("site");
+  // Once the other one is not followed anymore, the name is enough.
+  expect(names(twins.slice(0, 2))).toMatchObject({ busy: ["app", "site"], asleep: [] });
 });
 
 const WORKFLOW = "--model claude-opus-5-6 --effort xhigh";

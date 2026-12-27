@@ -816,6 +816,11 @@ header > .icon:first-child {
   border: 0;
 }
 
+/* The words of a switch. A long owner/repo wraps, even without a hyphen, and never pushes the switch out. */
+label.setting > span {
+  overflow-wrap: anywhere;
+}
+
 .setting legend {
   position: absolute;
   clip-path: inset(50%);

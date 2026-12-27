@@ -32,7 +32,7 @@ export const allAsleepLabel = (count: number) =>
 
 /** "3h ago": the last real work on a project. */
 export function lastWorkLabel(at: string | null, now: number): string {
-  if (at === null) return "No recent activity";
+  if (at === null) return "No agent runs yet";
   const time = elapsed(at, now);
   return time === "now" ? "just now" : `${time} ago`;
 }

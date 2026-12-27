@@ -94,7 +94,9 @@ Open: a panel 396 px wide with its outline and 18 px round at all four corners, 
 
 - A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
 - One block per busy project. The colored header of each busy project shows the crayon right after the name, on hover or keyboard focus, and, flush with its right edge, the relative time since the last real work in small, subtle text, and no separate timestamp line sits at the bottom of the block. When they do not all fit, the list scrolls under the header, with a thin dark scrollbar. Tasks never shrink to make room.
-- "3 asleep", then one compact card per asleep project, styled like the active project header: tinted project-colored header bar background, project-colored name, and a subtle rounded card border. Each card shows the crescent, the name, and the crayon right after it on hover or keyboard focus, with no "Asleep" text on the right and no colored dot. A card header never wraps, a long name is cut. Flush with the right edge of its colored header, the card shows the relative time since the last real work in small, subtle text, such as "12m ago", "3h ago" or "2d ago", or "No recent activity" when none is in the fetched window. An asleep card is that single header row: nothing sits under it.
+- "3 asleep", then one compact card per asleep project, styled like the active project header: tinted project-colored header bar background, project-colored name, and a subtle rounded card border. Each card shows the crescent, the name, and the crayon right after it on hover or keyboard focus, with no "Asleep" text on the right and no colored dot. A card header never wraps, a long name is cut. Flush with the right edge of its colored header, the card shows the relative time since the last real work in small, subtle text, such as "12m ago", "3h ago" or "2d ago", or "No agent runs yet" when none is in the fetched window. An asleep card is that single header row: nothing sits under it.
+
+The name of a project is the name of its repo alone. When two followed repos of different owners share it, both show `owner/repo`, busy or asleep, and on their own page.
 
 On every active task line, however many run, the AI, its model and, when configured, its effort (`Claude Opus 5.6 · xhigh`) sit on their own line under the progress track, in 11 px `--faint`, so the status and the current step keep the width of their row, next to the step count and the reference. Without an AI, that line is not there.
 
@@ -112,6 +114,8 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - Screen, only with more than one.
 - Start with Windows, Notifications, Followed repos.
 - The version, the last row of Settings, directly under the settings rows, with no empty gap above it.
+
+Followed repos says first that the three labels are optional, then lists every repo as `owner/repo`, the followed ones first.
 
 ## Motion
 
@@ -133,11 +137,11 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
 - `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
-- `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. Older finished tasks are no longer summarized as "N tasks done today". The relative time since the last real work ("12m ago", "3h ago", "2d ago"), or "No recent activity" when none is in the fetched window, is no longer a line here: it sits on the right of the colored header of the project, on busy and asleep projects alike
+- `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. Older finished tasks are no longer summarized as "N tasks done today". The relative time since the last real work ("12m ago", "3h ago", "2d ago"), or "No agent runs yet" when none is in the fetched window, is no longer a line here: it sits on the right of the colored header of the project, on busy and asleep projects alike
 - `DoneToday`: that relative-time text, in `ItemLine.tsx`, on the right of the colored header of busy and asleep projects alike. Background maintenance does not count as real work: scheduled runs, `Next issue`, auto-merge, branch cleanup and skipped runs
 - `.counter`: the queue, as a "N tasks in queue" toggle with an arrow that opens a drawer listing each queued issue (title and `#number`, opening the issue on GitHub)
 - `Drawer`: the tasks behind a number, in `ProjectSection.tsx`. It slides, and its closed tasks are out of reach of the keyboard
-- `.asleep-row`: a project with nothing to show, as a compact single-row tinted project-colored card (no colored dot), with the relative time since the last real work, or "No recent activity", on the right of its colored header
+- `.asleep-row`: a project with nothing to show, as a compact single-row tinted project-colored card (no colored dot), with the relative time since the last real work, or "No agent runs yet", on the right of its colored header
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
 - `PositionRow`: the miniature screen of the settings, where a click on a corner puts the bar there
 - `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. A choice too long for one row wraps onto two, still at 12 px. The crayon sits right after the name of the project, and only shows while the pointer is on its band or row, or when the keyboard is on it

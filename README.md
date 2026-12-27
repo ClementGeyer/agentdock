@@ -53,7 +53,7 @@ A small dark bar floats at the bottom right of the screen, just above the taskba
 
 Your repos get there in two ways:
 
-- **Automatically:** a repo that has the three labels `ready`, `in-progress` and `blocked` is followed without doing anything.
+- **Automatically (optional):** if a repo has the three labels `ready`, `in-progress` and `blocked`, it is followed without doing anything. These labels are only needed for this automatic discovery.
 - **By hand:** for any other repo, open **Settings** in the panel, then **Followed repos**, and switch it on.
 
 With no repo to follow, the bar says "All asleep". When nothing is going on in your repos, it counts them, like "3 asleep". Both are normal.
@@ -77,7 +77,7 @@ With no repo to follow, the bar says "All asleep". When nothing is going on in y
 - **Crayon:** appears when the pointer is on a project name. Changes its color or stops following it.
 - **Settings:** position, screen, start with Windows, notifications, followed repos and updates.
 
-Repos with the labels `ready`, `in-progress` and `blocked` are followed automatically.
+Optionally, repos with the labels `ready`, `in-progress` and `blocked` are followed automatically. Any repo can be followed by hand in Settings, under Followed repos.
 
 ## Updates
 
