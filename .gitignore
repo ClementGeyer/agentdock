@@ -2,6 +2,9 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/
+# `tauri icon` also writes these, for platforms the app is not built for.
+src-tauri/icons/android/
+src-tauri/icons/ios/
 *.log
 .env
 .env.*

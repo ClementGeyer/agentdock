@@ -1,0 +1,31 @@
+import type { Item, Project } from "./model";
+
+const JUST_DONE = 30 * 60_000;
+const DONE_SHOWN = 3;
+
+/** Finished work stays readable for half an hour before it leaves the panel. */
+export const isJustDone = (item: Item, now: number) =>
+  item.stage === "merged" && now - Date.parse(item.since) < JUST_DONE;
+
+const isActive = (item: Item) => item.stage !== "queued" && item.stage !== "merged";
+
+export interface Folded {
+  /** Always in full. */
+  active: Item[];
+  /** Behind a counter, in a drawer. */
+  queued: Item[];
+  /** The latest ones that just finished. */
+  done: Item[];
+}
+
+export function fold(project: Project, now: number): Folded {
+  return {
+    active: project.items.filter(isActive),
+    queued: project.items.filter((i) => i.stage === "queued"),
+    done: project.items.filter((i) => isJustDone(i, now)).slice(0, DONE_SHOWN),
+  };
+}
+
+/** Nothing active, queued or just finished: one row is enough. */
+export const isIdle = (project: Project, now: number) =>
+  project.items.every((i) => i.stage === "merged" && !isJustDone(i, now));

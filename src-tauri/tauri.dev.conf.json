@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "agentdock Dev",
+  "identifier": "dev.agentdock.app.dev",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "agentdock Dev",
+        "width": 40,
+        "height": 220,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "resizable": false,
+        "maximizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/ClementGeyer/agentdock/releases/download/dev-latest/latest.json"]
+    }
+  }
+}

@@ -8,8 +8,8 @@ Read `docs/ARCHITECTURE.md` before touching code and `docs/DESIGN.md` before tou
 
 ## Rules
 
-- One issue, one branch, one PR into `debug`. Only Clément promotes `debug` to `main`. The PR body contains `Closes #<number>`.
-- The app is read-only: never add a GitHub mutation or a write request.
+- One issue, one branch, one PR into `debug`. Only Clément promotes `debug` to `main`. Always open the PR yourself via `gh pr create --base debug` before finishing (with `Closes #<number>` in the PR body), and never stop at a `quick_pull` / `Create PR` link.
+- The app is read-only: background GitHub polling never writes, and never add a GitHub mutation. The only exception is the user-submitted in-app feedback form, which runs `gh issue create` to `ClementGeyer/agentdock`.
 - The GitHub token stays in Rust. Never send it to the web page, log it or save it to disk.
 - Run `npm run lint`, `npm test` and `npm run build`, plus `cargo clippy` and `cargo test` in `src-tauri/` when Rust changes.
 - Add tests for the behavior you change. Stage logic lives in pure functions so it can be tested without GitHub.

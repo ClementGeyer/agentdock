@@ -1,0 +1,1162 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+:root {
+  color-scheme: dark;
+  --surface: #050507;
+  --rim: #6e7785;
+  --rim-dim: #4c5361;
+  --rim-hover: #848d9c;
+  --silver: #c8cdd6;
+  --focus: #e6ebf2;
+  --block: #0b0b0f;
+  --sunken: #030304;
+  --raised: #141419;
+  --pill: #18181f;
+  --line: #3a3f4a;
+  --line-dim: #26282e;
+  /* Between the rows of the settings. */
+  --hairline: rgba(110, 119, 133, 0.22);
+  --control-line: #a6aebc;
+  /* Between the counts of the bar. */
+  --divider: #6e7785;
+  --text: #f5f7fa;
+  --muted: #a1a7b3;
+  --faint: #8a909c;
+  --queued: #8a929c;
+  --coding: #f2b457;
+  --review: #74a9f7;
+  --attention: #ff7a70;
+  --merged: #63c98f;
+  --mono: "Geist Mono Variable", ui-monospace, monospace;
+  /* Settles softly, without overshoot. */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  /* The dock opening and closing, like a flyout of Windows 11: there at once, then settles. */
+  --flyout: 150ms;
+  --flyout-ease: cubic-bezier(0.2, 0, 0, 1);
+  --panel-width: 394px;
+  /* Above or below the dock. Rust adds it to the height of the window. */
+  --gap: 12px;
+  font:
+    13px / 1.4 "Geist Variable",
+    "Segoe UI",
+    sans-serif;
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body,
+#root,
+.dock {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: start;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+[data-stage="queued"] {
+  --tone: var(--queued);
+}
+[data-stage="coding"] {
+  --tone: var(--coding);
+}
+[data-stage="review"] {
+  --tone: var(--review);
+}
+[data-stage="attention"] {
+  --tone: var(--attention);
+}
+[data-stage="merged"] {
+  --tone: var(--merged);
+}
+
+[data-color="indigo"] {
+  --hue: 275;
+}
+[data-color="violet"] {
+  --hue: 310;
+}
+[data-color="pink"] {
+  --hue: 345;
+}
+[data-color="lime"] {
+  --hue: 118;
+}
+[data-color="teal"] {
+  --hue: 195;
+}
+[data-color="grey"] {
+  --hue: 260;
+  --chroma: 0.12;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Two shapes in the same corner: the capsule holds the closed bar, the surface holds the open panel. Both always keep
+   their own size and place, so opening and closing only change opacity and transform, which the GPU does alone.
+   App.tsx measures what is inside and sets --bar-width, --bar-height and --panel-height. Rust says where the bar is
+   along the panel (--pivot, from 0 on the left to 1 on the right) and whether the panel grows upward (data-up). */
+
+.dock {
+  --up: 0;
+  /* What the window has on each side of the panel, then what the panel has around the bar. */
+  --side: calc((100% - var(--panel-width) - 2px) / 2);
+  --around: calc(var(--panel-width) - var(--bar-width));
+  position: relative;
+  /* Only the shape on screen takes the pointer. */
+  pointer-events: none;
+}
+
+.dock[data-up] {
+  --up: 1;
+}
+
+.capsule,
+.surface {
+  position: absolute;
+  top: var(--gap);
+  box-sizing: content-box;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--rim);
+}
+
+[data-up] :is(.capsule, .surface) {
+  top: auto;
+  bottom: var(--gap);
+}
+
+.capsule {
+  left: calc(var(--side) + var(--around) * var(--pivot));
+  width: var(--bar-width);
+  height: var(--bar-height);
+  border-radius: 999px;
+  pointer-events: auto;
+  transition: border-color 120ms linear;
+}
+
+/* Stays until the panel covers it, so there is never a moment with nothing, and is back at once under a panel that
+   leaves. */
+[data-open] .capsule {
+  opacity: 0;
+  transition: opacity 0s var(--flyout);
+}
+
+.surface {
+  left: var(--side);
+  width: var(--panel-width);
+  height: var(--panel-height);
+  border-radius: 18px;
+  opacity: 0;
+  /* Comes from the edge of the screen the bar is on. */
+  transform: translateY(calc(6px * (2 * var(--up) - 1)));
+  will-change: opacity, transform;
+  transition: var(--flyout) var(--flyout-ease);
+  transition-property: opacity, transform;
+}
+
+[data-open] .surface {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* The window is the limit. A browser can be taller than the panel may get: without PANEL_MAX_HEIGHT of measure.ts here
+   too, the surface would cut the list instead of letting it scroll. */
+.surface,
+.panel {
+  max-height: calc(min(760px, 100vh - var(--gap)) - 2px);
+}
+
+/* While the bar changes place in the window. Not `visibility`, which would take the keyboard away. */
+[data-hidden] :is(.capsule, .surface) {
+  opacity: 0;
+  transition: none;
+}
+
+.dock:not([data-open]) .capsule:has([data-state="asleep"]) {
+  border-color: var(--rim-dim);
+}
+
+.dock:not([data-open]) .capsule:hover {
+  border-color: var(--rim-hover);
+}
+
+/* The bar: a capsule while something happens, a smaller pill when everything is asleep, both as wide as their content.
+   The rim of the capsule adds 2 px to its width and height. */
+
+.bar,
+.segment {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  height: calc(30px - 2px);
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.bar[data-state="asleep"] {
+  gap: 6px;
+  height: calc(24px - 2px);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.segment {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:is(.bar, .marks, .asleep-row) svg {
+  flex: none;
+}
+
+.bar-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 10px;
+  background: var(--divider);
+  opacity: 0.7;
+}
+
+.bar-offline {
+  width: 14px;
+  border-top: 2px dotted var(--muted);
+}
+
+/* Only the light changes, never the place, and only while something really runs or waits for Clément. */
+.segment .status-breathe {
+  animation: breathe 800ms ease-in-out infinite alternate;
+}
+
+.segment .status-pulse {
+  animation: wait 1.2s ease-in-out infinite alternate;
+}
+
+.glyph {
+  flex: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.glyph-cut {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+/* The panel */
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The counts of the bar, or the crescent alone. Their words are for screen readers and the pointer. */
+.marks {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.marks .segment {
+  gap: 5px;
+}
+
+.marks-asleep {
+  display: flex;
+  align-items: center;
+}
+
+h1 {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--faint);
+}
+
+header > .icon:first-child {
+  margin-inline-start: -10px;
+}
+
+.icon:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.icon[aria-pressed="true"] {
+  color: var(--coding);
+}
+
+/* The words of an icon, in a pill on its left. The surface cuts what crosses its edge, so nothing opens to the right.
+   Tooltip.tsx sets data-below when the left is too narrow for the words. */
+.tip {
+  position: relative;
+  flex: none;
+}
+
+.tip [role="tooltip"] {
+  position: absolute;
+  /* Above the sticky project names. */
+  z-index: 2;
+  top: 50%;
+  right: calc(100% + 6px);
+  transform: translateY(-50%);
+  translate: 3px 0;
+  width: max-content;
+  padding: 4px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--pill);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text);
+  white-space: nowrap;
+  /* It can cover the icon next to it, which must still take clicks. */
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: 140ms var(--ease);
+  transition-property: opacity, translate, visibility;
+}
+
+.tip[data-below] [role="tooltip"] {
+  top: calc(100% + 6px);
+  right: 0;
+  transform: none;
+  translate: 0 -3px;
+}
+
+.tip:not([data-dismissed]) > :is(:hover, :focus-visible) + [role="tooltip"] {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+}
+
+.sample {
+  flex: none;
+  margin-inline: auto 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  padding-bottom: 8px;
+}
+
+/* The gap under the header scrolls away with the list. As padding, it would hold the sticky project names 8 px too
+   low, with tasks showing above them. */
+.scroll::before {
+  content: "";
+  flex: none;
+  display: block;
+  height: 8px;
+}
+
+/* Projects and their lines */
+
+.project,
+.asleep-row {
+  border: 1px solid oklch(0.36 calc(0.035 * var(--chroma, 1)) var(--hue));
+  border-radius: 10px;
+  background: var(--block);
+}
+
+.project {
+  margin: 0 8px 10px;
+}
+
+/* Stays in sight while its tasks scroll. */
+.project-band {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  background: oklch(0.29 calc(0.04 * var(--chroma, 1)) var(--hue));
+  border-radius: 9px 9px 0 0;
+}
+
+/* As wide as its words, so that the crayon comes right after them. The only part of the band that shrinks. */
+.project-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 6px 4px 6px 12px;
+  font-weight: 600;
+  color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
+}
+
+.project-name:hover {
+  color: var(--text);
+}
+
+/* The time since the last work, against the right edge of the band. It keeps its width: a long name is cut instead.
+   It opens nothing, so nothing changes under the pointer. On the band, --faint would be too dim. */
+.done-today {
+  flex: none;
+  align-self: center;
+  margin-inline-start: auto;
+  padding-inline: 4px 12px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+/* Opens the page of a project, right after its name. Hidden until the pointer is on its row, but always there for the
+   keyboard. It keeps its width while hidden, so nothing moves when it shows. */
+.crayon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
+  opacity: 0;
+}
+
+.crayon svg {
+  width: 13px;
+  height: 13px;
+}
+
+:is(.project-band, .asleep-row):hover .crayon,
+.crayon:focus-visible {
+  opacity: 1;
+}
+
+.crayon:hover {
+  color: var(--text);
+}
+
+.item {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 0 9px;
+  padding: 6px 12px 8px;
+}
+
+.item > * {
+  grid-column: 2;
+}
+
+.item > .glyph {
+  grid-column: 1;
+  margin-top: 2px;
+  color: var(--tone);
+}
+
+.item > .glyph .glyph-cut {
+  stroke: var(--block);
+}
+
+.row,
+.item-side {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.item-side {
+  flex: none;
+}
+
+.item-title,
+.item-status {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.item:hover {
+  background: var(--raised);
+}
+
+.item-title {
+  font-weight: 500;
+}
+
+.item-time,
+.item-ref,
+.item-steps {
+  font: 11.5px / 1.6 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+
+.item-steps {
+  color: var(--muted);
+}
+
+.item-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.item-status strong {
+  font-weight: 500;
+  color: var(--tone);
+}
+
+.item-detail::before {
+  content: "· ";
+  margin-inline-start: 5px;
+}
+
+.item[data-stage="attention"] .item-status {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.item-queued {
+  padding-block: 3px;
+}
+
+.item-queued .item-title {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* The words and the arrow of the queue, which opens the drawer right below. */
+.counter {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  padding: 5px 12px 6px 35px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.counter:hover {
+  color: var(--text);
+}
+
+.counter svg {
+  flex: none;
+  transition: rotate 180ms var(--flyout-ease);
+}
+
+.counter[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+/* The tasks behind a counter slide open. A grid row can go from nothing to the height of its content, which `height`
+   cannot. The panel follows at every frame: see App.tsx. The drawer does the cutting, not .drawer-inner: on the way, the
+   row is shorter than the drawer, and would leave a gap under the tasks. */
+.drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    grid-template-rows 200ms var(--flyout-ease),
+    opacity 160ms ease;
+}
+
+.drawer[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.drawer-inner {
+  min-height: 0;
+}
+
+/* Finished work lies in a sunken tray, under what is still moving. */
+.finished {
+  padding: 3px 0;
+  background: var(--sunken);
+  border-top: 1px solid var(--line-dim);
+  border-radius: 0 0 9px 9px;
+}
+
+.item-done {
+  padding-block: 3px;
+}
+
+.item-done .item-title {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.item-done :is(.item-status, .item-time) {
+  font-size: 11px;
+  color: var(--faint);
+}
+
+/* Without a tray, the last line is on the bottom edge of the block: its fill and its focus ring follow the corners. */
+.project > :is(.item, .drawer):last-child,
+.counter:has(+ .drawer:last-child) {
+  border-radius: 0 0 9px 9px;
+}
+
+/* The bottom edge of the line, 12 px from both sides. In a grid column, `left` would count from that column instead. */
+.track {
+  grid-column: auto;
+  position: absolute;
+  inset: auto 12px 2px 12px;
+  display: grid;
+  grid-template-columns: 1fr 4fr 3fr 1fr;
+  gap: 3px;
+}
+
+/* In the flow when the model line follows it, between the same 12 px, which are the padding of the line. */
+.item[data-under] .track {
+  position: relative;
+  inset: auto;
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 4px 0 0;
+}
+
+.item-model {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track > span {
+  position: relative;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.track i {
+  position: absolute;
+  inset: 0;
+  background: var(--tone);
+  opacity: 0.55;
+  transform-origin: left;
+  transition: transform 500ms var(--ease);
+}
+
+.track [data-current] i {
+  opacity: 1;
+}
+
+.item[data-stage="attention"] .track [data-current] {
+  background: var(--tone);
+}
+
+/* Light runs along the current step only while something is really running. */
+.item[data-stage="coding"] .track [data-current]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, var(--tone), transparent);
+  animation: run 1.8s linear infinite;
+}
+
+/* The bar and the panel stay painted while hidden, ready to come back. They must not work for nothing. */
+.dock[data-open] .bar .segment *,
+.dock:not([data-open]) .marks .segment *,
+.dock:not([data-open]) .track ::after,
+.dock:not([data-open]) .loading i {
+  animation-play-state: paused;
+}
+
+@keyframes run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.empty {
+  padding: 18px 16px;
+}
+
+.empty p {
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+
+/* The projects with nothing to show, one small card each: the band of a project, and nothing under it. */
+.asleep {
+  padding-inline: 8px;
+}
+
+.asleep h2 {
+  padding: 2px 10px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.asleep-row {
+  margin-bottom: 6px;
+}
+
+/* The crescent stands where the marks of the tasks are, and the name where their titles start. */
+.asleep-row .project-band {
+  position: static;
+  align-items: center;
+  padding-inline-start: 12px;
+  border-radius: 9px;
+}
+
+.asleep-row .project-name {
+  padding-inline-start: 9px;
+}
+
+.asleep-row .crayon {
+  align-self: stretch;
+}
+
+/* Settings */
+
+.settings {
+  padding-bottom: 6px;
+}
+
+/* The version is the last row of the settings of the whole dock, right on the bottom edge. */
+.settings-dock,
+.scroll:has(> .settings-dock) {
+  padding-bottom: 0;
+}
+
+.settings-dock > .setting + .setting {
+  border-top: 1px solid var(--hairline);
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+}
+
+/* The words of a switch. A long owner/repo wraps, even without a hyphen, and never pushes the switch out. */
+label.setting > span {
+  overflow-wrap: anywhere;
+}
+
+.setting legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.setting small {
+  display: block;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.setting input[role="switch"] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--line);
+  transition: background 140ms;
+}
+
+.setting input[role="switch"]::after {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 12px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: translate 200ms var(--ease);
+}
+
+.setting input[role="switch"]:checked {
+  background: var(--text);
+}
+
+.setting input[role="switch"]:checked::after {
+  translate: 14px 0;
+  background: var(--surface);
+}
+
+.setting input[role="switch"]:focus-visible {
+  outline-offset: 2px;
+}
+
+/* As much air below the screen as above it, under the header. */
+.setting-position {
+  padding-bottom: 16px;
+}
+
+.setting-position small {
+  color: var(--muted);
+}
+
+/* A miniature of the screen. Each quarter is a radio, with a small bar in its corner. */
+.corners {
+  flex: none;
+  display: grid;
+  grid-template: 1fr 1fr / 1fr 1fr;
+  width: 108px;
+  height: 66px;
+  border: 1px solid rgba(110, 119, 133, 0.45);
+  border-radius: 7px;
+  background: var(--block);
+}
+
+.corners input {
+  appearance: none;
+  position: relative;
+  border-radius: 6px;
+}
+
+.corners input::after {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 6px;
+  border: 1px solid rgba(110, 119, 133, 0.35);
+  border-radius: 999px;
+  background: rgba(110, 119, 133, 0.08);
+  transition: 140ms;
+  transition-property: border-color, background-color;
+}
+
+.corners input[value^="top"]::after {
+  top: 6px;
+}
+
+.corners input[value^="bottom"]::after {
+  bottom: 6px;
+}
+
+.corners input[value$="left"]::after {
+  left: 6px;
+}
+
+.corners input[value$="right"]::after {
+  right: 6px;
+}
+
+.corners input:hover::after {
+  border-color: var(--rim-hover);
+  background: rgba(110, 119, 133, 0.25);
+}
+
+.corners input:checked::after {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+/* On two rows when the panel is too narrow, each one filled by its labels. */
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.choice :is(label, button) {
+  flex: auto;
+}
+
+.choice :is(label span, button) {
+  display: block;
+  text-align: center;
+  padding: 3px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.choice :is(input:checked + span, [aria-pressed="true"]) {
+  background: var(--line);
+  color: var(--text);
+}
+
+.choice input:focus-visible + span {
+  outline: 2px solid var(--focus);
+}
+
+.swatches {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: oklch(0.6 calc(0.11 * var(--chroma, 1)) var(--hue)) content-box;
+  padding: 2px;
+}
+
+.swatches label:hover .swatch {
+  border-color: var(--faint);
+}
+
+.swatches input:checked + .swatch {
+  border-color: var(--text);
+}
+
+.swatches input:focus-visible + .swatch {
+  outline: 2px solid var(--focus);
+}
+
+.setting-link {
+  color: inherit;
+}
+
+.setting-link span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.setting-link svg {
+  color: var(--faint);
+}
+
+.setting-link:hover {
+  background: var(--raised);
+}
+
+/* As tall with words as with a button and a hint, so that the panel stays still during a check. */
+.setting-version {
+  min-height: 52px;
+}
+
+.setting-version [role="status"] {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.hint {
+  padding: 0 16px 8px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.search {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 2px 16px 6px;
+}
+
+:is(.search, .feedback textarea) {
+  padding: 7px 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--raised);
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+}
+
+.search::placeholder {
+  color: var(--faint);
+}
+
+/* The feedback form: pills, a message, Submit. */
+
+.feedback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 16px 8px;
+}
+
+.feedback :is(.choice, textarea, .problem) {
+  width: 100%;
+  margin: 0;
+}
+
+.feedback textarea {
+  resize: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.feedback-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.feedback-label span {
+  font: 11.5px / 1.6 var(--mono);
+  color: var(--faint);
+}
+
+.feedback-note {
+  font-size: 11px;
+  color: var(--faint);
+}
+
+/* Problems and loading */
+
+.problem {
+  margin: 0 8px 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--raised);
+  user-select: text;
+}
+
+.problem div {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+code {
+  font: 12px var(--mono);
+  color: var(--coding);
+}
+
+.button {
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--control-line);
+}
+
+:is(.button, .search, .feedback textarea):enabled:hover {
+  border-color: var(--silver);
+}
+
+.button:disabled {
+  border-color: var(--line);
+  color: var(--faint);
+}
+
+.feedback textarea:disabled {
+  color: var(--muted);
+}
+
+.loading {
+  padding: 14px 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.loading i {
+  height: 30px;
+  border-radius: 6px;
+  background: var(--raised);
+  animation: wait 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* The working bars stay bright. */
+@keyframes breathe {
+  to {
+    opacity: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

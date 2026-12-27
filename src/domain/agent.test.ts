@@ -1,0 +1,102 @@
+import { describe, expect, test } from "vitest";
+import { pullAgent, workflowAgent } from "./agent";
+import { pull } from "./fixtures";
+
+const signed = (...messages: string[]) => ({ nodes: messages.map((message) => ({ commit: { message } })) });
+const of = (...messages: string[]) => pullAgent(pull(1, [], { signatures: signed(...messages) }));
+
+test("the commit signature names the AI and its model", () => {
+  const message =
+    "feat: x\n\nCo-authored-by: Clément GEYER <c@x.y>\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
+  expect(of(message)).toEqual({ name: "Claude", model: "Opus 5.5", effort: null });
+  expect(of("x\n\nCo-Authored-By: Claude Opus 5.6 (1M context) <a@b>")).toEqual({
+    name: "Claude",
+    model: "Opus 5.6",
+    effort: null,
+  });
+});
+
+test("the latest commit wins, and a missing model is never invented", () => {
+  const by = (name: string) => `x\n\nCo-Authored-By: ${name} <a@b>`;
+  expect(of(by("Claude Sonnet 5.5"), by("Claude Opus 5.5"))?.model).toBe("Opus 5.5");
+  expect(of(by("Claude Sonnet 5.5"), "a commit by hand")?.model).toBe("Sonnet 5.5");
+  expect(of(by("Claude Code"))).toEqual({ name: "Claude", model: null, effort: null });
+  expect(of(by("Codex"))).toEqual({ name: "Codex", model: null, effort: null });
+});
+
+test("without a signature, the account or the branch tells", () => {
+  const bot = pull(1, [], { author: { login: "copilot-swe-agent" } });
+  expect(pullAgent(bot)).toEqual({ name: "Copilot", model: null, effort: null });
+  expect(pullAgent(pull(1, [], { headRefName: "claude/issue-1-x" }))?.name).toBe("Claude");
+});
+
+test("a person is not an AI", () => {
+  expect(of("fix typo\n\nCo-authored-by: Claudette Martin <c@x.y>")).toBeNull();
+  expect(pullAgent(pull(1, [], { author: { login: "ClementGeyer" }, headRefName: "patch-3" }))).toBeNull();
+});
+
+test("the model of a running job comes from the workflow file", () => {
+  const model = (text: string | null) => workflowAgent(text).model;
+  expect(model("claude_args: >-\n  --model claude-opus-5-6\n  --allowedTools x")).toBe("Opus 5.6");
+  expect(model("          model: claude-sonnet-5-20260101")).toBe("Sonnet 5");
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: this is GitHub Actions syntax
+  expect(model("model: ${{ vars.MODEL }}")).toBeNull();
+  expect(model("claude_args: --max-turns 5")).toBeNull();
+  expect(model(null)).toBeNull();
+});
+
+describe("the effort comes from the workflow file", () => {
+  const effort = (text: string | null) => workflowAgent(text).effort;
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: this is GitHub Actions syntax
+  const expression = "${{ inputs.effort || 'high' }}";
+  const args = (flag: string) =>
+    `claude_args: >-\n  --model claude-opus-5-6\n  ${flag}\n  --allowedTools "Bash(npm:*)"`;
+
+  test.each(["low", "medium", "high", "xhigh", "max", "ultracode"])("%s is a level", (level) => {
+    expect(effort(args(`--effort ${level}`))).toBe(level);
+    expect(effort(args(`--effort ${level.toUpperCase()}`))).toBe(level);
+  });
+
+  test.each([
+    ["the flag with a space", args("--effort high")],
+    ["the flag with an equals sign", args("--effort=high")],
+    ["double quotes", args('--effort "high"')],
+    ["quotes after an equals sign", args("--effort='high'")],
+    ["one line of arguments", 'claude_args: "--model claude-opus-5-6 --effort high"'],
+    ["the env variable", "env:\n  CLAUDE_CODE_EFFORT_LEVEL: high"],
+    ["the env variable in quotes", 'env:\n  CLAUDE_CODE_EFFORT_LEVEL: "high"\n  OTHER: max'],
+    ["the settings", `settings: '{"effortLevel":"high"}'`],
+    ["a settings block", 'settings: |\n  {\n    "effortLevel": "high"\n  }'],
+  ])("reads %s", (_name, text) => {
+    expect(effort(text)).toBe("high");
+  });
+
+  test("the flag wins over the env variable, which wins over the settings", () => {
+    const settings = `settings: '{"effortLevel":"low"}'`;
+    const env = "env:\n  CLAUDE_CODE_EFFORT_LEVEL: medium";
+    expect(effort([settings, env, args("--effort max")].join("\n"))).toBe("max");
+    expect(effort([settings, env].join("\n"))).toBe("medium");
+    // What wins is not a level: showing the other one would be wrong.
+    expect(effort([env, args("--effort auto")].join("\n"))).toBeNull();
+  });
+
+  test.each([
+    ["no workflow", null],
+    ["no effort", args("--max-turns 5")],
+    ["an unknown level", args("--effort highest")],
+    ["auto", args("--effort auto")],
+    ["an expression", args(`--effort ${expression}`)],
+    ["an empty value", args('--effort ""')],
+    ["a flag without a value", args("--effort")],
+    ["another flag", args("--effort-something high")],
+    ["the end of another flag", args("--no--effort high")],
+    ["auto in the env", "env:\n  CLAUDE_CODE_EFFORT_LEVEL: auto"],
+    ["an expression in the env", `env:\n  CLAUDE_CODE_EFFORT_LEVEL: ${expression}`],
+    ["an empty env variable", "env:\n  CLAUDE_CODE_EFFORT_LEVEL:\n  high: x"],
+    ["another env variable", "env:\n  MY_CLAUDE_CODE_EFFORT_LEVEL: high"],
+    ["auto in the settings", `settings: '{"effortLevel":"auto"}'`],
+    ["a comment", "# claude_args: --effort high\nenv: # CLAUDE_CODE_EFFORT_LEVEL: high"],
+  ])("finds nothing in %s", (_name, text) => {
+    expect(effort(text)).toBeNull();
+  });
+});

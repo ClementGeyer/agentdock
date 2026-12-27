@@ -6,3 +6,111 @@
 
 - Rust (`src-tauri/`) owns the window, the tray and every GitHub request. The token never reaches the web page.
 - React (`src/`) turns GitHub data into stages and draws the dock.
+- The version is in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`. Change all four together: `src/config.test.ts` checks that they agree. `tauri.conf.json` takes it from `package.json`.
+
+## Reading GitHub
+
+- `src-tauri/src/github.rs` exposes two commands, both read-only: `github_query` (GraphQL, refuses anything but a query) and `github_runs` (workflow runs of one repo). There is no general "call this URL" command, on purpose.
+- The token comes from `gh auth token`, is kept in memory for five minutes and is asked again after a 401. gh tokens can expire after a few hours and renew themselves.
+- `github_runs` uses ETags: an unchanged answer does not count against the rate limit.
+- `src/github/queries.ts` asks for all followed repos in one request. `src/github/schedule.ts` decides when to ask again: 10 s when something runs, 30 s otherwise, slower near the rate limit or after errors.
+- `gh event listen` pushes events without polling, but it is a preview, covers pull requests only and its subscriptions last 24 hours. Worth another look later.
+
+## Sending feedback
+
+- The app writes to GitHub in one place only, and only on a click on Submit: `submit_feedback` in `src-tauri/src/feedback.rs` runs `gh issue create --repo ClementGeyer/agentdock` with the user's own login. Everything the app does by itself stays read-only, and `github_query` still refuses anything but a query.
+- Rust checks the category and the message again, whatever the page sent, before it starts `gh`. `run_gh` in `github.rs` finds and starts it, for the token too: always a list of arguments, never a shell.
+- What `gh` prints never reaches the page, since it can hold local paths. The page gets the address of the new issue, only when it is exactly one on this repo, or a kind of error, and has its own words for each kind. `gh` ends with code 4 when it needs a login.
+- When it fails for any reason, or in a browser, one button opens the new issue page of GitHub, already filled in. `src/domain/feedback.ts` writes that link, with the same title and body as `feedback.rs`. The two must agree: their tests share the same table.
+- Windows opens no link longer than about 2080 characters, and `openLink` ignores the failure. The link stops at 2000: a longer message only has its start in it, and the form says to copy the rest.
+- A message has at most 4000 characters. The page counts them like `maxLength`, where an emoji is two, and Rust counts it as one, so Rust never refuses what the form accepts.
+
+## From GitHub data to lines
+
+- `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/news.ts` picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
+- `AGENT_BRANCH` in `stage.ts` lists the branch prefixes of the AI agents: `claude/`, `codex/`, `copilot/`, `cursor/` and `devin/`. `<prefix>issue-<n>-` links a pull request to issue `n`, and a draft on any branch with one of these prefixes waits for Clément. It is apart from the `AGENTS` list of `agent.ts`, which only names the AI and knows more of them.
+- `projectLabels` in `stage.ts` gives the name of each project on screen: the repo's name, or `owner/repo` when two followed repos of different owners share it, whatever the case. `Panel.tsx` computes it once and passes it down. `Project.name` always stays the short one, and colors, settings and React keys use `Project.repo`.
+- `src/domain/fold.ts` decides which lines a project shows, which go behind a counter (the queue), and when a project is idle ("asleep" on screen). The number of tasks never changes how a line is drawn: when they do not all fit, `.scroll` scrolls under the header.
+- `src/domain/lastWork.ts` finds the last real work on a repo, which `buildProject` puts in `Project.lastWorkAt`. It reads the raw data, never `project.items`, which leaves out what finished more than 24 hours ago. Only these count: the start or end of a `Claude Code` or `Claude Code Review` run that is neither skipped nor scheduled, an issue created or closed, a pull request created or merged, and `updatedAt` on an open pull request. Everything else can move without work: the other workflows (`Next issue`, auto-merge, branch cleanup, `CI`, `Rust`), and `updatedAt` on an issue, which a label changes. It is `null` when nothing in the fetched window counts: "No agent runs yet".
+- `src/domain/tally.ts` counts tasks by state across all projects. `segments()` folds failures and questions into one "needs input" state and keeps coding, review, queued and done apart: a new state needs its icon in `StateCount.tsx`. The queue only counts when there is nothing else. The segments are drawn by `src/ui/StateCount.tsx` on the closed bar (`Bar.tsx`) and at the top of the panel (`Panel.tsx`). Both show only icons and numbers: the words of each count, most urgent first, are for screen readers, and for the pointer in the panel.
+- `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
+- `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list, and to `AGENT_BRANCH` in `stage.ts` for its branches to link issues. The effort is never in a commit: it comes from `--effort` in the same `claude.yml`, else `CLAUDE_CODE_EFFORT_LEVEL`, else `effortLevel` in its settings. `stage.ts` gives it to every Claude agent, wherever its model comes from, and to no other AI.
+- `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team, in a browser only: the installed app never shows it, and a `sample` saved by an older version is dropped when the settings are read.
+
+## Updates
+
+- The page asks and Rust does the work: `tauri-plugin-updater` reads `latest.json` from the latest GitHub release, downloads the installer and refuses it unless it is signed with the key of `plugins.updater.pubkey` in `tauri.conf.json`. The private key is only in the GitHub Actions secrets. The plugin has its own HTTP client: it never sees the `gh` token, and the page gives it no header.
+- `src/domain/update.ts` decides when to check and what the row in the settings says, in pure functions. `src/state/useUpdater.ts` calls the plugin, and `src/ui/VersionRow.tsx` draws the row. The row rests on "Check for updates", even when the version is known to be the latest: "Up to date" only answers a check asked by hand, for 6 seconds. The row itself remembers that it was asked, so leaving the settings forgets it.
+- One check in the background at most every 6 hours, across restarts: the time of the last check and the latest version known are in `localStorage`, apart from the settings. The app looks every 10 minutes if a check is due. A check that fails says nothing and counts as a check. Without a network, the check waits instead.
+- Installing asks GitHub again first, because the update may have been found by an earlier start.
+- On Windows the plugin starts the installer and ends the app. The installer shows its own progress and starts the new version, so the app needs neither code nor permission to restart itself.
+- In a browser, on sample data, the updater is never called.
+- `createUpdaterArtifacts` makes `tauri build` ask for the private key. `--no-sign` builds an installer without it.
+
+## The dev build
+
+- `agentdock Dev` is a second app for trying a version before its release, installed beside the stable one. `src-tauri/tauri.dev.conf.json` holds only what differs from `tauri.conf.json`, and `tauri build --config` merges the two.
+- Its `productName`, `agentdock Dev`, gives it its own install folder and its own entry in the installed apps. Its `identifier`, `dev.agentdock.app.dev` instead of `dev.agentdock.app`, gives it its own app data, so its own settings, and lets both run at the same time.
+- It looks for updates in `https://github.com/ClementGeyer/agentdock/releases/download/dev-latest/latest.json`, never in the latest stable release. The updater key and the CSP are not in the overlay: they come from `tauri.conf.json`.
+- The merge replaces arrays as a whole. The overlay therefore repeats every field of the window to change its title: a change to the window in `tauri.conf.json` must be made there too. `src/config.test.ts` checks that they agree.
+- `npm run tauri:build:dev` builds its installer on your computer, without the private key. In `release.yml`, a `v*` tag with a hyphen, like `v1.1.0-rc.1`, builds it signed, as a draft pre-release.
+
+## The icons
+
+- The masters are in `assets/brand/`. Everything in `src-tauri/icons/` is made from them: change a master, then run its command again.
+- The app icon: `npx tauri icon assets/brand/agentdock-icon-1024.png`. `bundle.icon` in `tauri.conf.json` lists the ones the build uses, and the dev build inherits them. The command also writes iOS and Android icons, which git ignores. `src-tauri/icon.svg` is a copy of `assets/brand/agentdock-icon.svg`.
+- The tray icon: `npx tauri icon assets/brand/agentdock-tray-template.svg -p 16 -p 32 -o src-tauri/icons/tray`. Each size is drawn from the SVG, never shrunk from a larger one. `tray.rs` puts both in the app and picks one when it starts, from the scale of the main screen: 16 px at 100%, 32 px above.
+- The tray icon is one color, black. macOS tints it to match the menu bar (`icon_templated`). Windows does not, so it stays black on a dark taskbar.
+
+## The window
+
+- The window always has the size of the open panel (416 px wide, 760 px tall at most plus the gap) and lets clicks through around the closed bar. Resizing it on hover made the content jump, so Rust (`dock.rs`) follows the pointer every 60 ms and tells the page when it enters or leaves.
+- The page sends the real size of the bar and panel, the saved position and the screen with `dock_layout`. Rust keeps no setting of its own. Everything is computed from the screen's work area, which leaves out the taskbar, and checked again every 1.5 s.
+- `spot_for` places the bar first, then the panel, then the window around them. The window sits so that the bar is at its saved spot and the panel has room to open. It answers with two things in `dock:placed`: does the panel grow upward (`up`), and where is the bar along the panel (`pivot`: 0 left, 1 right). `usePlacement.ts` gives them to CSS, which needs nothing else.
+- `live_rect` is the part that reacts: exactly the bar or the panel, plus the 12 px gap up to the edge it is anchored to, so that throwing the pointer against that edge works.
+- The gap is in two places that must agree: `--gap` in `styles.css` and `GAP` in `dock.rs`.
+- The page has two shapes in the same corner: `.capsule` holds the bar, `.surface` holds the panel. Both are always laid out at their own size, so opening only changes `opacity` and `transform`, and the page does no layout during the animation.
+- `App.tsx` measures the bar and the panel. `measure` in `src/ui/measure.ts`, a pure function, turns that into the sizes for CSS and for Rust. The width of the bar is rounded to an even number, like the panel: at 150%, an odd one would end on half a pixel. `PANEL_MAX_HEIGHT` is in `measure.ts`, in `dock.rs` and in the `max-height` of `styles.css`, and the tests check that they agree. The CSS one matters in a browser taller than the panel: the surface would cut the list instead of letting it scroll.
+- The panel is always as tall as its content, so a project that collapses leaves no empty space. Its edge can then pass the pointer, which must not close the dock at once: see `useOpen.ts` below.
+- The queue is in a `Drawer` (`ProjectSection.tsx`) behind a "N tasks in queue" toggle, which stays in the page when it is closed, so that it can slide both ways. Under it, `.finished` holds the tasks that just finished, and is only in the page when there are some. `inert` keeps the keyboard and screen readers out of a closed drawer. CSS animates `grid-template-rows` from `0fr` to `1fr`, the only animation that changes the layout. The `ResizeObserver` of `App.tsx` gives the panel its new height at every frame, before it is painted, and calls `onShrink` at every frame that gets shorter. The 250 ms of `useOpen.ts` therefore count from the end of the slide.
+- The time since the last real work ("3h ago") is `DoneToday` in `ItemLine.tsx`. It is the last part of the `.project-band`, after the name and the crayon, on the busy projects (`ProjectSection.tsx`) and on the asleep cards (`Panel.tsx`), which are that band alone. An auto margin holds it against the right edge. The name is as wide as its words and the only part of the band that shrinks, and the hidden crayon keeps its width right after it, so neither the crayon nor a long name ever moves the time.
+- Settings, Followed repos and Feedback size to their own compact natural content height, independent of the height of the work view, pinned or not (the earlier `keepsHeight` lock in `Panel.tsx` is removed by #71). `measure` sizes every view, these three included, to the active view's own content height, clamped to the panel limits, and returning to the work view restores its live content height.
+- Followed repos (the `"repos"` view of `Panel.tsx`) opens from its row in Settings, and in one click from the work view when no repo is followed. Its Back goes to Settings either way.
+- The feedback form (the `"feedback"` view, `FeedbackView.tsx`) opens from its row in Settings and nowhere else, and its Back goes to Settings. What is typed stays when the dock closes, and is gone after Back.
+- The window and the page never move in the same frame. When the bar changes place inside the window (another direction, another pivot), Rust has the page hide the dock for 50 ms while the window jumps. A bar that only changes size never moves the window: `spot_for` places the bar and the panel separately, against the same side.
+- `useOpen.ts` decides when the panel opens: 60 ms after `dock:pointer` says the pointer is in, at once when pinned. It closes 220 ms after the pointer has left, or a second after when the panel got shorter less than 250 ms before: then the edge moved, not the pointer, which needs the time to come back. A search field that has the keyboard also keeps it open, until the field is left or Escape: the list it filters gets shorter, and the pointer would be outside in the middle of a word. So does the message of the feedback form, which takes a while to write.
+- `src/ui/Tooltip.tsx` draws the tooltips of the header icons inside the panel, because the window cuts native ones and `.surface` cuts what crosses its edge. CSS shows them on hover and keyboard focus. The component drops the pill below the icon when the left is too narrow, and hides it on Escape, which still closes the dock.
+
+### Position
+
+- `settings.position` is one of the four corners, the `PLACES` of `src/domain/position.ts`: an `anchor` (top, bottom) and an `align` (left, right). It is `null` by default: bottom right. The monitor stays in `settings.screen`.
+- Earlier versions had a place at the top center, and before that let the bar be dragged, so saved settings can hold a `center`, a `free` side, with `x` and `y` as fractions of the work area, and a `locked` field. They are turned into a corner when read, never rejected, and the next save writes the corner alone:
+
+| Saved | Corner |
+| --- | --- |
+| `anchor: "free"` | Top when `y` < 0.5, else bottom. Then as below |
+| At the top, `align: "free"` | Left when `x` < 0.25, right when `x` > 0.75, else it was the top center: bottom right |
+| At the bottom, `align: "free"` | Left when `x` < 0.5, else right |
+| `align: "center"`, at the top or the bottom | Bottom right |
+| An unknown side, a fraction outside 0 to 1, a free side without its fraction | Bottom right |
+
+- `parsePosition` in `position.ts` and `preset` in `dock.rs` both do it and must agree. Their tests share the same table.
+
+### Trying it
+
+- To try the window without Windows, run the app on a virtual X screen (`Xvfb`, `openbox`, `xdotool`) inside `dbus-run-session`. The window never gets the keyboard there, so Escape has to be tried in a browser.
+- To measure smoothness, start a build with another `identifier` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334`, then record `requestAnimationFrame`. Expect one frame per screen refresh.
+
+## Tests of a click
+
+- Most tests draw a component to a string, without a page. `App.test.ts`, `FeedbackView.test.ts`, `Panel.test.ts`, `ProjectSection.test.ts` and `VersionRow.test.ts` need clicks, so their first line asks for `happy-dom`. It computes no layout: sizes and animations have to be checked in a real browser.
+
+## Pitfalls
+
+- Workflow runs started by a comment carry the title of the issue or PR, not its number or branch.
+- Any comment starts a "Claude Code" run that is then skipped. Ignore skipped runs.
+- GitHub links a PR to its issue only when the PR targets the default branch.
+- Fine-grained tokens have no "Checks" permission. On a private repo GitHub answers `null` for each check (see cli/cli#12597), `readCheck` in `stage.ts` throws on it and the whole refresh fails. Not handled yet.
+- The build shortens CSS values, even in custom properties: `--flyout: 150ms` ships as `.15s`. Code that reads one must expect both. `npm run dev` does not shorten, so the difference only shows in the built app.
+- Halfway through a `0fr` to `1fr` animation, the browser applies the fraction twice: the drawer has 60% of the height of its tasks, and the row inside it 60% of that. The drawer itself has to cut what crosses its edge (`overflow: hidden` on `.drawer`). On `.drawer-inner`, it leaves a gap under the tasks during the slide.
+- Inside `.item`, `left: 0` on an absolute child is the start of its grid column, not of the line: the track on the bottom edge starts 35 px in, level with the title. On `data-under` lines it is in the flow and starts at the left edge of the line.
