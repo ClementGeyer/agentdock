@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ago, issue, NOW, repo, run } from "../domain/fixtures";
+import { ago, issue, NOW, pull, queuedRun, repo, run } from "../domain/fixtures";
 import { buildProject } from "../domain/stage";
 import { ProjectSection } from "./ProjectSection";
 
@@ -110,6 +110,26 @@ test("a queued task has its title and number, and opens its issue", () => {
     "_blank",
     expect.anything(),
   );
+});
+
+test("a task that waits for a runner says so and opens the run, any other its pull request or issue", () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const opened = () => {
+    click(".item");
+    return open.mock.lastCall?.[0];
+  };
+  const openPulls = [pull(2)];
+  const stuck = queuedRun(5, "PR 2", 3, { name: "CI" });
+  draw({ openPulls, runs: [stuck] });
+  expect(find(".item-status").textContent).toBe("Waiting for runnerCI still queued");
+  expect(find(".item-time").textContent).toBe("3m");
+  expect(opened()).toBe("https://github.com/o/app/actions/runs/5");
+
+  draw({ openPulls, runs: [{ ...stuck, status: "in_progress" }] });
+  expect(opened()).toBe("https://github.com/o/app/pull/2");
+  // Claude at work has a run too, but the issue says more.
+  draw({ openIssues: [issue(1, ["in-progress"])], runs: [run(9, "Issue 1")] });
+  expect(opened()).toBe("https://github.com/o/app/issues/1");
 });
 
 test("an open queue stays open when a task joins it", () => {

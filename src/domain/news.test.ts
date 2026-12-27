@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { RepoData } from "../github/types";
-import { ago, issue, NOW, pull, repo } from "./fixtures";
+import { ago, issue, NOW, pull, queuedRun, repo } from "./fixtures";
 import { newsworthy } from "./news";
 import { buildProject } from "./stage";
 
@@ -23,6 +23,14 @@ test("notifies a fresh merge, not an old one or a repo that just appeared", () =
   expect(newsworthy(build({}), merged(1), NOW)).toHaveLength(1);
   expect(newsworthy(build({}), merged(200), NOW)).toEqual([]);
   expect(newsworthy([], merged(1), NOW)).toEqual([]);
+});
+
+test("notifies a run that waits for a runner, once, however long it waits", () => {
+  const waiting = (minutes: number, status = "queued") =>
+    build({ openIssues: [issue(1, ["ready"])], runs: [queuedRun(5, "Issue 1", minutes, { status })] });
+  expect(newsworthy(waiting(1), waiting(2), NOW).map((i) => i.status)).toEqual(["Waiting for runner"]);
+  expect(newsworthy(waiting(2), waiting(40), NOW)).toEqual([]);
+  expect(newsworthy(waiting(40), waiting(41, "in_progress"), NOW)).toEqual([]);
 });
 
 test("does not notify ordinary progress", () => {

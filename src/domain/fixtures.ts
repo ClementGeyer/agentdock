@@ -59,6 +59,10 @@ export const run = (id: number, title: string, more: Partial<RawRun> = {}): RawR
   ...more,
 });
 
+/** A run that has waited for a runner for some minutes. */
+export const queuedRun = (id: number, title: string, minutes: number, more: Partial<RawRun> = {}): RawRun =>
+  run(id, title, { status: "queued", created_at: ago(minutes), run_started_at: ago(minutes), ...more });
+
 export const repo = (more: Partial<RepoData> = {}): RepoData => ({
   repo: "o/app",
   url: "https://github.com/o/app",

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { RawPull, RepoData } from "../github/types";
-import { ago, check, issue, NOW, pull, repo, run } from "./fixtures";
+import { ago, check, issue, NOW, pull, queuedRun, repo, run } from "./fixtures";
 import { buildProject, leadStage, linkedIssues, projectLabels, readProgress, sortProjects } from "./stage";
 
 const build = (more: Partial<RepoData>) => buildProject(repo(more), NOW);
@@ -128,6 +128,200 @@ describe("an issue with a pull request", () => {
 
   test("the auto-merge job is not a check to wait for", () => {
     expect(withPull(pull(2, [check("auto-merge", null)], branch)).status).toBe("Ready to merge");
+  });
+});
+
+describe("a run that waits for a runner", () => {
+  const SECOND = 1 / 60;
+  const url = (id: number) => `https://github.com/o/app/actions/runs/${id}`;
+  const warning = (id: number, name: string, minutes: number) => ({
+    stage: "attention",
+    broken: true,
+    status: "Waiting for runner",
+    detail: `${name} still queued`,
+    since: ago(minutes),
+    runUrl: url(id),
+  });
+  const ready = issue(1, ["ready"]);
+  const working = issue(1, ["in-progress"]);
+  const next = { name: "Next issue", event: "issues" };
+  const onPull = (name: string) => ({ name, event: "pull_request", head_branch: branch.headRefName });
+
+  test("changes nothing for two minutes, then warns", () => {
+    const waiting = (minutes: number, more = {}) => [queuedRun(5, "Issue 1", minutes, more)];
+    const checks = [check("ci", null)];
+    const states = (minutes: number) => [
+      only({ openIssues: [ready], runs: waiting(minutes, next) }),
+      only({ openIssues: [working], runs: waiting(minutes) }),
+      only({ openPulls: [pull(2, checks, branch)], runs: waiting(minutes, onPull("CI")) }),
+    ];
+    const normal = [
+      { stage: "queued", status: "Next", broken: false, runUrl: null },
+      { stage: "coding", status: "Starting", broken: false, runUrl: url(5) },
+      { stage: "review", status: "Checks running", detail: "ci", broken: false, runUrl: null },
+    ];
+    expect(states(0)).toMatchObject(normal);
+    expect(states(2 - SECOND)).toMatchObject(normal);
+    const stuck = ["Next issue", "Claude Code", "CI"].map((name) => warning(5, name, 2));
+    expect(states(2)).toMatchObject(stuck);
+  });
+
+  test("warns on a ready issue, which leaves the queue and still opens its own page", () => {
+    const { items } = build({
+      openIssues: [ready, issue(7, ["ready"])],
+      runs: [queuedRun(5, "Issue 1", 4, next)],
+      workflow: "--model claude-opus-5-6",
+    });
+    expect(items).toMatchObject([
+      { number: 1, url: ready.url, agent: null, ...warning(5, "Next issue", 4) },
+      { number: 7, status: "Next" },
+    ]);
+  });
+
+  test("warns when Claude's own run waits, on an issue or a pull request, and still names Claude", () => {
+    const claude = { agent: { name: "Claude" }, ...warning(5, "Claude Code", 3) };
+    expect(only({ openIssues: [working], runs: [queuedRun(5, "Issue 1", 3)] })).toMatchObject(claude);
+    expect(only({ openPulls: [pull(2)], runs: [queuedRun(5, "PR 2", 3)] })).toMatchObject(claude);
+    // A retry after a failure: the failure is the old news.
+    const failed = run(4, "Issue 1", { status: "completed", conclusion: "failure", created_at: ago(60) });
+    expect(only({ openIssues: [working], runs: [failed, queuedRun(5, "Issue 1", 3)] })).toMatchObject(claude);
+    expect(only({ openIssues: [working], runs: [failed, queuedRun(5, "Issue 1", 3, next)] })).toMatchObject(
+      warning(5, "Next issue", 3),
+    );
+  });
+
+  test.each(["CI", "Claude Code Review", "Auto-merge Claude PRs into debug"])(
+    "warns when %s waits on a pull request, found by its branch or its title",
+    (name) => {
+      const openPulls = [pull(2, [check("ci", null)], branch)];
+      const byBranch = queuedRun(5, "Something else", 3, onPull(name));
+      const byTitle = queuedRun(5, "PR 2", 3, { name });
+      for (const stuck of [byBranch, byTitle]) {
+        for (const openIssues of [[], [working]]) {
+          expect(only({ openIssues, openPulls, runs: [stuck] })).toMatchObject({
+            pull: { number: 2 },
+            ...warning(5, name, 3),
+          });
+        }
+      }
+    },
+  );
+
+  test("goes back to normal once the run has a runner, or is over", () => {
+    const issueWith = (more = {}) =>
+      only({ openIssues: [working], runs: [queuedRun(5, "Issue 1", 9, more)] });
+    expect(issueWith()).toMatchObject(warning(5, "Claude Code", 9));
+    expect(issueWith({ status: "in_progress" })).toMatchObject({
+      stage: "coding",
+      status: "Coding",
+      broken: false,
+      runUrl: url(5),
+    });
+    expect(issueWith({ status: "completed", conclusion: "success" })).toMatchObject({
+      stage: "coding",
+      status: "In progress",
+      broken: false,
+      runUrl: null,
+    });
+
+    const pullWith = (conclusion: string | null, more = {}) =>
+      only({
+        openPulls: [pull(2, [check("ci", conclusion)], branch)],
+        runs: [queuedRun(5, "PR 2", 9, { ...onPull("CI"), ...more })],
+      });
+    expect(pullWith(null)).toMatchObject(warning(5, "CI", 9));
+    expect(pullWith(null, { status: "in_progress" })).toMatchObject({
+      stage: "review",
+      status: "Checks running",
+      broken: false,
+    });
+    expect(pullWith("SUCCESS", { status: "completed", conclusion: "success" })).toMatchObject({
+      stage: "review",
+      status: "Ready to merge",
+      broken: false,
+    });
+  });
+
+  test("counts from the rerun, not from the first try", () => {
+    const rerun = (minutes: number) =>
+      only({
+        openPulls: [pull(2, [], branch)],
+        runs: [queuedRun(5, "PR 2", 90, { ...onPull("Claude Code Review"), run_started_at: ago(minutes) })],
+      });
+    expect(rerun(1)).toMatchObject({ status: "Ready to merge", broken: false });
+    expect(rerun(3)).toMatchObject(warning(5, "Claude Code Review", 3));
+  });
+
+  test("names the newest of several, whatever their order", () => {
+    const runs = [
+      queuedRun(5, "PR 2", 8, onPull("CI")),
+      queuedRun(6, "PR 2", 3, onPull("Claude Code Review")),
+    ];
+    for (const order of [runs, [...runs].reverse()]) {
+      expect(only({ openPulls: [pull(2, [], branch)], runs: order })).toMatchObject(
+        warning(6, "Claude Code Review", 3),
+      );
+    }
+  });
+
+  test("a run that waits for something else, or of another task, is not one", () => {
+    for (const status of ["pending", "waiting", "requested"]) {
+      const runs = [queuedRun(5, "Issue 1", 9, { ...next, status })];
+      expect(only({ openIssues: [ready], runs })).toMatchObject({ status: "Next", broken: false });
+    }
+    const runs = [queuedRun(5, "Issue 8", 9, next), queuedRun(6, "Next issue", 9, next)];
+    expect(only({ openIssues: [ready], runs })).toMatchObject({ status: "Next", broken: false });
+  });
+
+  test("Claude at work comes before it, even in an older run, but not a run that was just queued", () => {
+    const coding = run(4, "Issue 1", { created_at: ago(20), run_started_at: ago(20) });
+    for (const stuck of [queuedRun(5, "Issue 1", 3), queuedRun(5, "Issue 1", 3, next)]) {
+      expect(only({ openIssues: [working], runs: [stuck, coding] })).toMatchObject({
+        stage: "coding",
+        status: "Coding",
+        runUrl: url(4),
+      });
+    }
+    const openPulls = [pull(2, [check("ci", null)], branch)];
+    const ci = queuedRun(5, "PR 2", 5, onPull("CI"));
+    expect(only({ openPulls, runs: [ci, run(6, "PR 2")] }).status).toBe("Fixing the PR");
+    expect(only({ openPulls, runs: [ci, queuedRun(6, "PR 2", 0)] })).toMatchObject(warning(5, "CI", 5));
+  });
+
+  test("a failed check and a conflict come before it, a draft does not", () => {
+    const withStuck = (p: RawPull, name = "CI") => ({
+      openPulls: [p],
+      runs: [queuedRun(5, "PR 2", 3, onPull(name))],
+    });
+    const failing = pull(2, [check("lint", "FAILURE")], branch);
+    const conflict = pull(2, [], { ...branch, mergeable: "CONFLICTING" });
+    for (const openIssues of [[], [working]]) {
+      for (const name of ["CI", "Claude Code"]) {
+        expect(only({ openIssues, ...withStuck(failing, name) })).toMatchObject({
+          status: "Checks failed",
+          detail: "lint",
+          runUrl: null,
+        });
+        expect(only({ openIssues, ...withStuck(conflict, name) })).toMatchObject({
+          status: "Merge conflict",
+          runUrl: null,
+        });
+      }
+    }
+    const draft = pull(2, [], { ...branch, isDraft: true });
+    expect(only(withStuck(draft))).toMatchObject(warning(5, "CI", 3));
+  });
+
+  test("a question for Clément comes before it, until Claude is called again", () => {
+    const openIssues = [issue(1, ["blocked"])];
+    expect(only({ openIssues, runs: [queuedRun(5, "Issue 1", 3, next)] })).toMatchObject({
+      status: "Blocked",
+      broken: false,
+      runUrl: null,
+    });
+    expect(only({ openIssues, runs: [queuedRun(5, "Issue 1", 3)] })).toMatchObject(
+      warning(5, "Claude Code", 3),
+    );
   });
 });
 
