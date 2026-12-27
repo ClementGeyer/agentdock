@@ -36,6 +36,7 @@ export function ProjectSection({ project, color, now, onEdit }: Props) {
         <button type="button" className="project-name" onClick={() => openLink(project.url)}>
           {project.name}
         </button>
+        <DoneToday project={project} now={now} />
         <Crayon project={project.name} onClick={onEdit} />
       </div>
       {active.map((item) => (
@@ -59,12 +60,13 @@ export function ProjectSection({ project, color, now, onEdit }: Props) {
           </Drawer>
         </>
       )}
-      <div className="finished">
-        {done.map((item) => (
-          <DoneLine key={item.key} item={item} now={now} />
-        ))}
-        <DoneToday project={project} now={now} />
-      </div>
+      {done.length > 0 && (
+        <div className="finished">
+          {done.map((item) => (
+            <DoneLine key={item.key} item={item} now={now} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

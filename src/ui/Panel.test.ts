@@ -150,16 +150,25 @@ test("an asleep project says when it was last worked on, however long ago, but n
       { repo: "o/coded", runs: [run(3, "Issue 1", { ...ended, updated_at: ago(12) })] },
     ]),
   );
-  const cards = html.split('class="asleep-row"').slice(1);
-  expect(cards.map((card) => /<p class="done-today">([^<]*)<\/p>/.exec(card)?.[1])).toEqual([
+  const page = document.createElement("div");
+  page.innerHTML = html;
+  const cards = [...page.querySelectorAll(".asleep-row")];
+  expect(cards.map((card) => card.querySelector(".done-today")?.textContent)).toEqual([
     "3h ago",
     "2d ago",
     "No recent activity",
     "12m ago",
   ]);
   expect(html).not.toContain("done today");
-  // Under the band, with nothing to open.
-  expect(cards[0]).toContain('</button></div><p class="done-today">');
+  for (const card of cards) {
+    // The band is the whole card: nothing under it.
+    expect([...card.children].map((part) => part.className)).toEqual(["project-band"]);
+    // The time is on the right of the name, before the crayon, with nothing to open.
+    const parts = [...(card.firstElementChild?.children ?? [])];
+    expect(parts[0]?.outerHTML).toBe(svg(AsleepIcon, 14));
+    expect(parts.slice(1).map((part) => part.className)).toEqual(["project-name", "done-today", "crayon"]);
+    expect(card.querySelector("button .done-today, .done-today button")).toBeNull();
+  }
   expect(html).not.toMatch(/class="(drawer|counter|item)|aria-expanded/);
 });
 

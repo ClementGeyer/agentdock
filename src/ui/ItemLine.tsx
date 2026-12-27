@@ -104,7 +104,7 @@ export function DoneLine({ item, now }: Props) {
   );
 }
 
-/** The time since the last real work, on every project: nothing to open. */
+/** The time since the last real work, on the band of every project: nothing to open. */
 export function DoneToday({ project, now }: { project: Project; now: number }) {
   return <p className="done-today">{lastWorkLabel(project.lastWorkAt, now)}</p>;
 }

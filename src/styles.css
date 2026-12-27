@@ -458,6 +458,16 @@ header > .icon:first-child {
   color: var(--text);
 }
 
+/* The time since the last work, between the name and the crayon. It keeps its width: a long name is cut instead. It
+   opens nothing, so nothing changes under the pointer. On the band, --faint would be too dim. */
+.done-today {
+  flex: none;
+  align-self: center;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
 /* Opens the page of a project. Hidden until the pointer is on its row, but always there for the keyboard. */
 .crayon {
   flex: none;
@@ -624,7 +634,7 @@ header > .icon:first-child {
   min-height: 0;
 }
 
-/* Finished work and the time since the last work lie in a sunken tray, under what is still moving. */
+/* Finished work lies in a sunken tray, under what is still moving. */
 .finished {
   padding: 3px 0;
   background: var(--sunken);
@@ -647,12 +657,10 @@ header > .icon:first-child {
   color: var(--faint);
 }
 
-/* The time since the last work: a plain line, level with the titles. It opens nothing, so nothing changes under the
-   pointer. */
-.done-today {
-  padding: 3px 12px 4px 35px;
-  font-size: 12px;
-  color: var(--faint);
+/* Without a tray, the last line is on the bottom edge of the block: its fill and its focus ring follow the corners. */
+.project > :is(.item, .drawer):last-child,
+.counter:has(+ .drawer:last-child) {
+  border-radius: 0 0 9px 9px;
 }
 
 /* The bottom edge of the line, 12 px from both sides. In a grid column, `left` would count from that column instead. */
@@ -742,7 +750,7 @@ header > .icon:first-child {
   color: var(--muted);
 }
 
-/* The projects with nothing to show, one small card each: the band of a project, and the time since its last work. */
+/* The projects with nothing to show, one small card each: the band of a project, and nothing under it. */
 .asleep {
   padding-inline: 8px;
 }
@@ -763,6 +771,7 @@ header > .icon:first-child {
   position: static;
   align-items: center;
   padding-inline-start: 12px;
+  border-radius: 9px;
 }
 
 .asleep-row .project-name {
