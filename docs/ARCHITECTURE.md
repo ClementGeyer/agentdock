@@ -29,7 +29,7 @@
 ## Updates
 
 - The page asks and Rust does the work: `tauri-plugin-updater` reads `latest.json` from the latest GitHub release, downloads the installer and refuses it unless it is signed with the key of `plugins.updater.pubkey` in `tauri.conf.json`. The private key is only in the GitHub Actions secrets. The plugin has its own HTTP client: it never sees the `gh` token, and the page gives it no header.
-- `src/domain/update.ts` decides when to check and what the row in the settings says, in pure functions. `src/state/useUpdater.ts` calls the plugin, and `src/ui/VersionRow.tsx` draws the row.
+- `src/domain/update.ts` decides when to check and what the row in the settings says, in pure functions. `src/state/useUpdater.ts` calls the plugin, and `src/ui/VersionRow.tsx` draws the row. The row rests on "Check for updates", even when the version is known to be the latest: "Up to date" only answers a check asked by hand, for 6 seconds. The row itself remembers that it was asked, so leaving the settings forgets it.
 - One check in the background at most every 6 hours, across restarts: the time of the last check and the latest version known are in `localStorage`, apart from the settings. The app looks every 10 minutes if a check is due. A check that fails says nothing and counts as a check. Without a network, the check waits instead.
 - Installing asks GitHub again first, because the update may have been found by an earlier start.
 - On Windows the plugin starts the installer and ends the app. The installer shows its own progress and starts the new version, so the app needs neither code nor permission to restart itself.
@@ -90,7 +90,7 @@
 
 ## Tests of a click
 
-- Most tests draw a component to a string, without a page. `App.test.ts`, `Panel.test.ts` and `ProjectSection.test.ts` need clicks, so their first line asks for `happy-dom`. It computes no layout: sizes and animations have to be checked in a real browser.
+- Most tests draw a component to a string, without a page. `App.test.ts`, `Panel.test.ts`, `ProjectSection.test.ts` and `VersionRow.test.ts` need clicks, so their first line asks for `happy-dom`. It computes no layout: sizes and animations have to be checked in a real browser.
 
 ## Pitfalls
 

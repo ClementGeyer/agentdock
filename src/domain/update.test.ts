@@ -34,7 +34,7 @@ test("a later version is an update, the same or an older one is not", () => {
   expect(step("1.9.0", "1.10.0")).toBe("current");
 });
 
-test("up to date is only believed until the next check is due, an update found stays", () => {
+test("being current is only believed until the next check is due, an update found stays", () => {
   expect(known(checked("1.0.0", 5), "1.0.0", NOW).step).toBe("current");
   expect(known(checked("1.0.0", 6), "1.0.0", NOW).step).toBe("unknown");
   expect(known(checked("1.1.0", 600), "1.0.0", NOW).step).toBe("available");
@@ -56,17 +56,34 @@ test("what was saved is read back, and damage is ignored", () => {
 });
 
 test("the row shows words or a button", () => {
-  const row = (state: UpdateState) => {
-    const { words, action } = updateRow(state);
+  const row = (state: UpdateState, asked?: boolean) => {
+    const { words, action } = updateRow(state, asked);
     return words ?? (action && [action.label, action.does]);
   };
   expect(updateRow({ step: "off" })).toEqual({});
   expect(row({ step: "unknown" })).toEqual(["Check for updates", "check"]);
   expect(row({ step: "checking" })).toBe("Checking for updates");
-  expect(row({ step: "current" })).toBe("Up to date");
   expect(row({ step: "available", version: "1.1.0" })).toEqual(["Update to 1.1.0", "install"]);
   expect(row(downloading(0, 0))).toBe("Downloading");
   expect(row({ step: "installing" })).toBe("Installing, then restarting");
+});
+
+test("up to date is only said to who asked, else the row offers to check", () => {
+  const button = { action: { label: "Check for updates", does: "check" } };
+  expect(updateRow({ step: "current" })).toEqual(button);
+  expect(updateRow({ step: "current" }, true)).toEqual({ words: "Up to date" });
+  // Asking changes nothing else: a check that failed has no words.
+  expect(updateRow({ step: "unknown" }, true)).toEqual(button);
+  for (const state of [
+    { step: "off" },
+    { step: "checking" },
+    { step: "available", version: "1.1.0" },
+    { step: "available", version: "1.1.0", failed: true },
+    downloading(1, 2),
+    { step: "installing" },
+  ] satisfies UpdateState[]) {
+    expect(updateRow(state, true)).toEqual(updateRow(state));
+  }
 });
 
 test("only a failed install says so, and it can be tried again", () => {

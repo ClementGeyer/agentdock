@@ -35,11 +35,11 @@ const release = (events: DownloadEvent[] = [], error?: Error) => {
 };
 const fails = () => vi.mocked(check).mockRejectedValue("Could not fetch a valid release JSON");
 
-/** Everything the row says during a task, its button or its words. */
-async function rows(task: typeof lookForUpdate) {
+/** Everything the row says during a task, its button or its words. `asked`: by hand, not in the background. */
+async function rows(task: typeof lookForUpdate, asked = false) {
   const seen: (string | undefined)[] = [];
   await task((state: UpdateState) => {
-    const { words, action } = updateRow(state);
+    const { words, action } = updateRow(state, asked);
     seen.push(words ?? action?.label);
   });
   return seen;
@@ -48,7 +48,8 @@ const memory = () => JSON.parse(saved["agentdock:update"] ?? "null");
 
 test("a check tells whether there is an update, and remembers it", async () => {
   vi.mocked(check).mockResolvedValue(null);
-  expect(await rows(lookForUpdate)).toEqual(["Checking for updates", "Up to date"]);
+  expect(await rows(lookForUpdate, true)).toEqual(["Checking for updates", "Up to date"]);
+  expect(await rows(lookForUpdate)).toEqual(["Checking for updates", "Check for updates"]);
   expect(memory()).toEqual({ at: expect.any(Number), latest: version });
 
   const update = release();
@@ -60,7 +61,7 @@ test("a check tells whether there is an update, and remembers it", async () => {
 
 test("a failed check says nothing, counts as a check and keeps an update already found", async () => {
   fails();
-  expect(await rows(lookForUpdate)).toEqual(["Checking for updates", "Check for updates"]);
+  expect(await rows(lookForUpdate, true)).toEqual(["Checking for updates", "Check for updates"]);
   expect(memory()).toEqual({ at: expect.any(Number), latest: null });
 
   release();
@@ -113,5 +114,5 @@ test("an update taken back from GitHub is not installed", async () => {
   release();
   await rows(lookForUpdate);
   vi.mocked(check).mockResolvedValue(null);
-  expect(await rows(installUpdate)).toEqual(["Downloading", "Up to date"]);
+  expect(await rows(installUpdate)).toEqual(["Downloading", "Check for updates"]);
 });
