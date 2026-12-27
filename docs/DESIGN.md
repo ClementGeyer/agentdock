@@ -22,7 +22,7 @@ State is never shown by color alone: there is always a word or a shape. In front
 
 | Mark | Meaning |
 | --- | --- |
-| Compact red diamond, "!", like the Needs input icon | Something failed |
+| Compact red diamond, "!", like the Needs input icon | Something failed, or waits for a runner |
 | Filled red speech bubble, "?" | Waits for an answer |
 | Amber dot | Coding |
 | Dotted blue ring | In review |
@@ -38,7 +38,7 @@ The closed bar and the top of the panel sum everything up in four states at most
 
 | Icon | State | Counts | Color |
 | --- | --- | --- | --- |
-| Compact coral diamond with exclamation (`◆!`) | Needs input | Failed, or waits for an answer | coral `#F87171` |
+| Compact coral diamond with exclamation (`◆!`) | Needs input | Failed, waits for a runner, or waits for an answer | coral `#F87171` |
 | Three slanted bars | Coding | Being coded | amber `#FBBF24`, silver `#D0D7E3`, all at full opacity |
 | Dotted ring, like the mark of the task | In review | Pull request in review | blue `#74A9F7`, the `--review` of the panel |
 | Three lines, the last one short, like the mark of the task | Queued | The queue, when it is alone | grey `#8A929C`, the `--queued` of the panel |
@@ -138,7 +138,7 @@ Feedback, which only opens from Settings, is one short form: the category (Bug, 
 - `StateCount`: a state icon and its number, on the bar and at the top of the panel
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
-- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
+- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row. A click opens the pull request, or the issue before there is one. On "Waiting for runner", it opens the run that is still queued
 - `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. Older finished tasks are no longer summarized as "N tasks done today". The relative time since the last real work ("12m ago", "3h ago", "2d ago"), or "No agent runs yet" when none is in the fetched window, is no longer a line here: it sits on the right of the colored header of the project, on busy and asleep projects alike
 - `DoneToday`: that relative-time text, in `ItemLine.tsx`, on the right of the colored header of busy and asleep projects alike. Background maintenance does not count as real work: scheduled runs, `Next issue`, auto-merge, branch cleanup and skipped runs
 - `.counter`: the queue, as a "N tasks in queue" toggle with an arrow that opens a drawer listing each queued issue (title and `#number`, opening the issue on GitHub)

@@ -28,6 +28,8 @@
 ## From GitHub data to lines
 
 - `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/news.ts` picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
+- A run of any workflow that stays `queued` for two minutes (`STUCK_QUEUED_MS` in `stage.ts`) turns its task into "Waiting for runner": `attention` and `broken`, so it counts as needs input and is notified once. It costs no request: it reads the runs already fetched. A run belongs to an issue by its title, and to a pull request by its title or its branch. `next-issue.yml` started by hand, by its schedule or by the auto-merge has the title "Next issue", so it matches no issue. The warning replaces every other state except, most important first: Claude at work in a run that has a runner, "Blocked", and a failed check or a merge conflict. The comment of `stuckState` gives the reasons.
+- `Item.runUrl` is the run behind the state. A click opens it only on "Waiting for runner" (`ItemLine.tsx`), and `Item.url` stays the issue or the pull request.
 - `AGENT_BRANCH` in `stage.ts` lists the branch prefixes of the AI agents: `claude/`, `codex/`, `copilot/`, `cursor/` and `devin/`. `<prefix>issue-<n>-` links a pull request to issue `n`, and a draft on any branch with one of these prefixes waits for Clément. It is apart from the `AGENTS` list of `agent.ts`, which only names the AI and knows more of them.
 - `projectLabels` in `stage.ts` gives the name of each project on screen: the repo's name, or `owner/repo` when two followed repos of different owners share it, whatever the case. `Panel.tsx` computes it once and passes it down. `Project.name` always stays the short one, and colors, settings and React keys use `Project.repo`.
 - `src/domain/fold.ts` decides which lines a project shows, which go behind a counter (the queue), and when a project is idle ("asleep" on screen). The number of tasks never changes how a line is drawn: when they do not all fit, `.scroll` scrolls under the header.
@@ -109,6 +111,7 @@
 
 - Workflow runs started by a comment carry the title of the issue or PR, not its number or branch.
 - Any comment starts a "Claude Code" run that is then skipped. Ignore skipped runs.
+- A rerun keeps the `created_at` of the first try, and only `run_started_at` moves. `next-issue.sh` reruns failed reviews, so a wait counted from `created_at` would call each rerun stuck at once. On a first try the two are the same.
 - GitHub links a PR to its issue only when the PR targets the default branch.
 - Fine-grained tokens have no "Checks" permission. On a private repo GitHub answers `null` for each check (see cli/cli#12597), `readCheck` in `stage.ts` throws on it and the whole refresh fails. Not handled yet.
 - The build shortens CSS values, even in custom properties: `--flyout: 150ms` ships as `.15s`. Code that reads one must expect both. `npm run dev` does not shorten, so the difference only shows in the built app.

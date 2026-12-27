@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ago, check, issue, NOW, pull, repo, run } from "./fixtures";
+import { ago, check, issue, NOW, pull, queuedRun, repo, run } from "./fixtures";
 import { buildProject } from "./stage";
 import { type MarkKind, segments, tally } from "./tally";
 
@@ -40,6 +40,13 @@ test("failures and conflicts are broken, questions and drafts wait for an answer
       openPulls: [pull(8, [check("ci", "FAILURE")], { body: "Closes #1" })],
     }),
   ).toEqual(["1 answer"]);
+});
+
+test("a queued task whose run waits for a runner counts, next to the work under way", () => {
+  const openIssues = [issue(1, ["ready"]), issue(2, ["ready"]), issue(3, ["in-progress"])];
+  const waiting = (minutes: number) => [queuedRun(5, "Issue 1", minutes, { name: "Next issue" })];
+  expect(read({ openIssues, runs: waiting(1) })).toEqual(["1 coding"]);
+  expect(read({ openIssues, runs: waiting(2) })).toEqual(["1 broken", "1 coding"]);
 });
 
 test("the queue only counts when nothing else happens", () => {

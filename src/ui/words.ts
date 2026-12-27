@@ -41,7 +41,7 @@ export function lastWorkLabel(at: string | null, now: number): string {
 export const agentName = ({ name, model, effort }: Agent) =>
   model ? `${name} ${model}${effort ? ` · ${effort}` : ""}` : name;
 
-/** The number of the page a click opens: the PR once it exists, the issue before. */
+/** The number of the task: the PR once it exists, the issue before. */
 export const reference = (item: Item) => (item.pull ? `PR #${item.pull.number}` : `#${item.number}`);
 
 /** The full title and both numbers, for the tooltip. */

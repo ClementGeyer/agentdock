@@ -2,7 +2,7 @@ import type { Item, Project } from "./model";
 
 const JUST_NOW = 15 * 60 * 1000;
 
-/** Lines worth a Windows notification: newly blocked, failed or merged since the previous refresh. */
+/** Lines worth a Windows notification: newly blocked, failed, stuck or merged since the previous refresh. */
 export function newsworthy(before: Project[], after: Project[], now: number): Item[] {
   const known = new Map(before.flatMap((p) => p.items).map((i) => [i.key, i]));
   const repos = new Set(before.map((p) => p.repo));
