@@ -6,5 +6,5 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 5183, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
   build: { target: "chrome120" },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"] },
 });

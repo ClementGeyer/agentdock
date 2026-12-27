@@ -62,7 +62,7 @@
 - It has a `DEV` badge in the header of the panel, a dot on the tray icon (see The icons), and another default corner (see Position). The name in the tray, in the tooltip and in "Quit agentdock Dev", is the `productName`.
 - It looks for updates in `https://github.com/ClementGeyer/agentdock/releases/download/dev-latest/latest.json`, never in the latest stable release. The updater key and the CSP are not in the overlay: they come from `tauri.conf.json`.
 - The merge replaces arrays as a whole. The overlay therefore repeats every field of the window to change its title: a change to the window in `tauri.conf.json` must be made there too. `src/config.test.ts` checks that they agree.
-- `npm run tauri:build:dev` builds its installer on your computer, without the private key. In `release.yml`, a `v*` tag with a hyphen, like `v1.1.0-rc.1`, builds it signed, as a draft pre-release.
+- `npm run tauri:build:dev` builds its installer on your computer, without the private key. Then `scripts/copy-dev-installer.mjs` copies the newest `.exe` of `src-tauri/target/release/bundle/nsis/` to `agentdock-Dev-setup.exe`, at the top of the repo, where git ignores it. That folder also keeps the installers of the stable app and of earlier versions, so the time decides, not the name. The command fails when there is nothing to copy. In `release.yml`, a `v*` tag with a hyphen, like `v1.1.0-rc.1`, builds it signed, as a draft pre-release.
 
 ## The icons
 

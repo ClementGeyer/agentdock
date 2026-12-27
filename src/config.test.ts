@@ -52,6 +52,12 @@ test("both dev commands use the config of the dev build, so they never meet the 
   expect(scripts["tauri:build:dev"]).toContain("--config src-tauri/tauri.dev.conf.json");
 });
 
+test("the dev build ends by copying its installer, to a file that git ignores", () => {
+  const { scripts } = read("package.json");
+  expect(scripts["tauri:build:dev"]).toMatch(/^tauri build .+ && node scripts\/copy-dev-installer\.mjs$/);
+  expect(readFileSync(".gitignore", "utf8").split("\n")).toContain("agentdock-Dev-setup.exe");
+});
+
 test("the dev build has the same windows as the stable app, apart from the title", () => {
   // Tauri replaces arrays as a whole: a field missing from the dev window would be lost, not inherited.
   const { windows } = read("src-tauri/tauri.conf.json").app;

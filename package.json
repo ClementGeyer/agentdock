@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
-    "tauri:build:dev": "tauri build --config src-tauri/tauri.dev.conf.json --no-sign"
+    "tauri:build:dev": "tauri build --config src-tauri/tauri.dev.conf.json --no-sign && node scripts/copy-dev-installer.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
