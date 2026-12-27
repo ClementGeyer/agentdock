@@ -3,7 +3,6 @@ name: Dev Release
 on:
   push:
     branches: [debug]
-    paths: ["package.json"]
   workflow_dispatch:
 
 permissions:
@@ -21,25 +20,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check if version changed since dev-latest
+        id: ver
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          CUR_NAME=$(gh release view dev-latest --json name -q .name 2>/dev/null || echo "")
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] && [ "$CUR_NAME" = "agentdock Dev v$VER" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "dev-latest is already at v$VER, skipping build."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v4
+        if: steps.ver.outputs.skip != 'true'
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.ver.outputs.skip != 'true'
 
       - uses: swatinem/rust-cache@v2
+        if: steps.ver.outputs.skip != 'true'
         with:
           workspaces: src-tauri
 
-      - run: npm ci
-
-      - name: Read app version
-        id: ver
-        shell: bash
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - if: steps.ver.outputs.skip != 'true'
+        run: npm ci
 
       - name: Reset rolling dev-latest release
+        if: steps.ver.outputs.skip != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,6 +62,7 @@ jobs:
           gh release delete dev-latest --yes --cleanup-tag || true
 
       - uses: tauri-apps/tauri-action@v1
+        if: steps.ver.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
