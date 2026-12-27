@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { RawPull, RepoData } from "../github/types";
 import { ago, check, issue, NOW, pull, repo, run } from "./fixtures";
-import { buildProject, leadStage, linkedIssues, readProgress, sortProjects } from "./stage";
+import { buildProject, leadStage, linkedIssues, projectLabels, readProgress, sortProjects } from "./stage";
 
 const build = (more: Partial<RepoData>) => buildProject(repo(more), NOW);
 const only = (more: Partial<RepoData>) => {
@@ -218,6 +218,44 @@ test("links issues from the branch, the body and GitHub", () => {
   expect(linkedIssues(p).sort()).toEqual([3, 4, 5, 7]);
 });
 
+describe("the branch of an AI agent", () => {
+  const AGENTS = ["claude", "codex", "copilot", "cursor", "devin"];
+  const OTHERS = [
+    "feature/issue-3-x",
+    "jules/issue-3-x",
+    "my-claude/issue-3-x",
+    "claude-issue-3-x",
+    "issue-3-x",
+  ];
+  const linked = (headRefName: string, more: Partial<RawPull> = {}) =>
+    linkedIssues(pull(9, [], { headRefName, ...more }));
+  const draft = (headRefName: string) => {
+    const { stage, status } = only({ openPulls: [pull(9, [], { headRefName, isDraft: true })] });
+    return [stage, status];
+  };
+
+  test.each(AGENTS)("%s links the issue it names, and only that way", (agent) => {
+    expect(linked(`${agent}/issue-3-x`)).toEqual([3]);
+    for (const rest of ["fix-3-x", "issue-3", "issue-x-3", "fix/issue-3-x"]) {
+      expect(linked(`${agent}/${rest}`), rest).toEqual([]);
+    }
+    // Without a number in the branch, the words of the pull request and GitHub still link.
+    const more = { body: "Closes #4", closingIssuesReferences: { nodes: [{ number: 7 }] } };
+    expect(linked(`${agent}/fix-x`, more).sort()).toEqual([4, 7]);
+  });
+
+  test.each(AGENTS)("a draft by %s waits for Clément", (agent) => {
+    for (const rest of ["issue-3-x", "fix-x"]) {
+      expect(draft(`${agent}/${rest}`)).toEqual(["attention", "Draft, waiting for you"]);
+    }
+  });
+
+  test.each(OTHERS)("%s is not one", (name) => {
+    expect(linked(name)).toEqual([]);
+    expect(draft(name)).toEqual(["review", "Draft"]);
+  });
+});
+
 test("a finished checklist has no current step", () => {
   expect(readProgress("- [x] a\n- [X] b")).toEqual({ done: 2, total: 2, current: null });
   expect(readProgress("no list")).toBeNull();
@@ -233,4 +271,20 @@ test("projects that need attention come first", () => {
   ]);
   expect(sorted.map((p) => p.name)).toEqual(["stuck", "queued", "quiet"]);
   expect(sorted.map(leadStage)).toEqual(["attention", "queued", null]);
+});
+
+test("a project goes by its name, with its owner when another owner's has the same", () => {
+  const labels = (...repos: string[]) => [
+    ...projectLabels(repos.map((name) => buildProject(repo({ repo: name }), NOW))).values(),
+  ];
+  expect(labels("ann/app", "bob/site")).toEqual(["app", "site"]);
+  expect(labels("ann/app", "bob/site", "bob/App", "cy/app")).toEqual([
+    "ann/app",
+    "site",
+    "bob/App",
+    "cy/app",
+  ]);
+  expect(labels()).toEqual([]);
+  // The name itself does not change.
+  expect(buildProject(repo({ repo: "ann/app" }), NOW).name).toBe("app");
 });

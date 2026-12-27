@@ -72,7 +72,7 @@ test("the last work is a time ago, in days after 24 hours", () => {
   expect(words.map(([s]) => lastWorkLabel(before(s), NOW))).toEqual(words.map(([, label]) => label));
   // The clock of GitHub can be a little ahead.
   expect(lastWorkLabel(before(-30), NOW)).toBe("just now");
-  expect(lastWorkLabel(null, NOW)).toBe("No recent activity");
+  expect(lastWorkLabel(null, NOW)).toBe("No agent runs yet");
 });
 
 test("an AI goes by its name, its model and its effort", () => {

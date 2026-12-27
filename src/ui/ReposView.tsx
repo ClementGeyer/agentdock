@@ -19,7 +19,10 @@ export function ReposView({ settings, repos, update }: Props) {
 
   return (
     <div className="settings">
-      <p className="hint">Repos with the labels ready, in-progress and blocked are followed by default.</p>
+      <p className="hint">
+        Optional: repos with the labels ready, in-progress and blocked are followed automatically. You can
+        follow any other repo below.
+      </p>
       {repos.length === 0 ? (
         <p className="hint">Your repos appear here once GitHub is connected.</p>
       ) : (
@@ -38,7 +41,7 @@ export function ReposView({ settings, repos, update }: Props) {
               on={isFollowed(r, settings.follow)}
               onChange={(on) => update({ follow: { ...settings.follow, [r.repo]: on } })}
             >
-              {r.repo.split("/")[1]}
+              {r.repo}
             </Toggle>
           ))}
           {found.length === 0 && <p className="hint">No repo matches “{search}”.</p>}

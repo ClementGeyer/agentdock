@@ -10,6 +10,8 @@ import { markLabel } from "./words";
 
 interface Props {
   project: Project;
+  /** Its name on screen, with the owner when another project has the same name. */
+  label: string;
   color: ProjectColor | undefined;
   now: number;
   onEdit: () => void;
@@ -26,17 +28,17 @@ function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
 }
 
 /** A project and its tasks, in one block with its own color. */
-export function ProjectSection({ project, color, now, onEdit }: Props) {
+export function ProjectSection({ project, label, color, now, onEdit }: Props) {
   const [queueOpen, setQueueOpen] = useState(false);
   const { active, queued, done } = fold(project, now);
 
   return (
-    <section className="project" aria-label={project.name} data-color={color}>
+    <section className="project" aria-label={label} data-color={color}>
       <div className="project-band">
         <button type="button" className="project-name" onClick={() => openLink(project.url)}>
-          {project.name}
+          {label}
         </button>
-        <Crayon project={project.name} onClick={onEdit} />
+        <Crayon project={label} onClick={onEdit} />
         <DoneToday project={project} now={now} />
       </div>
       {active.map((item) => (

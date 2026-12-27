@@ -39,6 +39,7 @@ const draw = (data: Parameters<typeof repo>[0] = PROJECT, now = NOW) =>
     root.render(
       createElement(ProjectSection, {
         project: buildProject(repo(data), NOW),
+        label: "app",
         color: undefined,
         now,
         onEdit,

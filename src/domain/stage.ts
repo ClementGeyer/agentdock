@@ -12,11 +12,14 @@ const isRecent = (at: string | null, now: number) => at !== null && now - Date.p
 /** Claude's coding workflow, not its review or auto-merge ones. Skipped runs are comments that did not call Claude. */
 const isCodingRun = (run: RawRun) => /^claude( code)?$/i.test(run.name) && run.conclusion !== "skipped";
 
+/** The branches of the AI agents, with the number of the issue when they name one. */
+const AGENT_BRANCH = /^(?:claude|codex|copilot|cursor|devin)\/(?:issue-(\d+)-)?/;
+
 /** Issues a pull request belongs to. GitHub only links them when the PR targets the default branch. */
 export function linkedIssues(pull: RawPull): number[] {
   const numbers = new Set(pull.closingIssuesReferences.nodes.map((n) => n.number));
-  const branch = /^claude\/issue-(\d+)-/.exec(pull.headRefName);
-  if (branch) numbers.add(Number(branch[1]));
+  const named = AGENT_BRANCH.exec(pull.headRefName)?.[1];
+  if (named) numbers.add(Number(named));
   for (const match of pull.body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi)) {
     numbers.add(Number(match[1]));
   }
@@ -70,7 +73,7 @@ function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): Sta
     return at("coding", "Fixing the PR", null, run.run_started_at ?? run.created_at);
   }
   if (pull.isDraft) {
-    return pull.headRefName.startsWith("claude/")
+    return AGENT_BRANCH.test(pull.headRefName)
       ? at("attention", "Draft, waiting for you")
       : at("review", "Draft");
   }
@@ -248,6 +251,17 @@ export function buildProject(data: RepoData, now: number): Project {
     backlog: items.filter((i) => i.stage === "backlog").length,
     lastWorkAt: lastWorkAt(data),
   };
+}
+
+/** What each project is called on screen, by repo: its name, with the owner only when another owner's has the same. */
+export function projectLabels(projects: Project[]): Map<string, string> {
+  const sameName = (a: Project, b: Project) => a.name.toLowerCase() === b.name.toLowerCase();
+  return new Map(
+    projects.map((p) => {
+      const shared = projects.some((other) => other.repo !== p.repo && sameName(other, p));
+      return [p.repo, shared ? p.repo : p.name];
+    }),
+  );
 }
 
 const URGENCY: Stage[] = ["attention", "coding", "review", "queued", "merged"];
