@@ -44,7 +44,7 @@ export const startCheck = ({ latest }: Checked, running: string, now: number): C
   latest: latest && isNewer(latest, running) ? latest : null,
 });
 
-/** What can be said without asking GitHub. "Up to date" is only believed until the next check is due. */
+/** What can be said without asking GitHub. "current" is only believed until the next check is due. */
 export function known({ at, latest }: Checked, running: string, now: number): UpdateState {
   if (latest && isNewer(latest, running)) return { step: "available", version: latest };
   return { step: latest && !isCheckDue(at, now) ? "current" : "unknown" };
@@ -62,17 +62,22 @@ export interface UpdateRow {
   action?: { label: string; does: "check" | "install" };
 }
 
-/** What the settings say next to the version: words or a button, never both. */
-export function updateRow(state: UpdateState): UpdateRow {
+const CHECK: UpdateRow = { action: { label: "Check for updates", does: "check" } };
+
+/**
+ * What the settings say next to the version: words or a button, never both.
+ * "Up to date" only answers a check asked by hand. Otherwise there is always a way to check again.
+ */
+export function updateRow(state: UpdateState, asked = false): UpdateRow {
   switch (state.step) {
     case "off":
       return {};
     case "unknown":
-      return { action: { label: "Check for updates", does: "check" } };
+      return CHECK;
     case "checking":
       return { words: "Checking for updates" };
     case "current":
-      return { words: "Up to date" };
+      return asked ? { words: "Up to date" } : CHECK;
     case "available":
       return {
         hint: state.failed ? "The update did not install" : "agentdock restarts by itself",
