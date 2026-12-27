@@ -20,7 +20,7 @@ Tauri 2, React, TypeScript, Vite, Rust. Not Next.js or Vercel: a website cannot 
 - One line per issue, followed from creation to merge: the story matters, not raw workflow runs.
 - A thin bar on the right edge that opens on hover, and can be pinned.
 - Repos with the `ready`, `in-progress` and `blocked` labels are followed automatically.
-- View only: the app never writes to GitHub.
+- View only: background GitHub polling is read-only and the app never writes to GitHub on its own. The only exception is the in-app feedback form, approved by Clément: when the user submits it, the app runs `gh issue create` to `ClementGeyer/agentdock`.
 - Uses the existing `gh` login. No server, so data refreshes by polling.
 
 ## What I do not want
