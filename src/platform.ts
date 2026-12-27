@@ -1,3 +1,4 @@
+import { getIdentifier } from "@tauri-apps/api/app";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { availableMonitors } from "@tauri-apps/api/window";
@@ -8,9 +9,15 @@ import type { Position } from "./domain/position";
 /** False in a normal browser, where the dock runs on sample data for design work. */
 export const inApp = isTauri();
 
+/** True in `agentdock Dev`, whose identifier ends in `.dev`, like `is_dev` in `lib.rs`. A browser has no identifier:
+    there it is true under `npm run dev`. */
+export const isDevBuild = async () =>
+  inApp ? (await getIdentifier()).endsWith(".dev") : import.meta.env.DEV;
+
 /** Sizes include the outline. */
 export interface DockLayout {
   screen: number | null;
+  /** Null is the default place of the build, which Rust knows by itself. */
   position: Position | null;
   open: boolean;
   barWidth: number;

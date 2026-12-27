@@ -4,6 +4,7 @@ import { colorNewProjects } from "./domain/identity";
 import { tally } from "./domain/tally";
 import { onAppEvent, setDockLayout } from "./platform";
 import { useSettings } from "./state/settings";
+import { useDevBuild } from "./state/useDevBuild";
 import { useDock } from "./state/useDock";
 import { useNotifications } from "./state/useNotifications";
 import { useUpdater } from "./state/useUpdater";
@@ -27,6 +28,7 @@ function useNow(active: boolean) {
 
 export function App() {
   const [settings, update] = useSettings();
+  const dev = useDevBuild();
   const dock = useDock(settings);
   const updater = useUpdater(!dock.sample);
   const unpin = useCallback(() => update({ pinned: false }), [update]);
@@ -47,7 +49,7 @@ export function App() {
   const bar = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const height = useRef<number | null>(null);
-  const { up, pivot, shown } = usePlacement(settings.position);
+  const { up, pivot, shown } = usePlacement(settings.position, dev);
 
   // The page draws the bar and the panel at their real sizes, and Rust needs them to follow the pointer.
   useLayoutEffect(() => {
@@ -99,6 +101,7 @@ export function App() {
           marks={marks}
           open={open}
           now={now}
+          dev={dev}
           settings={settings}
           updater={updater}
           update={update}

@@ -3,6 +3,11 @@ mod feedback;
 mod github;
 mod tray;
 
+/// Whether this is `agentdock Dev`, the build of `tauri.dev.conf.json`. `isDevBuild` in `platform.ts` does the same.
+fn is_dev(identifier: &str) -> bool {
+    identifier.ends_with(".dev")
+}
+
 pub fn run() {
     let builder = tauri::Builder::default()
         // Starting the app again opens the one that is already running.
@@ -34,4 +39,21 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("agentdock could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_dev;
+
+    #[test]
+    fn only_the_identifier_of_the_dev_build_is_a_dev_one() {
+        for (config, dev) in [
+            (include_str!("../tauri.conf.json"), false),
+            (include_str!("../tauri.dev.conf.json"), true),
+        ] {
+            let config: serde_json::Value = serde_json::from_str(config).unwrap();
+            let identifier = config["identifier"].as_str().unwrap();
+            assert_eq!(is_dev(identifier), dev, "{identifier}");
+        }
+    }
 }

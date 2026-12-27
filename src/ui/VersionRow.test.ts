@@ -18,6 +18,7 @@ const row = (state: UpdateState) => {
   const html = renderToStaticMarkup(
     createElement(SettingsView, {
       settings: DEFAULTS,
+      dev: false,
       followed: 0,
       updater: { version: "1.0.0", state, check: () => {}, install: () => {} },
       update: () => {},

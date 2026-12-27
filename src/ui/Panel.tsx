@@ -32,6 +32,8 @@ interface Props {
   marks: Tally[];
   open: boolean;
   now: number;
+  /** Says so in the header, on every page. */
+  dev: boolean;
   settings: Settings;
   updater: Updater;
   update: (change: Partial<Settings>) => void;
@@ -39,7 +41,7 @@ interface Props {
   setView: (view: View) => void;
 }
 
-export function Panel({ ref, dock, marks, open, now, settings, updater, update, view, setView }: Props) {
+export function Panel({ ref, dock, marks, open, now, dev, settings, updater, update, view, setView }: Props) {
   const { projects, error } = dock;
   const { colors } = settings;
   // Falls back to the list when the project is gone.
@@ -131,6 +133,7 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
             {dock.sample && <span className="sample">Sample data</span>}
           </div>
         )}
+        {dev && <span className="dev-badge">DEV</span>}
         <Tooltip label={settings.pinned ? "Close when the pointer leaves" : "Keep open"}>
           <button
             type="button"
@@ -159,6 +162,7 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
         {view === "settings" && (
           <SettingsView
             settings={settings}
+            dev={dev}
             followed={dock.repos.filter((r) => isFollowed(r, settings.follow)).length}
             updater={updater}
             update={update}

@@ -70,6 +70,8 @@ The closed bar and the top of the panel sum everything up in four states at most
 
 Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `styles.test.ts` checks it. The empty corners of the small screen in the settings are quieter on purpose: the chosen one is solid, and named in words next to it. No glow, no shadow.
 
+The tray icon is the logo in black. `agentdock Dev` adds a small violet dot, `#8B5CF6`, in its bottom right corner: no state has that color.
+
 ## Layout & responsive
 
 Collapsed: a Dynamic Island bar, at the bottom right by default: 12 px from the edge of the screen and 12 px above the taskbar, where it never covers the tabs of a browser. It floats, so its outline runs all the way around.
@@ -84,7 +86,7 @@ The bar stays where the settings put it: one of the four corners, always 12 px i
 | Position | The panel |
 | --- | --- |
 | Bottom right, by default | Grows upward from the bottom edge of the bar, shares its right edge |
-| Bottom left | Grows upward, shares the left edge |
+| Bottom left, by default in `agentdock Dev` | Grows upward, shares the left edge |
 | Top right | Grows downward from the top edge of the bar, shares its right edge |
 | Top left | Grows downward, shares the left edge |
 
@@ -92,7 +94,7 @@ What the bar shares with the panel stays still when an active capsule gets wider
 
 Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is, and follows it at every frame when a drawer opens or closes: never an empty space under the last row. From top to bottom:
 
-- A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
+- A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber. `agentdock Dev` has a `DEV` badge left of the pin, on every page: a small outlined pill in `--muted`, without a color.
 - One block per busy project. The colored header of each busy project shows the crayon right after the name, on hover or keyboard focus, and, flush with its right edge, the relative time since the last real work in small, subtle text, and no separate timestamp line sits at the bottom of the block. When they do not all fit, the list scrolls under the header, with a thin dark scrollbar. Tasks never shrink to make room.
 - "3 asleep", then one compact card per asleep project, styled like the active project header: tinted project-colored header bar background, project-colored name, and a subtle rounded card border. Each card shows the crescent, the name, and the crayon right after it on hover or keyboard focus, with no "Asleep" text on the right and no colored dot. A card header never wraps, a long name is cut. Flush with the right edge of its colored header, the card shows the relative time since the last real work in small, subtle text, such as "12m ago", "3h ago" or "2d ago", or "No agent runs yet" when none is in the fetched window. An asleep card is that single header row: nothing sits under it.
 

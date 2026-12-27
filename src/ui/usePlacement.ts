@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Position } from "../domain/position";
+import { PLACES, type Position, placeName } from "../domain/position";
 import { inApp, onAppEvent } from "../platform";
 
 interface Placement {
@@ -12,12 +12,13 @@ interface Placement {
 }
 
 /** In a browser there is no screen to be placed on: the dock only opens in the right direction. */
-export function previewPlacement(position: Position | null): Placement {
-  return { up: position?.anchor !== "top", pivot: position?.align === "left" ? 0 : 1, shown: true };
+export function previewPlacement(position: Position | null, dev: boolean): Placement {
+  const { anchor, align } = PLACES[placeName(position, dev)];
+  return { up: anchor === "bottom", pivot: align === "left" ? 0 : 1, shown: true };
 }
 
 /** Where the dock is in its window. Only Rust knows, because it depends on the screen. */
-export function usePlacement(position: Position | null) {
+export function usePlacement(position: Position | null, dev: boolean) {
   const [placement, setPlacement] = useState<Placement>({ up: true, pivot: 1, shown: false });
   useEffect(
     () =>
@@ -29,5 +30,5 @@ export function usePlacement(position: Position | null) {
       ),
     [],
   );
-  return inApp ? placement : previewPlacement(position);
+  return inApp ? placement : previewPlacement(position, dev);
 }
