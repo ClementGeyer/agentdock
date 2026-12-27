@@ -751,6 +751,10 @@ header > .icon:first-child {
 
 .empty {
   padding: 18px 16px;
+}
+
+.empty p {
+  margin-bottom: 12px;
   color: var(--muted);
 }
 

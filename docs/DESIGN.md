@@ -98,11 +98,13 @@ Open: a panel 396 px wide with its outline and 18 px round at all four corners, 
 
 On every active task line, however many run, the AI, its model and, when configured, its effort (`Claude Opus 5.6 · xhigh`) sit on their own line under the progress track, in 11 px `--faint`, so the status and the current step keep the width of their row, next to the step count and the reference. Without an AI, that line is not there.
 
+No repo followed: "No repositories followed yet. Pick the GitHub repos you want to watch." in `--muted`, and under it a "Pick repositories" button that opens Followed repos. It never talks about labels.
+
 Text stays readable at 100% to 200% Windows scaling.
 
 ### Settings
 
-Settings and Followed repos, which opens from Settings, each size to their own compact natural content height, independent of the height of the work view (even when a drawer there is expanded). There is never an empty gap above the version row. When the content is taller than the room there is, the rows scroll inside, under the header. Returning to the work view restores its live content height. The page of a project has its own height.
+Settings and Followed repos, which opens from Settings or from the empty panel, each size to their own compact natural content height, independent of the height of the work view (even when a drawer there is expanded). There is never an empty gap above the version row. When the content is taller than the room there is, the rows scroll inside, under the header. Returning to the work view restores its live content height. The page of a project has its own height.
 
 The header has Back, "Settings" and Pin, at the same 52 px. Then one row per setting, with a hairline between them:
 

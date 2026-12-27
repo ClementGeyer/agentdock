@@ -59,10 +59,12 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
     }
     if (projects.length === 0) {
       return (
-        <p className="empty">
-          No project to follow yet. Repos with the labels ready, in-progress and blocked appear here by
-          themselves. You can also pick repos in the settings.
-        </p>
+        <div className="empty">
+          <p>No repositories followed yet. Pick the GitHub repos you want to watch.</p>
+          <button type="button" className="button" onClick={() => setView("repos")}>
+            Pick repositories
+          </button>
+        </div>
       );
     }
     return (
