@@ -14,3 +14,4 @@ Read `docs/ARCHITECTURE.md` before touching code and `docs/DESIGN.md` before tou
 - Run `npm run lint`, `npm test` and `npm run build`, plus `cargo clippy` and `cargo test` in `src-tauri/` when Rust changes.
 - Add tests for the behavior you change. Stage logic lives in pure functions so it can be tested without GitHub.
 - Update `docs/ARCHITECTURE.md` in the same PR as the code.
+- Bump the patch version by 1 (`1.0.X` -> `1.0.X+1`) in every PR merged into `debug` (keep `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, and `src-tauri/Cargo.lock` in sync; `src-tauri/tauri.conf.json` already reads `../package.json`). Only bump the minor version (`1.0.X` -> `1.1.0`) when an issue explicitly asks for it.
