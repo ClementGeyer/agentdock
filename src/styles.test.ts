@@ -12,17 +12,28 @@ const color = (token: string) => {
   return hex;
 };
 
-/** Contrast between two colors, as WCAG counts it. */
-function contrast(a: string, b: string) {
-  const light = (hex: string) => {
-    const [r = 0, g = 0, blue = 0] = [0, 2, 4]
-      .map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
-      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * blue + 0.05;
-  };
-  const [x, y] = [light(color(a)), light(color(b))];
-  return Math.max(x, y) / Math.min(x, y);
+/** How bright a token is, from 0 to 1. */
+function light(token: string) {
+  const hex = color(token);
+  const [r = 0, g = 0, blue = 0] = [0, 2, 4]
+    .map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * blue;
 }
+
+/** The same for an oklch color: the Y of its XYZ. */
+function lightOklch(lightness: number, chroma: number, hue: number) {
+  const a = chroma * Math.cos((hue * Math.PI) / 180);
+  const b = chroma * Math.sin((hue * Math.PI) / 180);
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return -0.0405801784 * l + 1.1122568696 * m - 0.0716766787 * s;
+}
+
+/** Contrast between two brightnesses, as WCAG counts it. */
+const ratio = (x: number, y: number) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+const contrast = (a: string, b: string) => ratio(light(a), light(b));
 
 const SURFACES = ["surface", "block", "sunken", "raised", "pill"];
 
@@ -142,6 +153,40 @@ test("an asleep project has the outline and the band of a busy one", () => {
   expect(rule(":is(.project-band, .asleep-row):hover .crayon,\n.crayon:focus-visible")).toContain(
     "opacity: 1;",
   );
+});
+
+test("the band of an asleep project is its whole card, round at all four corners like it", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule(".project,\n.asleep-row")).toContain("border-radius: 10px;");
+  expect(rule(".project-band")).toContain("border-radius: 9px 9px 0 0;");
+  expect(rule(".asleep-row .project-band")).toContain("border-radius: 9px;");
+  expect(rule(".asleep-row")).not.toContain("padding");
+});
+
+test("on the band, only the name gets shorter, and the crayon keeps its place while hidden", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule(".project-name")).toMatch(
+    /flex: 1;\s+min-width: 0;\s+overflow: hidden;\s+text-overflow: ellipsis;/,
+  );
+  expect(rule(".done-today")).toContain("flex: none;");
+  expect(rule(".done-today")).toContain("white-space: nowrap;");
+  expect(rule(".crayon")).toMatch(/flex: none;[^}]*width: 34px;[^}]*opacity: 0;/);
+  expect(rule(".crayon")).not.toMatch(/display: none|visibility/);
+});
+
+test("the time on the band can be read on every project color", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  const token = /color: var\(--(\w+)\);/.exec(rule(".done-today") ?? "")?.[1] ?? "";
+  const [, lightness, chroma] =
+    /background: oklch\(([\d.]+) calc\(([\d.]+) \* var\(--chroma, 1\)\) var\(--hue\)\);/.exec(
+      rule(".project-band") ?? "",
+    ) ?? [];
+  const colors = [...css.matchAll(/\[data-color="(\w+)"\] \{\s+--hue: (\d+);(?:\s+--chroma: ([\d.]+);)?/g)];
+  expect(colors).toHaveLength(6);
+  for (const [, name, hue, factor = 1] of colors) {
+    const band = lightOklch(Number(lightness), Number(chroma) * Number(factor), Number(hue));
+    expect(ratio(light(token), band), name).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 test("reduced motion stops every animation and transition, drawers and arrows included", () => {

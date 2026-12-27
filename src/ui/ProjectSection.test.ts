@@ -8,6 +8,7 @@ import { ProjectSection } from "./ProjectSection";
 
 let root: Root;
 let page: HTMLElement;
+const onEdit = vi.fn();
 
 beforeEach(() => {
   // Tells React that `act` is there on purpose.
@@ -19,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   page.remove();
+  onEdit.mockClear();
   vi.restoreAllMocks();
 });
 
@@ -39,7 +41,7 @@ const draw = (data: Parameters<typeof repo>[0] = PROJECT, now = NOW) =>
         project: buildProject(repo(data), NOW),
         color: undefined,
         now,
-        onEdit: () => {},
+        onEdit,
       }),
     ),
   );
@@ -117,35 +119,60 @@ test("an open queue stays open when a task joins it", () => {
   expect(titles(find(".drawer"))).toEqual(["Issue 1", "Issue 2", "Issue 6"]);
 });
 
-test("the time since the last work is a plain line, under what just finished", () => {
+test("the time since the last work is on the band, between the name and the crayon", () => {
+  draw();
+  const time = find(".done-today");
+  expect(time.textContent).toBe("5m ago");
+  expect([...find(".project > .project-band").children].map((part) => part.className)).toEqual([
+    "project-name",
+    "done-today",
+    "crayon",
+  ]);
+  // Nothing to click, and said only once.
+  expect(time.closest("button")).toBeNull();
+  expect(page.querySelectorAll(".done-today")).toHaveLength(1);
+
+  draw(PROJECT, NOW + 30 * 60_000);
+  expect(find(".project-band .done-today").textContent).toBe("35m ago");
+
+  // A minute has not passed yet since Claude started.
+  const openIssues = [issue(1, ["in-progress"], { createdAt: ago(3 * 60) })];
+  draw({ openIssues, runs: [run(1, "Issue 1", { run_started_at: ago(0.5) })] });
+  expect(find(".project-band .done-today").textContent).toBe("just now");
+});
+
+test("the tray holds what just finished and nothing else, and is not there when it would be empty", () => {
   draw();
   const tray = find(".finished");
   expect(titles(tray)).toEqual(["Issue 3"]);
-  const time = find(".done-today");
-  expect(time.textContent).toBe("5m ago");
-  expect(tray.lastElementChild).toBe(time);
-  // Nothing to click: the only button of the tray is the task that just finished.
-  expect(time.closest("button")).toBeNull();
-  expect(tray.querySelectorAll("button")).toHaveLength(1);
-  expect(tray.querySelector("svg:not(.glyph), .drawer, [aria-expanded]")).toBeNull();
+  expect([...tray.children].map((line) => line.className)).toEqual(["item item-done"]);
   // The two tasks finished earlier are not counted.
   expect(page.textContent).not.toMatch(/\+2|done today/);
 
   // Issue 3 finished 5 minutes before NOW, so half an hour later it is not news anymore.
   draw(PROJECT, NOW + 30 * 60_000);
-  expect(titles(find(".finished"))).toEqual([]);
-  expect(find(".done-today").textContent).toBe("35m ago");
+  expect(page.querySelector(".finished")).toBeNull();
+  expect(find(".project").lastElementChild).toBe(find(".drawer"));
+
+  draw({ openIssues: [issue(1, ["in-progress"])] });
+  expect(page.querySelector(".finished")).toBeNull();
+  expect(find(".project").lastElementChild).toBe(find(".item"));
 });
 
-test("a project where nothing is finished still has the time since its last work", () => {
-  const openIssues = [issue(1, ["in-progress"], { createdAt: ago(3 * 60) })];
-  draw({ openIssues });
-  expect(find(".project").lastElementChild).toBe(find(".finished"));
-  expect(find(".finished").textContent).toBe("3h ago");
+test("on the band, the name opens the repo and the crayon only its page", () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  draw();
+  click(".done-today");
+  expect(open).not.toHaveBeenCalled();
+  expect(onEdit).not.toHaveBeenCalled();
 
-  // A minute has not passed yet since Claude started.
-  draw({ openIssues, runs: [run(1, "Issue 1", { run_started_at: ago(0.5) })] });
-  expect(find(".finished").textContent).toBe("just now");
+  click(".crayon");
+  expect(onEdit).toHaveBeenCalledOnce();
+  expect(open).not.toHaveBeenCalled();
+
+  click(".project-name");
+  expect(open).toHaveBeenCalledExactlyOnceWith("https://github.com/o/app", "_blank", expect.anything());
+  expect(onEdit).toHaveBeenCalledOnce();
 });
 
 test("without a queue, there is no empty drawer", () => {
