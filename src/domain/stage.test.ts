@@ -338,6 +338,119 @@ test("merged work stays for a day, on one line", () => {
   expect(items[0]).toMatchObject({ number: 1, stage: "merged", status: "Merged", pull: { number: 2 } });
 });
 
+describe("an open issue whose pull request is merged", () => {
+  const working = issue(1, ["in-progress"]);
+  const mergedPull = (minutes: number, more: Partial<RawPull> = {}) =>
+    pull(2, [], { ...branch, state: "MERGED", mergedAt: ago(minutes), ...more });
+  const over = { status: "completed", conclusion: "success", created_at: ago(40), run_started_at: ago(40) };
+  /** Each line as "number status", in the order of the dock. */
+  const lines = (more: Partial<RepoData>) => build(more).items.map((i) => `${i.number} ${i.status}`);
+
+  test.each([
+    ["its branch", branch],
+    ["the words of its body", { headRefName: "feature", body: "Closes #1" }],
+    ["GitHub", { headRefName: "feature", closingIssuesReferences: { nodes: [{ number: 1 }] } }],
+  ])("is one merged line before a workflow closes it, linked by %s", (_name, link) => {
+    const signatures = { nodes: [{ commit: { message: "x\n\nCo-Authored-By: Claude Sonnet 5.5 <a@b>" } }] };
+    const item = only({
+      openIssues: [working],
+      closedPulls: [mergedPull(0.1, { ...link, signatures })],
+      runs: [run(5, "Issue 1", over)],
+      workflow: "--model claude-opus-5-6 --effort xhigh",
+    });
+    expect(item).toMatchObject({
+      key: "o/app#1",
+      number: 1,
+      title: "Issue 1",
+      url: working.url,
+      stage: "merged",
+      status: "Merged",
+      detail: "into debug",
+      since: ago(0.1),
+      agent: { name: "Claude", model: "Sonnet 5.5", effort: "xhigh" },
+      pull: { number: 2, url: "https://github.com/o/app/pull/2" },
+    });
+  });
+
+  test("the other workflows do not keep it open, even with the title of the issue", () => {
+    const names = ["Auto-merge Claude PRs into debug", "Claude Code Review", "CI"];
+    const runs = names.map((name, i) => run(5 + i, "Issue 1", { name }));
+    expect(lines({ openIssues: [working], closedPulls: [mergedPull(0.1)], runs })).toEqual(["1 Merged"]);
+  });
+
+  test("is one line with several merged pull requests, and one line per issue of a single one", () => {
+    const twice = [mergedPull(90), mergedPull(5, { number: 3 })];
+    expect(only({ openIssues: [working], closedPulls: twice })).toMatchObject({
+      number: 1,
+      pull: { number: 3 },
+    });
+    const both = mergedPull(5, { body: "Closes #1, closes #4" });
+    const openIssues = [working, issue(4, ["in-progress"])];
+    expect(lines({ openIssues, closedPulls: [both] })).toEqual(["1 Merged", "4 Merged"]);
+  });
+
+  test("leaves after a day, like the rest of the merged work", () => {
+    const linesAfter = (minutes: number) =>
+      lines({ openIssues: [working], closedPulls: [mergedPull(minutes)], runs: [] });
+    expect(linesAfter(24 * 60 - 1)).toEqual(["1 Merged"]);
+    expect(linesAfter(24 * 60)).toEqual([]);
+  });
+
+  test("stays open when the pull request was closed without a merge", () => {
+    const closed = mergedPull(5, { state: "CLOSED", mergedAt: null });
+    expect(lines({ openIssues: [working], closedPulls: [closed] })).toEqual(["1 In progress"]);
+    // An older merge still counts behind it.
+    const closedPulls = [{ ...closed, number: 3 }, mergedPull(5)];
+    expect(lines({ openIssues: [working], closedPulls })).toEqual(["1 Merged"]);
+  });
+
+  describe("reopened", () => {
+    const DAYS = 24 * 60;
+    const old = [mergedPull(3 * DAYS)];
+
+    test("shows Claude's new run, whether it waits, works or failed", () => {
+      const status = (r: ReturnType<typeof run>) =>
+        lines({ openIssues: [working], closedPulls: old, runs: [r] });
+      expect(status(queuedRun(5, "Issue 1", 1))).toEqual(["1 Starting"]);
+      expect(status(queuedRun(5, "Issue 1", 3))).toEqual(["1 Waiting for runner"]);
+      expect(status(run(5, "Issue 1"))).toEqual(["1 Coding"]);
+      expect(status(run(5, "Issue 1", { status: "completed", conclusion: "failure" }))).toEqual([
+        "1 Run failed",
+      ]);
+    });
+
+    test("shows the new pull request", () => {
+      const openPulls = [pull(3, [], { headRefName: "claude/issue-1-again" })];
+      expect(only({ openIssues: [working], openPulls, closedPulls: old })).toMatchObject({
+        number: 1,
+        status: "Ready to merge",
+        pull: { number: 3 },
+      });
+    });
+
+    test("keeps its place in the queue", () => {
+      expect(lines({ openIssues: [issue(1, ["ready"])], closedPulls: old })).toEqual(["1 Next"]);
+    });
+
+    test("shows a question asked after the merge, not one from before it", () => {
+      const asked = (minutes: number) => {
+        const nodes = [{ author: { login: "claude" }, body: "Which one?", createdAt: ago(minutes) }];
+        return [issue(1, ["blocked"], { comments: { nodes } })];
+      };
+      expect(only({ openIssues: asked(60), closedPulls: old })).toMatchObject({
+        status: "Blocked",
+        detail: "Which one?",
+      });
+      expect(lines({ openIssues: asked(60), closedPulls: [mergedPull(1)] })).toEqual(["1 Merged"]);
+    });
+
+    test("leaves a recent merge on its own line", () => {
+      const more = { openIssues: [working], closedPulls: [mergedPull(60)], runs: [run(5, "Issue 1")] };
+      expect(lines(more)).toEqual(["1 Coding", "2 Merged"]);
+    });
+  });
+});
+
 test("names the AI while it codes, on its PR and once merged", () => {
   const workflow = "--model claude-opus-5-6";
   const signatures = { nodes: [{ commit: { message: "x\n\nCo-Authored-By: Claude Sonnet 5.5 <a@b>" } }] };

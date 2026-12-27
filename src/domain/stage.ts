@@ -136,6 +136,18 @@ function blockedReason(issue: RawIssue): string | null {
   return text.length > 140 ? `${text.slice(0, 139).trimEnd()}…` : text || null;
 }
 
+/**
+ * Is there work on an open issue that its merged pull request did not finish? `run` is Claude's last run on the issue.
+ * A merge leaves the "in-progress" label, so that one says nothing. "ready" does: the queue will start the issue again.
+ * "blocked" only counts with a comment after the merge, because merging can be the answer to an older question.
+ */
+function isReopened(issue: RawIssue, run: RawRun | undefined, mergedAt: string): boolean {
+  const afterMerge = (at: string) => Date.parse(at) > Date.parse(mergedAt);
+  if (run && (run.status !== "completed" || afterMerge(queuedAt(run)))) return true;
+  if (hasLabel(issue, "ready")) return true;
+  return hasLabel(issue, "blocked") && (issue.comments?.nodes ?? []).some((c) => afterMerge(c.createdAt));
+}
+
 export function buildProject(data: RepoData, now: number): Project {
   const runs = [...data.runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const codingRuns = runs.filter(isCodingRun);
@@ -165,10 +177,12 @@ export function buildProject(data: RepoData, now: number): Project {
     agent?.name === started.name ? { ...agent, effort: started.effort } : agent;
 
   const claimed = new Set<number>();
+  const linkedTo = (issue: RawIssue, pulls: RawPull[]) =>
+    pulls.filter((p) => linkedIssues(p).includes(issue.number)).sort((a, b) => b.number - a.number);
   const pullFor = (issue: RawIssue, pulls: RawPull[]) => {
-    const linked = pulls.filter((p) => linkedIssues(p).includes(issue.number));
+    const linked = linkedTo(issue, pulls);
     for (const p of linked) claimed.add(p.number);
-    return linked.sort((a, b) => b.number - a.number)[0];
+    return linked[0];
   };
 
   const base = (source: RawIssue | RawPull) => ({
@@ -185,11 +199,31 @@ export function buildProject(data: RepoData, now: number): Project {
     runUrl: null as string | null,
   });
 
+  /** Merged work, under the number and title of its issue when it has one. */
+  const mergedItem = (source: RawIssue | RawPull, pull: RawPull, since: string): Item => ({
+    ...base(source),
+    stage: "merged",
+    status: "Merged",
+    detail: `into ${pull.baseRefName}`,
+    since,
+    agent: withEffort(pullAgent(pull)),
+    pull: { number: pull.number, url: pull.url },
+  });
+
   const items: Item[] = [];
+  const mergedPulls = data.closedPulls.filter((p) => p.mergedAt !== null);
 
   for (const issue of data.openIssues) {
     const pull = pullFor(issue, data.openPulls);
     const { issueRun, live, stuck } = runsOf(pull, issue);
+    // After a merge into another branch than the default one, the issue stays open until a workflow closes it.
+    const merged = pull ? [] : linkedTo(issue, mergedPulls);
+    const [newest] = merged;
+    if (newest?.mergedAt && !isReopened(issue, live ?? issueRun, newest.mergedAt)) {
+      for (const p of merged) claimed.add(p.number);
+      if (isRecent(newest.mergedAt, now)) items.push(mergedItem(issue, newest, newest.mergedAt));
+      continue;
+    }
     const checks = pull ? checksOf(pull) : [];
     const running = stuck ? undefined : live;
     let usual = pull ? pullState(pull, checks, running) : issueState(issue, live ?? issueRun);
@@ -224,16 +258,12 @@ export function buildProject(data: RepoData, now: number): Project {
   for (const issue of data.closedIssues) {
     const pull = pullFor(issue, data.closedPulls);
     if (!isRecent(issue.closedAt, now)) continue;
-    const merged = pull?.mergedAt ? pull : undefined;
-    items.push({
-      ...base(issue),
-      stage: "merged",
-      status: merged ? "Merged" : "Closed",
-      detail: merged ? `into ${merged.baseRefName}` : null,
-      since: issue.closedAt ?? issue.updatedAt,
-      agent: merged ? withEffort(pullAgent(merged)) : null,
-      pull: merged ? { number: merged.number, url: merged.url } : null,
-    });
+    const since = issue.closedAt ?? issue.updatedAt;
+    items.push(
+      pull?.mergedAt
+        ? mergedItem(issue, pull, since)
+        : { ...base(issue), stage: "merged", status: "Closed", detail: null, since },
+    );
   }
 
   for (const pull of [...data.openPulls, ...data.closedPulls]) {
@@ -253,16 +283,7 @@ export function buildProject(data: RepoData, now: number): Project {
         pull: self,
       });
     } else if (pull.mergedAt && isRecent(pull.mergedAt, now)) {
-      const detail = `into ${pull.baseRefName}`;
-      items.push({
-        ...base(pull),
-        stage: "merged",
-        status: "Merged",
-        detail,
-        since: pull.mergedAt,
-        agent: withEffort(pullAgent(pull)),
-        pull: self,
-      });
+      items.push(mergedItem(pull, pull, pull.mergedAt));
     }
   }
 
