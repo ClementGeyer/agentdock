@@ -163,15 +163,25 @@ test("the band of an asleep project is its whole card, round at all four corners
   expect(rule(".asleep-row")).not.toContain("padding");
 });
 
-test("on the band, only the name gets shorter, and the crayon keeps its place while hidden", () => {
+test("on the band, only the name gets shorter, and the crayon keeps its place next to it while hidden", () => {
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  // A name that grows would push the crayon away from its words.
   expect(rule(".project-name")).toMatch(
-    /flex: 1;\s+min-width: 0;\s+overflow: hidden;\s+text-overflow: ellipsis;/,
+    /flex: 0 1 auto;\s+min-width: 0;\s+overflow: hidden;\s+text-overflow: ellipsis;/,
   );
   expect(rule(".done-today")).toContain("flex: none;");
   expect(rule(".done-today")).toContain("white-space: nowrap;");
-  expect(rule(".crayon")).toMatch(/flex: none;[^}]*width: 34px;[^}]*opacity: 0;/);
+  expect(rule(".crayon")).toMatch(/flex: none;[^}]*width: 24px;[^}]*opacity: 0;/);
   expect(rule(".crayon")).not.toMatch(/display: none|visibility/);
+});
+
+test("the time ends the band, as far from its right edge as the name is from the left one", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule(".done-today")).toContain("margin-inline-start: auto;");
+  const right = /padding-inline: \w+ (\w+);/.exec(rule(".done-today") ?? "")?.[1];
+  const left = /padding: \w+ \w+ \w+ (\w+);/.exec(rule(".project-name") ?? "")?.[1];
+  expect(right).toBe("12px");
+  expect(left).toBe(right);
 });
 
 test("the time on the band can be read on every project color", () => {

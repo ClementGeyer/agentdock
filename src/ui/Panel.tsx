@@ -86,8 +86,8 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
                   <button type="button" className="project-name" onClick={() => openLink(p.url)}>
                     {p.name}
                   </button>
-                  <DoneToday project={p} now={now} />
                   <Crayon project={p.name} onClick={() => setView({ project: p.repo })} />
+                  <DoneToday project={p} now={now} />
                 </div>
               </div>
             ))}

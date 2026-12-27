@@ -443,13 +443,14 @@ header > .icon:first-child {
   border-radius: 9px 9px 0 0;
 }
 
+/* As wide as its words, so that the crayon comes right after them. The only part of the band that shrinks. */
 .project-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 6px 12px;
+  padding: 6px 4px 6px 12px;
   font-weight: 600;
   color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
 }
@@ -458,22 +459,25 @@ header > .icon:first-child {
   color: var(--text);
 }
 
-/* The time since the last work, between the name and the crayon. It keeps its width: a long name is cut instead. It
-   opens nothing, so nothing changes under the pointer. On the band, --faint would be too dim. */
+/* The time since the last work, against the right edge of the band. It keeps its width: a long name is cut instead.
+   It opens nothing, so nothing changes under the pointer. On the band, --faint would be too dim. */
 .done-today {
   flex: none;
   align-self: center;
+  margin-inline-start: auto;
+  padding-inline: 4px 12px;
   font-size: 11.5px;
   white-space: nowrap;
   color: var(--muted);
 }
 
-/* Opens the page of a project. Hidden until the pointer is on its row, but always there for the keyboard. */
+/* Opens the page of a project, right after its name. Hidden until the pointer is on its row, but always there for the
+   keyboard. It keeps its width while hidden, so nothing moves when it shows. */
 .crayon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
+  width: 24px;
   color: oklch(0.88 calc(0.07 * var(--chroma, 1)) var(--hue));
   opacity: 0;
 }

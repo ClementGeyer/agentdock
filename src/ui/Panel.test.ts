@@ -163,10 +163,10 @@ test("an asleep project says when it was last worked on, however long ago, but n
   for (const card of cards) {
     // The band is the whole card: nothing under it.
     expect([...card.children].map((part) => part.className)).toEqual(["project-band"]);
-    // The time is on the right of the name, before the crayon, with nothing to open.
+    // The crayon is right after the name, and the time is at the end, with nothing to open.
     const parts = [...(card.firstElementChild?.children ?? [])];
     expect(parts[0]?.outerHTML).toBe(svg(AsleepIcon, 14));
-    expect(parts.slice(1).map((part) => part.className)).toEqual(["project-name", "done-today", "crayon"]);
+    expect(parts.slice(1).map((part) => part.className)).toEqual(["project-name", "crayon", "done-today"]);
     expect(card.querySelector("button .done-today, .done-today button")).toBeNull();
   }
   expect(html).not.toMatch(/class="(drawer|counter|item)|aria-expanded/);
@@ -181,6 +181,10 @@ test("on an asleep card, the name opens the repo and the crayon only its page", 
   act(() => root.render(panel(ASLEEP, false, false, "work", setView)));
   const click = (selector: string) =>
     act(() => place.querySelector<HTMLElement>(`.asleep-row ${selector}`)?.click());
+
+  click(".done-today");
+  expect(open).not.toHaveBeenCalled();
+  expect(setView).not.toHaveBeenCalled();
 
   click(".crayon");
   expect(setView).toHaveBeenCalledExactlyOnceWith({ project: "o/sample-portfolio" });
