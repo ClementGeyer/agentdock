@@ -47,9 +47,25 @@ export interface RawPull {
   commits?: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: RawCheck[] } } | null } }[] };
 }
 
+export interface RawStep {
+  name: string;
+  /** Stays "in_progress" when the runner went away, even though the job is completed. */
+  status: string;
+  conclusion: string | null;
+}
+
+/** A job of a workflow run, from the REST API. */
+export interface RawJob {
+  conclusion: string | null;
+  run_attempt: number;
+  steps?: RawStep[];
+}
+
 /** A workflow run, from the REST API. */
 export interface RawRun {
   id: number;
+  /** 1, then one more for each rerun, which keeps the `id`. */
+  run_attempt: number;
   name: string;
   display_title: string;
   head_branch: string | null;
@@ -61,6 +77,8 @@ export interface RawRun {
   run_started_at: string | null;
   updated_at: string;
   html_url: string;
+  /** Added by `fetchLive` to the runs of `failedRuns`, and to no other. Null when GitHub did not answer. */
+  jobs?: RawJob[] | null;
 }
 
 export interface RepoData {

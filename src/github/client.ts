@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+import { failedRuns } from "../domain/stage";
 import { DISCOVER, liveQuery } from "./queries";
 import type { RateLimit } from "./schedule";
-import type { RawIssue, RawPull, RawRun, RepoData } from "./types";
+import type { RawIssue, RawJob, RawPull, RawRun, RepoData } from "./types";
 
 export type ErrorKind = "ghMissing" | "signedOut" | "offline" | "rateLimited" | "github";
 
@@ -55,6 +56,15 @@ interface LiveRepo {
   closedPulls: { nodes: RawPull[] };
 }
 
+/** Gives the failed runs their jobs, to say why they failed. Without an answer, the line only says less. */
+async function addJobs(data: RepoData) {
+  const ask = async (run: RawRun) => {
+    const about = { repo: data.repo, runId: run.id };
+    run.jobs = await invoke<RawJob[] | null>("github_run_jobs", about).catch(() => null);
+  };
+  await Promise.all(failedRuns(data).map(ask));
+}
+
 export async function fetchLive(repos: string[]): Promise<{ data: RepoData[]; rate: RateLimit | null }> {
   if (repos.length === 0) return { data: [], rate: null };
   const [answer, runs] = await Promise.all([
@@ -78,5 +88,6 @@ export async function fetchLive(repos: string[]): Promise<{ data: RepoData[]; ra
       },
     ];
   });
+  await Promise.all(data.map(addJobs));
   return { data, rate: answer.rateLimit };
 }

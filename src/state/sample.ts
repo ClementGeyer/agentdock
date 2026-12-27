@@ -72,6 +72,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
   });
   const coding = (repo: string, id: number, title: string, startedAtIso: string): RawRun => ({
     id,
+    run_attempt: 1,
     name: "Claude Code",
     display_title: title,
     head_branch: "debug",

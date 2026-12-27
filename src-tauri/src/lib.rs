@@ -34,6 +34,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             github::github_query,
             github::github_runs,
+            github::github_run_jobs,
             feedback::submit_feedback,
             dock::dock_layout
         ])

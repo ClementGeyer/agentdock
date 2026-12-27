@@ -1,4 +1,4 @@
-import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
+import type { RawCheck, RawIssue, RawJob, RawPull, RawRun, RawStep, RepoData } from "../github/types";
 
 /** Builders shared by the tests. */
 export const NOW = Date.parse("2026-12-23T12:00:00Z");
@@ -46,6 +46,7 @@ export const pull = (number: number, checks: RawCheck[] = [], more: Partial<RawP
 
 export const run = (id: number, title: string, more: Partial<RawRun> = {}): RawRun => ({
   id,
+  run_attempt: 1,
   name: "Claude Code",
   display_title: title,
   head_branch: "debug",
@@ -56,6 +57,19 @@ export const run = (id: number, title: string, more: Partial<RawRun> = {}): RawR
   run_started_at: ago(6),
   updated_at: ago(1),
   html_url: `https://github.com/o/app/actions/runs/${id}`,
+  ...more,
+});
+
+export const step = (name: string, conclusion: string | null, status = "completed"): RawStep => ({
+  name,
+  status,
+  conclusion,
+});
+
+export const job = (conclusion: string, steps: RawStep[], more: Partial<RawJob> = {}): RawJob => ({
+  conclusion,
+  run_attempt: 1,
+  steps,
   ...more,
 });
 

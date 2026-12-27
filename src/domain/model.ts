@@ -42,7 +42,7 @@ export interface Item {
   progress: Progress | null;
   pull: { number: number; url: string } | null;
   checks: Check[];
-  /** The run behind the state: Claude's while it codes, the queued one when it waits for a runner. */
+  /** The run behind the state: Claude's while it codes or when it failed, the queued one when it waits for a runner. */
   runUrl: string | null;
 }
 
