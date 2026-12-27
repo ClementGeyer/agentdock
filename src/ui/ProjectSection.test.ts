@@ -112,7 +112,7 @@ test("a queued task has its title and number, and opens its issue", () => {
   );
 });
 
-test("a task that waits for a runner says so and opens the run, any other its pull request or issue", () => {
+test("a task whose run waits for a runner or failed says so and opens the run, any other its pull request or issue", () => {
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   const opened = () => {
     click(".item");
@@ -127,8 +127,13 @@ test("a task that waits for a runner says so and opens the run, any other its pu
 
   draw({ openPulls, runs: [{ ...stuck, status: "in_progress" }] });
   expect(opened()).toBe("https://github.com/o/app/pull/2");
+  // A failed run has the logs that say why.
+  const openIssues = [issue(1, ["in-progress"])];
+  draw({ openIssues, runs: [run(8, "Issue 1", { status: "completed", conclusion: "failure" })] });
+  expect(find(".item-status").textContent).toBe("Run failedCheck run logs");
+  expect(opened()).toBe("https://github.com/o/app/actions/runs/8");
   // Claude at work has a run too, but the issue says more.
-  draw({ openIssues: [issue(1, ["in-progress"])], runs: [run(9, "Issue 1")] });
+  draw({ openIssues, runs: [run(9, "Issue 1")] });
   expect(opened()).toBe("https://github.com/o/app/issues/1");
 });
 

@@ -1,4 +1,4 @@
-import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
+import type { RawCheck, RawIssue, RawPull, RawRun, RawStep, RepoData } from "../github/types";
 import { pullAgent, workflowAgent } from "./agent";
 import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
@@ -13,6 +13,21 @@ const isRecent = (at: string | null, now: number) => at !== null && now - Date.p
 
 /** Claude's coding workflow, not its review or auto-merge ones. Skipped runs are comments that did not call Claude. */
 const isCodingRun = (run: RawRun) => /^claude( code)?$/i.test(run.name) && run.conclusion !== "skipped";
+
+const FAILURES = ["failure", "timed_out", "startup_failure", "cancelled"];
+const isFailed = (run: RawRun) => run.status === "completed" && FAILURES.includes(run.conclusion ?? "");
+
+const newestFirst = (runs: RawRun[]) =>
+  [...runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+
+/** Claude's last run on each open issue in progress, when it failed: the only runs whose jobs are worth a request. */
+export function failedRuns(data: RepoData): RawRun[] {
+  const codingRuns = newestFirst(data.runs).filter(isCodingRun);
+  const last = data.openIssues
+    .filter((issue) => hasLabel(issue, "in-progress"))
+    .flatMap((issue) => codingRuns.find((r) => r.display_title === issue.title) ?? []);
+  return [...new Set(last)].filter(isFailed);
+}
 
 /** The branches of the AI agents, with the number of the issue when they name one. */
 const AGENT_BRANCH = /^(?:claude|codex|copilot|cursor|devin)\/(?:issue-(\d+)-)?/;
@@ -113,6 +128,52 @@ function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): Sta
   return at("review", "Ready to merge", `into ${pull.baseRefName}`);
 }
 
+const claudeComments = (issue: RawIssue) =>
+  (issue.comments?.nodes ?? []).filter((c) => /^claude(\[bot\])?$/.test(c.author?.login ?? ""));
+
+/**
+ * Does Claude's last comment since the run started report a limit? The action writes its error above a `---` line.
+ * Under it, or next to a checklist, are Claude's own words, which can talk about a limit that was never reached.
+ */
+function reportsLimit(issue: RawIssue, run: RawRun): boolean {
+  const last = claudeComments(issue).at(-1);
+  if (!last || Date.parse(last.createdAt) < Date.parse(queuedAt(run))) return false;
+  const [report = ""] = last.body.split(/^---\s*$/m);
+  return /\b(usage|rate)[ _]limit|\bcredit balance/i.test(report) && readProgress(report) === null;
+}
+
+/** The warning for a failed run. It only says what GitHub or the action reported, and never guesses a cause. */
+function failedState(run: RawRun, issue: RawIssue): State {
+  const at = (status: string, detail: string): State => ({
+    stage: "attention",
+    status,
+    detail,
+    since: run.updated_at,
+    broken: true,
+    runUrl: run.html_url,
+  });
+  // A rerun keeps the id of the run, so the jobs in memory can be those of an earlier try.
+  const jobs = (run.jobs ?? []).filter((j) => j.run_attempt === run.run_attempt);
+
+  if (run.conclusion === "timed_out") {
+    const stopped = (s: RawStep) =>
+      s.status === "in_progress" || s.conclusion === "timed_out" || s.conclusion === "cancelled";
+    const step = jobs.flatMap((j) => j.steps ?? []).find(stopped);
+    return at("Run timed out", step ? `Timed out at "${step.name}"` : "Timed out");
+  }
+  if (run.conclusion === "cancelled") return at("Run cancelled", "Cancelled");
+  if (run.conclusion === "startup_failure") return at("Run failed", "Workflow failed to start");
+
+  const job = jobs.find((j) => j.conclusion === "failure");
+  const steps = job?.steps ?? [];
+  if (job && (steps.length === 0 || steps.some((s) => s.status === "in_progress"))) {
+    return at("Run failed", "Runner disconnected");
+  }
+  if (reportsLimit(issue, run)) return at("Run failed", "Usage limit reached");
+  const step = steps.find((s) => s.conclusion === "failure");
+  return at("Run failed", step ? `Failed at "${step.name}"` : "Check run logs");
+}
+
 function issueState(issue: RawIssue, run: RawRun | undefined): State {
   if (run && run.status !== "completed") {
     const status = run.status === "in_progress" ? "Coding" : "Starting";
@@ -120,10 +181,7 @@ function issueState(issue: RawIssue, run: RawRun | undefined): State {
   }
   const since = issue.updatedAt;
   if (hasLabel(issue, "in-progress")) {
-    if (run && ["failure", "timed_out", "startup_failure"].includes(run.conclusion ?? "")) {
-      const detail = "Often a usage limit, retried later";
-      return { stage: "attention", status: "Run failed", detail, since: run.updated_at, broken: true };
-    }
+    if (run && isFailed(run)) return failedState(run, issue);
     return { stage: "coding", status: "In progress", detail: null, since };
   }
   if (hasLabel(issue, "ready")) return { stage: "queued", status: "Queued", detail: null, since };
@@ -149,7 +207,7 @@ function isReopened(issue: RawIssue, run: RawRun | undefined, mergedAt: string):
 }
 
 export function buildProject(data: RepoData, now: number): Project {
-  const runs = [...data.runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const runs = newestFirst(data.runs);
   const codingRuns = runs.filter(isCodingRun);
   const stuckRuns = runs.filter((r) => isStuck(r, now));
 
@@ -237,10 +295,7 @@ export function buildProject(data: RepoData, now: number): Project {
       };
     }
     const state = stuck && !blocked && !(pull && usual.broken) ? stuckState(stuck) : usual;
-    const claude = (issue.comments?.nodes ?? []).filter((c) =>
-      /^claude(\[bot\])?$/.test(c.author?.login ?? ""),
-    );
-    const last = claude.at(-1);
+    const last = claudeComments(issue).at(-1);
     items.push({
       ...base(issue),
       runUrl: running?.html_url ?? null,

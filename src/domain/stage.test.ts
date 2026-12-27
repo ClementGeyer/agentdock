@@ -1,7 +1,15 @@
 import { describe, expect, test } from "vitest";
-import type { RawPull, RepoData } from "../github/types";
-import { ago, check, issue, NOW, pull, queuedRun, repo, run } from "./fixtures";
-import { buildProject, leadStage, linkedIssues, projectLabels, readProgress, sortProjects } from "./stage";
+import type { RawJob, RawPull, RawRun, RepoData } from "../github/types";
+import { ago, check, issue, job, NOW, pull, queuedRun, repo, run, step } from "./fixtures";
+import {
+  buildProject,
+  failedRuns,
+  leadStage,
+  linkedIssues,
+  projectLabels,
+  readProgress,
+  sortProjects,
+} from "./stage";
 
 const build = (more: Partial<RepoData>) => buildProject(repo(more), NOW);
 const only = (more: Partial<RepoData>) => {
@@ -49,14 +57,6 @@ describe("an issue without a pull request", () => {
     expect(item).toMatchObject({ stage: "coding", status: "In progress", runUrl: null });
   });
 
-  test("needs attention when Claude's last run failed", () => {
-    const failed = run(1, "Issue 1", { status: "completed", conclusion: "failure" });
-    expect(only({ openIssues: [issue(1, ["in-progress"])], runs: [failed] })).toMatchObject({
-      stage: "attention",
-      status: "Run failed",
-    });
-  });
-
   test("blocked gives the reason from the last comment", () => {
     const body = "Which **payment** provider? See [the brief](https://x.y) <!-- marker -->";
     const comments = { nodes: [{ author: { login: "claude" }, body, createdAt: ago(5) }] };
@@ -70,6 +70,162 @@ describe("an issue without a pull request", () => {
 
   test("unlabelled issues are only counted", () => {
     expect(build({ openIssues: [issue(1)] })).toMatchObject({ items: [], backlog: 1 });
+  });
+});
+
+describe("a failed run", () => {
+  const over = (conclusion: string, more: Partial<RawRun> = {}) =>
+    run(5, "Issue 1", { status: "completed", conclusion, ...more });
+  const by = (login: string, body: string, minutes = 5) => ({
+    author: { login },
+    body,
+    createdAt: ago(minutes),
+  });
+  const lineOf = (failed: RawRun, comments: ReturnType<typeof by>[] = []) =>
+    only({ openIssues: [issue(1, ["in-progress"], { comments: { nodes: comments } })], runs: [failed] });
+  /** The words of the line, with the jobs GitHub gave, if any. */
+  const words = (conclusion: string, jobs?: RawJob[] | null, comments: ReturnType<typeof by>[] = []) => {
+    const { status, detail } = lineOf(over(conclusion, { jobs }), comments);
+    return `${status} / ${detail}`;
+  };
+
+  const setUp = step("Set up job", "success");
+  const claude = "Run Claude Code";
+  const failing = job("failure", [setUp, step(claude, "failure"), step("Post Checkout", "success")]);
+  const dangling = job("failure", [setUp, step(claude, null, "in_progress"), step("Post", null, "pending")]);
+  /** What the action writes when it fails: its error, if it has one, then the text of Claude under a line. */
+  const report = (error: string, own = "- [x] Read the brief\n- [ ] Build") => {
+    const block = error && `\n\n\`\`\`\n${error}\n\`\`\``;
+    return `**Claude encountered an error after 2m 3s** —— [View job](https://x.y)${block}\n\n---\n${own}`;
+  };
+
+  test.each(["failure", "timed_out", "startup_failure", "cancelled"])(
+    "needs attention after a %s, and leads to its run",
+    (conclusion) => {
+      const line = {
+        stage: "attention",
+        broken: true,
+        since: ago(1),
+        runUrl: "https://github.com/o/app/actions/runs/5",
+      };
+      for (const jobs of [undefined, null, [], [failing]]) {
+        expect(lineOf(over(conclusion, { jobs }))).toMatchObject(line);
+      }
+    },
+  );
+
+  test.each<[string, string, RawJob[] | null, string]>([
+    ["a timeout", "timed_out", null, "Run timed out / Timed out"],
+    ["a timeout between two steps", "timed_out", [job("timed_out", [setUp])], "Run timed out / Timed out"],
+    ["a timeout in a step", "timed_out", [dangling], `Run timed out / Timed out at "${claude}"`],
+    [
+      "a timeout in a step that GitHub then cancelled",
+      "timed_out",
+      [job("cancelled", [setUp, step(claude, "cancelled"), step("Post", "skipped")])],
+      `Run timed out / Timed out at "${claude}"`,
+    ],
+    ["a cancellation", "cancelled", [job("cancelled", [])], "Run cancelled / Cancelled"],
+    ["a workflow that did not start", "startup_failure", [], "Run failed / Workflow failed to start"],
+    ["a job without steps", "failure", [job("failure", [])], "Run failed / Runner disconnected"],
+    [
+      "a job without a list of steps",
+      "failure",
+      [job("failure", [], { steps: undefined })],
+      "Run failed / Runner disconnected",
+    ],
+    ["a step that never ended", "failure", [dangling], "Run failed / Runner disconnected"],
+    ["a failing step", "failure", [failing], `Run failed / Failed at "${claude}"`],
+    [
+      "the job that failed among others",
+      "failure",
+      [job("skipped", []), job("success", [setUp]), failing],
+      `Run failed / Failed at "${claude}"`,
+    ],
+    ["no jobs", "failure", null, "Run failed / Check run logs"],
+    ["no failing step", "failure", [job("failure", [setUp])], "Run failed / Check run logs"],
+  ])("%s", (_name, conclusion, jobs, expected) => {
+    expect(words(conclusion, jobs)).toBe(expected);
+  });
+
+  test.each([
+    "Claude AI usage limit reached",
+    "API Error: Rate limit reached",
+    '{"type":"error","error":{"type":"rate_limit_error"}}',
+    "Credit balance is too low",
+  ])("says the usage limit when the action reports it: %s", (error) => {
+    for (const body of [report(error), error]) {
+      for (const login of ["claude", "claude[bot]"]) {
+        expect(words("failure", [failing], [by(login, body)])).toBe("Run failed / Usage limit reached");
+        expect(words("failure", null, [by(login, body)])).toBe("Run failed / Usage limit reached");
+      }
+    }
+    // What GitHub says for sure comes first.
+    const comments = [by("claude", report(error))];
+    expect(words("failure", [dangling], comments)).toBe("Run failed / Runner disconnected");
+    expect(words("timed_out", null, comments)).toBe("Run timed out / Timed out");
+  });
+
+  test("never says the usage limit without that report, nor that the run is retried", () => {
+    const limit = "Usage limit reached";
+    const unproven = [
+      [],
+      [by("claude", report(""))],
+      // Claude's own words, on a task about limits.
+      [by("claude", report("", `The new "${limit}" text\n- [ ] Test the rate limit`))],
+      [by("claude", `### Show "${limit}"\n- [x] Read\n- [ ] Test the rate limit`)],
+      [by("ClementGeyer", limit)],
+      // Of an earlier run, or no longer the last word.
+      [by("claude", report(limit), 7)],
+      [by("claude", report(limit), 5), by("claude", report(""), 4)],
+    ];
+    for (const conclusion of ["failure", "timed_out", "startup_failure", "cancelled"]) {
+      for (const comments of unproven) {
+        for (const jobs of [null, [], [failing], [dangling]]) {
+          expect(words(conclusion, jobs, comments)).not.toMatch(/limit|retried|later/i);
+        }
+      }
+    }
+  });
+
+  test("a rerun is not explained by its earlier try", () => {
+    const rerun = { run_attempt: 2, created_at: ago(90), run_started_at: ago(6) };
+    const old = [by("claude", report("Usage limit reached"), 80)];
+    const reason = (attempt: number) =>
+      lineOf(over("failure", { ...rerun, jobs: [{ ...failing, run_attempt: attempt }] }), old).detail;
+    expect(reason(1)).toBe("Check run logs");
+    expect(reason(2)).toBe(`Failed at "${claude}"`);
+  });
+
+  test("is old news once Claude runs again or a pull request is there", () => {
+    const openIssues = [issue(1, ["in-progress"])];
+    const failed = over("cancelled", { created_at: ago(60) });
+    expect(only({ openIssues, runs: [failed, run(6, "Issue 1")] }).status).toBe("Coding");
+    expect(only({ openIssues, runs: [failed], openPulls: [pull(2, [], branch)] })).toMatchObject({
+      status: "Ready to merge",
+      runUrl: null,
+    });
+  });
+
+  test("is the only one whose jobs are asked, when it is the last on an open issue in progress", () => {
+    const asked = (more: Partial<RepoData>) => failedRuns(repo(more)).map((r) => r.id);
+    const openIssues = [issue(1, ["in-progress"])];
+    for (const conclusion of ["failure", "timed_out", "startup_failure", "cancelled"]) {
+      expect(asked({ openIssues, runs: [over(conclusion)] })).toEqual([5]);
+    }
+    const failed = over("failure", { created_at: ago(60) });
+    for (const healthy of [
+      run(6, "Issue 1"),
+      queuedRun(6, "Issue 1", 1),
+      over("success", { id: 6, created_at: ago(5) }),
+    ]) {
+      expect(asked({ openIssues, runs: [failed, healthy] })).toEqual([]);
+    }
+    expect(asked({ openIssues, runs: [{ ...failed, name: "CI" }] })).toEqual([]);
+    expect(asked({ openIssues: [issue(1, ["ready"])], runs: [failed] })).toEqual([]);
+    expect(asked({ closedIssues: openIssues, runs: [failed] })).toEqual([]);
+    // Two issues with the same title share their runs.
+    const twins = [...openIssues, issue(2, ["in-progress"], { title: "Issue 1" })];
+    expect(asked({ openIssues: twins, runs: [failed] })).toEqual([5]);
   });
 });
 
