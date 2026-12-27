@@ -8,6 +8,7 @@ import type { Settings } from "../state/settings";
 import { isFollowed, type useDock } from "../state/useDock";
 import type { Updater } from "../state/useUpdater";
 import { Crayon } from "./controls";
+import { FeedbackView } from "./FeedbackView";
 import { DoneToday } from "./ItemLine";
 import { BackIcon, PinIcon, SettingsIcon } from "./icons";
 import { Problem } from "./Problem";
@@ -20,7 +21,10 @@ import { AsleepIcon } from "./StatusIcons";
 import { Tooltip } from "./Tooltip";
 import { allAsleepLabel, asleepLabel } from "./words";
 
-export type View = "work" | "settings" | "repos" | { project: string };
+export type View = "work" | "settings" | "repos" | "feedback" | { project: string };
+
+/** The work view has no title, and the page of a project has its name. */
+const TITLES = { work: undefined, settings: "Settings", repos: "Followed repos", feedback: "Feedback" };
 
 interface Props {
   ref: Ref<HTMLElement>;
@@ -42,9 +46,8 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
   const edited = typeof view === "object" ? projects?.find((p) => p.repo === view.project) : undefined;
   const labels = projectLabels(projects ?? []);
   const labelOf = (p: Project) => labels.get(p.repo) ?? p.name;
-  const title =
-    view === "settings" ? "Settings" : view === "repos" ? "Followed repos" : edited && labelOf(edited);
-  const back: View = view === "repos" ? "settings" : "work";
+  const title = typeof view === "string" ? TITLES[view] : edited && labelOf(edited);
+  const back: View = view === "repos" || view === "feedback" ? "settings" : "work";
   const unfollow = (repo: string) => {
     update({ follow: { ...settings.follow, [repo]: false } });
     setView("work");
@@ -160,9 +163,11 @@ export function Panel({ ref, dock, marks, open, now, settings, updater, update, 
             updater={updater}
             update={update}
             onRepos={() => setView("repos")}
+            onFeedback={() => setView("feedback")}
           />
         )}
         {view === "repos" && <ReposView settings={settings} repos={dock.repos} update={update} />}
+        {view === "feedback" && <FeedbackView version={updater.version} />}
         {edited && (
           <ProjectView
             project={edited}

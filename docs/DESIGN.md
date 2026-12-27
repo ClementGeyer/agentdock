@@ -112,10 +112,12 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 
 - Position: the name of the chosen corner under the title, in 12 px `--muted`. On the right, level with the switches, a flat miniature of the screen: 108 × 66 px, 7 px corners, `--block` fill, outline `#6E7785` at 0.45. No wallpaper, taskbar or icon. Each quarter of it selects its corner, with a 20 × 6 px pill in it: solid `--text` for the chosen one, a quiet outline (`#6E7785` at 0.35) for the others, brighter under the pointer. The arrow keys go to the corner on their side.
 - Screen, only with more than one.
-- Start with Windows, Notifications, Followed repos.
+- Start with Windows, Notifications, Followed repos, Send feedback.
 - The version, the last row of Settings, directly under the settings rows, with no empty gap above it.
 
 Followed repos says first that the three labels are optional, then lists every repo as `owner/repo`, the followed ones first.
+
+Feedback, which only opens from Settings, is one short form: the category (Bug, Feature, Feedback), the message with its count, Submit, and in 11 px `--faint` where it goes. A problem shows right above Submit, with a button that opens GitHub instead. Once sent, a thank you and a button to the new issue take the place of the form.
 
 ## Motion
 
@@ -125,7 +127,7 @@ Followed repos says first that the three labels are optional, then lists every r
 - The bar stays until the panel covers it, and is back as soon as the panel leaves: never a moment with nothing on screen.
 - The queue opens like a drawer, from a "1 task in queue" / "N tasks in queue" toggle with an arrow: the height in 200 ms and the opacity in 160 ms, both ways, with the curve of the flyout for the height. The arrow turns in 180 ms.
 - When the panel gets shorter and leaves the pointer outside, it waits a second for the pointer to come back.
-- It stays open during a search in Followed repos, even with the pointer outside, until the field is left.
+- It stays open during a search in Followed repos, or while a feedback is written, even with the pointer outside, until the field is left.
 - On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s), the diamond pulses (2.4 s). Review, queued, done and asleep are still.
 - With reduced motion, everything happens at once and nothing loops.
 
@@ -144,6 +146,7 @@ Followed repos says first that the three labels are optional, then lists every r
 - `.asleep-row`: a project with nothing to show, as a compact single-row tinted project-colored card (no colored dot), with the relative time since the last real work, or "No agent runs yet", on the right of its colored header
 - `ProjectView`: the page of a project, behind the crayon on its band or row. What concerns one project goes there, never in the settings
 - `PositionRow`: the miniature screen of the settings, where a click on a corner puts the bar there
+- `FeedbackView`: the feedback form. Its categories are real buttons that look like a `Choice`
 - `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. A choice too long for one row wraps onto two, still at 12 px. The crayon sits right after the name of the project, and only shows while the pointer is on its band or row, or when the keyboard is on it
 - `Tooltip`: the words of a header icon, in a pill inside the panel that opens to the left of the icon. Never a native `title` there: the edge of the window cuts it
 - `VersionRow`: the last row of the settings. The version, then words or a button, never both. Its height does not change

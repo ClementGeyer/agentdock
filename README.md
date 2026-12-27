@@ -2,7 +2,7 @@
 
 A small Windows dock that shows, live, what your AI team is doing on GitHub.
 
-A small bar floats at the bottom right of the screen, or in the corner chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads: it never changes anything on GitHub.
+A small bar floats at the bottom right of the screen, or in the corner chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads GitHub. The one thing it can write is the feedback you choose to send from Settings.
 
 ## Install
 
@@ -75,7 +75,8 @@ With no repo to follow, the bar says "All asleep". When nothing is going on in y
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
 - **Crayon:** appears when the pointer is on a project name. Changes its color or stops following it.
-- **Settings:** position, screen, start with Windows, notifications, followed repos and updates.
+- **Settings:** position, screen, start with Windows, notifications, followed repos, feedback and updates.
+- **Send feedback:** in Settings. Submit creates an issue on [ClementGeyer/agentdock](https://github.com/ClementGeyer/agentdock/issues), from your GitHub account, with your message, the version of the app and the name of the system. If that does not work, a button opens the same issue in your browser.
 
 Optionally, repos with the labels `ready`, `in-progress` and `blocked` are followed automatically. Any repo can be followed by hand in Settings, under Followed repos.
 
@@ -87,7 +88,7 @@ When it starts, then every 6 hours at most, the app checks [GitHub Releases](htt
 
 - **Where the token comes from:** the app uses the GitHub CLI login already on your computer. It reads its token by running `gh auth token`.
 - **Where it stays:** in the Rust side of the app, in memory. It is never sent to the page, logged or written to disk.
-- **What the app does with it:** it only reads GitHub, and never changes anything there.
+- **What the app does with it:** it only reads GitHub. The one exception is the feedback form: when you press Submit, GitHub CLI creates the issue with your login.
 - **No server, no analytics.**
 - **What the token can do:** whatever your `gh` login can do. If you want less, sign `gh` in with a [fine-grained token](https://github.com/settings/personal-access-tokens) limited to reading the repos you follow: Actions, Commit statuses, Contents, Issues and Pull requests, all read-only. GitHub does not let these tokens read check results on private repos, and the app does not handle that yet: it can show an error instead of your projects.
 

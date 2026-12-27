@@ -22,6 +22,7 @@ const row = (state: UpdateState) => {
       updater: { version: "1.0.0", state, check: () => {}, install: () => {} },
       update: () => {},
       onRepos: () => {},
+      onFeedback: () => {},
     }),
   );
   const start = html.indexOf('<div class="setting setting-version">');

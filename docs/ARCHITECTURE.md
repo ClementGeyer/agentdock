@@ -10,11 +10,20 @@
 
 ## Reading GitHub
 
-- `src-tauri/src/github.rs` exposes two commands: `github_query` (GraphQL, refuses anything but a query) and `github_runs` (workflow runs of one repo). There is no general "call this URL" command, on purpose.
+- `src-tauri/src/github.rs` exposes two commands, both read-only: `github_query` (GraphQL, refuses anything but a query) and `github_runs` (workflow runs of one repo). There is no general "call this URL" command, on purpose.
 - The token comes from `gh auth token`, is kept in memory for five minutes and is asked again after a 401. gh tokens can expire after a few hours and renew themselves.
 - `github_runs` uses ETags: an unchanged answer does not count against the rate limit.
 - `src/github/queries.ts` asks for all followed repos in one request. `src/github/schedule.ts` decides when to ask again: 10 s when something runs, 30 s otherwise, slower near the rate limit or after errors.
 - `gh event listen` pushes events without polling, but it is a preview, covers pull requests only and its subscriptions last 24 hours. Worth another look later.
+
+## Sending feedback
+
+- The app writes to GitHub in one place only, and only on a click on Submit: `submit_feedback` in `src-tauri/src/feedback.rs` runs `gh issue create --repo ClementGeyer/agentdock` with the user's own login. Everything the app does by itself stays read-only, and `github_query` still refuses anything but a query.
+- Rust checks the category and the message again, whatever the page sent, before it starts `gh`. `run_gh` in `github.rs` finds and starts it, for the token too: always a list of arguments, never a shell.
+- What `gh` prints never reaches the page, since it can hold local paths. The page gets the address of the new issue, only when it is exactly one on this repo, or a kind of error, and has its own words for each kind. `gh` ends with code 4 when it needs a login.
+- When it fails for any reason, or in a browser, one button opens the new issue page of GitHub, already filled in. `src/domain/feedback.ts` writes that link, with the same title and body as `feedback.rs`. The two must agree: their tests share the same table.
+- Windows opens no link longer than about 2080 characters, and `openLink` ignores the failure. The link stops at 2000: a longer message only has its start in it, and the form says to copy the rest.
+- A message has at most 4000 characters. The page counts them like `maxLength`, where an emoji is two, and Rust counts it as one, so Rust never refuses what the form accepts.
 
 ## From GitHub data to lines
 
@@ -65,10 +74,11 @@
 - The panel is always as tall as its content, so a project that collapses leaves no empty space. Its edge can then pass the pointer, which must not close the dock at once: see `useOpen.ts` below.
 - The queue is in a `Drawer` (`ProjectSection.tsx`) behind a "N tasks in queue" toggle, which stays in the page when it is closed, so that it can slide both ways. Under it, `.finished` holds the tasks that just finished, and is only in the page when there are some. `inert` keeps the keyboard and screen readers out of a closed drawer. CSS animates `grid-template-rows` from `0fr` to `1fr`, the only animation that changes the layout. The `ResizeObserver` of `App.tsx` gives the panel its new height at every frame, before it is painted, and calls `onShrink` at every frame that gets shorter. The 250 ms of `useOpen.ts` therefore count from the end of the slide.
 - The time since the last real work ("3h ago") is `DoneToday` in `ItemLine.tsx`. It is the last part of the `.project-band`, after the name and the crayon, on the busy projects (`ProjectSection.tsx`) and on the asleep cards (`Panel.tsx`), which are that band alone. An auto margin holds it against the right edge. The name is as wide as its words and the only part of the band that shrinks, and the hidden crayon keeps its width right after it, so neither the crayon nor a long name ever moves the time.
-- Settings and Followed repos size to their own compact natural content height, independent of the height of the work view, pinned or not (the earlier `keepsHeight` lock in `Panel.tsx` is removed by #71). `measure` sizes every view, Settings and Followed repos included, to the active view's own content height, clamped to the panel limits, and returning to the work view restores its live content height.
+- Settings, Followed repos and Feedback size to their own compact natural content height, independent of the height of the work view, pinned or not (the earlier `keepsHeight` lock in `Panel.tsx` is removed by #71). `measure` sizes every view, these three included, to the active view's own content height, clamped to the panel limits, and returning to the work view restores its live content height.
 - Followed repos (the `"repos"` view of `Panel.tsx`) opens from its row in Settings, and in one click from the work view when no repo is followed. Its Back goes to Settings either way.
+- The feedback form (the `"feedback"` view, `FeedbackView.tsx`) opens from its row in Settings and nowhere else, and its Back goes to Settings. What is typed stays when the dock closes, and is gone after Back.
 - The window and the page never move in the same frame. When the bar changes place inside the window (another direction, another pivot), Rust has the page hide the dock for 50 ms while the window jumps. A bar that only changes size never moves the window: `spot_for` places the bar and the panel separately, against the same side.
-- `useOpen.ts` decides when the panel opens: 60 ms after `dock:pointer` says the pointer is in, at once when pinned. It closes 220 ms after the pointer has left, or a second after when the panel got shorter less than 250 ms before: then the edge moved, not the pointer, which needs the time to come back. A search field that has the keyboard also keeps it open, until the field is left or Escape: the list it filters gets shorter, and the pointer would be outside in the middle of a word.
+- `useOpen.ts` decides when the panel opens: 60 ms after `dock:pointer` says the pointer is in, at once when pinned. It closes 220 ms after the pointer has left, or a second after when the panel got shorter less than 250 ms before: then the edge moved, not the pointer, which needs the time to come back. A search field that has the keyboard also keeps it open, until the field is left or Escape: the list it filters gets shorter, and the pointer would be outside in the middle of a word. So does the message of the feedback form, which takes a while to write.
 - `src/ui/Tooltip.tsx` draws the tooltips of the header icons inside the panel, because the window cuts native ones and `.surface` cuts what crosses its edge. CSS shows them on hover and keyboard focus. The component drops the pill below the icon when the left is too narrow, and hides it on Escape, which still closes the dock.
 
 ### Position
@@ -93,7 +103,7 @@
 
 ## Tests of a click
 
-- Most tests draw a component to a string, without a page. `App.test.ts`, `Panel.test.ts`, `ProjectSection.test.ts` and `VersionRow.test.ts` need clicks, so their first line asks for `happy-dom`. It computes no layout: sizes and animations have to be checked in a real browser.
+- Most tests draw a component to a string, without a page. `App.test.ts`, `FeedbackView.test.ts`, `Panel.test.ts`, `ProjectSection.test.ts` and `VersionRow.test.ts` need clicks, so their first line asks for `happy-dom`. It computes no layout: sizes and animations have to be checked in a real browser.
 
 ## Pitfalls
 
