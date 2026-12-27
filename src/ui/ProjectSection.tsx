@@ -36,8 +36,8 @@ export function ProjectSection({ project, color, now, onEdit }: Props) {
         <button type="button" className="project-name" onClick={() => openLink(project.url)}>
           {project.name}
         </button>
-        <DoneToday project={project} now={now} />
         <Crayon project={project.name} onClick={onEdit} />
+        <DoneToday project={project} now={now} />
       </div>
       {active.map((item) => (
         <ActiveLine key={item.key} item={item} now={now} />

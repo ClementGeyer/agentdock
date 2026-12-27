@@ -119,14 +119,14 @@ test("an open queue stays open when a task joins it", () => {
   expect(titles(find(".drawer"))).toEqual(["Issue 1", "Issue 2", "Issue 6"]);
 });
 
-test("the time since the last work is on the band, between the name and the crayon", () => {
+test("the band has the name, the crayon right after it, and the time since the last work at its end", () => {
   draw();
   const time = find(".done-today");
   expect(time.textContent).toBe("5m ago");
   expect([...find(".project > .project-band").children].map((part) => part.className)).toEqual([
     "project-name",
-    "done-today",
     "crayon",
+    "done-today",
   ]);
   // Nothing to click, and said only once.
   expect(time.closest("button")).toBeNull();
@@ -166,6 +166,8 @@ test("on the band, the name opens the repo and the crayon only its page", () => 
   expect(open).not.toHaveBeenCalled();
   expect(onEdit).not.toHaveBeenCalled();
 
+  expect(find(".crayon").getAttribute("aria-label")).toBe("Customize app");
+  expect(find(".crayon").title).toBe("Customize");
   click(".crayon");
   expect(onEdit).toHaveBeenCalledOnce();
   expect(open).not.toHaveBeenCalled();
