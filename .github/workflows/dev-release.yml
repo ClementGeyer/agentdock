@@ -1,0 +1,85 @@
+name: Dev Release
+
+on:
+  push:
+    branches: [debug]
+  workflow_dispatch: # also called by the auto-merge workflow: GitHub starts nothing for its push
+    inputs:
+      force:
+        description: Build even when dev-latest already has this version
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-release
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      skip: ${{ steps.ver.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check if version changed since dev-latest
+        id: ver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          CUR_NAME=$(gh release view dev-latest --json name -q .name 2>/dev/null || echo "")
+          if [ "$FORCE" != "true" ] && [ "$CUR_NAME" = "agentdock Dev v$VER" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "dev-latest is already at v$VER, skipping build."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      dev: true
+      sign: true
+    secrets: inherit
+
+  # Only once every platform is built: until then, the earlier dev-latest stays where it is.
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          merge-multiple: true
+          path: release
+
+      - name: Replace the rolling dev-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: ${{ needs.version.outputs.version }}
+        run: |
+          node scripts/release.mjs latest release "$VER" dev-latest
+          gh release delete dev-latest --yes --cleanup-tag || true
+          gh release create dev-latest --prerelease --target "$GITHUB_SHA" \
+            --title "agentdock Dev v$VER" \
+            --notes "Rolling signed dev build from the \`debug\` branch (\`v$VER\`)." \
+            release/*

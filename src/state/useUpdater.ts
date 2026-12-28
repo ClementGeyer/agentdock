@@ -10,6 +10,7 @@ import {
   startCheck,
   type UpdateState,
 } from "../domain/update";
+import { restartApp } from "../platform";
 
 const KEY = "agentdock:update";
 /** How often to see if a check is due. One long timer would stop while the computer sleeps. */
@@ -51,7 +52,8 @@ export async function installUpdate(show: Show) {
     if (!update) return show(remembered());
     let size = 0;
     let received = 0;
-    // On Windows this never returns: the app makes way for the installer, which starts the new version.
+    // On Windows this never returns: the app makes way for the installer, which starts the new version. On macOS and
+    // Linux, the new version is in place when it returns, but the old one still runs.
     await update.downloadAndInstall(
       (e) => {
         if (e.event === "Started") size = e.data.contentLength ?? 0;
@@ -60,6 +62,7 @@ export async function installUpdate(show: Show) {
       },
       { timeout: DOWNLOAD_WITHIN },
     );
+    await restartApp();
   } catch {
     const state = remembered();
     show(state.step === "available" ? { ...state, failed: true } : state);

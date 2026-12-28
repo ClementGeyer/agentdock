@@ -3,12 +3,16 @@
 //! The window always keeps the size of the open panel, and lets clicks through around the closed bar.
 //! Resizing it on every hover would make the content jump.
 
+use std::cmp::Ordering;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State,
+    WebviewWindow,
+};
 
 const PANEL_WIDTH: f64 = 416.0;
 const PANEL_MAX_HEIGHT: f64 = 760.0;
@@ -18,6 +22,19 @@ const TICK: Duration = Duration::from_millis(60);
 const TICKS_PER_PLACEMENT: u32 = 25;
 /// Long enough for the page to paint the dock hidden, before the bar changes place in the window.
 const HIDE: Duration = Duration::from_millis(50);
+/// macOS measures the desktop in points, and Windows in pixels. See `zoom`.
+const IN_POINTS: bool = cfg!(target_os = "macos");
+
+/// What turns pixels counted at one scale into pixels counted at another. On Windows a pixel is the same everywhere. On
+/// macOS, Tauri multiplies points by a scale that depends on what it is asked: the one of the main screen for the
+/// pointer, of the window for its place, and of each screen for its own. Here all of them follow the screen of the dock.
+fn zoom(in_points: bool, from: f64, to: f64) -> f64 {
+    if in_points {
+        to / from
+    } else {
+        1.0
+    }
+}
 
 /// In physical pixels, like everything below that is not said to be logical.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -80,16 +97,25 @@ enum Align {
     Right,
 }
 
-/// One of the four corners the settings offer, at the bottom right by default. See `position.ts`.
+/// One of the four corners the settings offer. See `position.ts`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Position {
     anchor: Anchor,
     align: Align,
 }
 
+/// Where the bar is until a corner is chosen. The dev build takes the other side, so that it does not cover the stable
+/// app when both run. `homePlace` in `position.ts` does the same.
+fn home_for(dev: bool) -> Position {
+    Position {
+        anchor: Anchor::Bottom,
+        align: if dev { Align::Left } else { Align::Right },
+    }
+}
+
 /// The corner nearest to a saved position. When the bar could be dragged, a side could also be `free`, at a fraction of
-/// the work area. The center of the top edge was a place too, and now gives way to the default. `parsePosition` in
-/// `position.ts` does the same.
+/// the work area. The center of the top edge was a place too, and now gives way to the bottom right. `parsePosition`
+/// in `position.ts` does the same.
 fn preset(saved: &Value) -> Option<Position> {
     // Only a free side needs its fraction, but a wrong one never makes sense.
     let fraction = |key: &str| match saved.get(key) {
@@ -115,9 +141,12 @@ fn preset(saved: &Value) -> Option<Position> {
     Some(Position { anchor, align })
 }
 
-/// Never fails: anything that is not a place becomes the default one.
-fn read_position<'de, D: Deserializer<'de>>(from: D) -> Result<Position, D::Error> {
-    Ok(preset(&Value::deserialize(from)?).unwrap_or_default())
+/// Never fails. None, for the default place of the build, when nothing was saved. A place that makes no sense becomes the
+/// bottom right, in both builds.
+fn read_position<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Position>, D::Error> {
+    let saved = Value::deserialize(from)?;
+    let is_saved = saved.is_object() || saved.is_array();
+    Ok(is_saved.then(|| preset(&saved).unwrap_or_default()))
 }
 
 /// What the page last asked for. Sizes are in logical pixels, outline included.
@@ -127,7 +156,7 @@ pub struct Layout {
     /// Position in the list of screens from left to right. The main one when absent or unplugged.
     screen: Option<usize>,
     #[serde(default, deserialize_with = "read_position")]
-    position: Position,
+    position: Option<Position>,
     open: bool,
     bar_width: f64,
     bar_height: f64,
@@ -178,10 +207,11 @@ struct Spot {
     pivot: f64,
 }
 
-fn spot_for(screen: Screen, layout: Layout) -> Spot {
+/// `home` is the place of a bar that was given none.
+fn spot_for(screen: Screen, layout: Layout, home: Position) -> Spot {
     let px = |v: f64| screen.px(v);
     let (work, gap) = (screen.work, px(GAP));
-    let Position { anchor, align } = layout.position;
+    let Position { anchor, align } = layout.position.unwrap_or(home);
     let up = anchor == Anchor::Bottom;
     let pivot = match align {
         Align::Left => 0.0,
@@ -249,7 +279,11 @@ fn screens(window: &WebviewWindow) -> Vec<Screen> {
     };
     let main = window.primary_monitor().ok().flatten().map(|m| *m.position());
     let mut monitors = window.available_monitors().unwrap_or_default();
-    monitors.sort_by_key(|m| (m.position().x, m.position().y));
+    let place = |m: &tauri::Monitor| {
+        let zoom = zoom(IN_POINTS, m.scale_factor(), 1.0);
+        (f64::from(m.position().x) * zoom, f64::from(m.position().y) * zoom)
+    };
+    monitors.sort_by(|a, b| place(a).partial_cmp(&place(b)).unwrap_or(Ordering::Equal));
     let screen = |m: &tauri::Monitor| Screen {
         work: rect(m.work_area().position, m.work_area().size),
         scale: m.scale_factor(),
@@ -264,12 +298,29 @@ fn chosen(screens: &[Screen], wanted: Option<usize>) -> Option<Screen> {
     wanted.and_then(|index| screens.get(index)).or_else(main).copied()
 }
 
-fn is_at(window: &WebviewWindow, rect: Rect) -> bool {
-    let (Ok(at), Ok(size)) = (window.outer_position(), window.inner_size()) else {
+fn is_at(window: &WebviewWindow, rect: Rect, scale: f64) -> bool {
+    let (Ok(at), Ok(size), Ok(own)) = (
+        window.outer_position(),
+        window.inner_size(),
+        window.scale_factor(),
+    ) else {
         return true;
     };
-    (f64::from(at.x), f64::from(at.y)) == (rect.x, rect.y)
-        && (f64::from(size.width), f64::from(size.height)) == (rect.width, rect.height)
+    let zoom = zoom(IN_POINTS, own, scale);
+    (f64::from(at.x) * zoom, f64::from(at.y) * zoom) == (rect.x, rect.y)
+        && (f64::from(size.width) * zoom, f64::from(size.height) * zoom) == (rect.width, rect.height)
+}
+
+/// `scale` is the one of the screen that `rect` is on, which the window may not have reached yet.
+fn move_to(window: &WebviewWindow, rect: Rect, scale: f64) {
+    if IN_POINTS {
+        // The size first: macOS may resize from the bottom edge, and the place is the one of the top edge.
+        let _ = window.set_size(LogicalSize::new(rect.width / scale, rect.height / scale));
+        let _ = window.set_position(LogicalPosition::new(rect.x / scale, rect.y / scale));
+    } else {
+        let _ = window.set_position(PhysicalPosition::new(rect.x as i32, rect.y as i32));
+        let _ = window.set_size(PhysicalSize::new(rect.width as u32, rect.height as u32));
+    }
 }
 
 /// Tells the page where the bar is in the window. See `usePlacement.ts`.
@@ -292,12 +343,8 @@ fn settle(window: &WebviewWindow, old: Option<Spot>, new: Spot) {
         let _ = window.emit("dock:placed", placed.clone());
         std::thread::sleep(HIDE);
     }
-    if !is_at(window, new.window) {
-        let _ = window.set_position(PhysicalPosition::new(new.window.x as i32, new.window.y as i32));
-        let _ = window.set_size(PhysicalSize::new(
-            new.window.width as u32,
-            new.window.height as u32,
-        ));
+    if !is_at(window, new.window, new.screen.scale) {
+        move_to(window, new.window, new.screen.scale);
     }
     placed.shown = true;
     let _ = window.emit("dock:placed", placed);
@@ -310,8 +357,10 @@ pub fn watch(app: AppHandle) {
             return;
         };
         let dock = app.state::<Dock>();
+        let home = home_for(crate::is_dev(&app.config().identifier));
         let mut seen: Option<Layout> = None;
         let mut placed: Option<Spot> = None;
+        let mut main_scale = 1.0;
         let mut inside = None;
         let mut tick = 0;
         loop {
@@ -321,8 +370,10 @@ pub fn watch(app: AppHandle) {
             tick = (tick + 1) % TICKS_PER_PLACEMENT;
             let changed = seen != Some(layout);
             if changed || tick == 0 {
-                if let Some(screen) = chosen(&screens(&window), layout.screen) {
-                    let wanted = spot_for(screen, layout);
+                let screens = screens(&window);
+                if let Some(screen) = chosen(&screens, layout.screen) {
+                    main_scale = chosen(&screens, None).map_or(screen.scale, |main| main.scale);
+                    let wanted = spot_for(screen, layout, home);
                     settle(&window, placed, wanted);
                     placed = Some(wanted);
                 }
@@ -335,7 +386,8 @@ pub fn watch(app: AppHandle) {
             let Some(spot) = placed else {
                 continue;
             };
-            let now = live_rect(spot, layout).contains((pointer.x, pointer.y));
+            let zoom = zoom(IN_POINTS, main_scale, spot.screen.scale);
+            let now = live_rect(spot, layout).contains((pointer.x * zoom, pointer.y * zoom));
             if inside != Some(now) {
                 inside = Some(now);
                 let _ = window.set_ignore_cursor_events(!now);
@@ -376,10 +428,16 @@ mod tests {
         Position { anchor, align }
     }
 
+    /// For the layouts that have a place, which the default one never changes.
+    fn spot(screen: Screen, layout: Layout) -> Spot {
+        assert!(layout.position.is_some());
+        spot_for(screen, layout, home_for(false))
+    }
+
     fn at(position: Position) -> Layout {
         Layout {
             screen: None,
-            position,
+            position: Some(position),
             open: false,
             bar_width: 100.0,
             bar_height: 30.0,
@@ -391,7 +449,7 @@ mod tests {
     /// The open panel, without the gap that also reacts.
     fn panel(screen: Screen, layout: Layout) -> Rect {
         let layout = Layout { open: true, ..layout };
-        let spot = spot_for(screen, layout);
+        let spot = spot(screen, layout);
         let (live, gap) = (live_rect(spot, layout), screen.px(GAP));
         Rect {
             y: if spot.up { live.y } else { live.y + gap },
@@ -400,7 +458,7 @@ mod tests {
         }
     }
 
-    fn read(position: &str) -> Position {
+    fn read(position: &str) -> Option<Position> {
         let sizes = r#""open":false,"barWidth":1,"barHeight":1,"panelWidth":1,"panelHeight":1"#;
         let json = format!(r#"{{"screen":null,"position":{position},{sizes}}}"#);
         serde_json::from_str::<Layout>(&json).unwrap().position
@@ -408,12 +466,36 @@ mod tests {
 
     #[test]
     fn sits_at_the_bottom_right_by_default() {
-        assert_eq!(Position::default(), BOTTOM_RIGHT);
-        let spot = spot_for(MAIN, at(Position::default()));
+        let unset = Layout {
+            position: None,
+            ..at(TOP_LEFT)
+        };
+        let spot = spot_for(MAIN, unset, home_for(false));
         // 12 px from the right edge, and 12 px above the taskbar.
         assert_eq!(spot.bar, rect(1808.0, 990.0, 100.0, 30.0));
         // The window has the size of the open panel, 10 px of air on each side of it, and ends with the work area.
         assert_eq!(spot.window, rect(1502.0, 260.0, 416.0, 772.0));
+    }
+
+    #[test]
+    fn the_dev_build_sits_at_the_bottom_left_until_a_corner_is_chosen() {
+        assert_eq!((home_for(false), home_for(true)), (BOTTOM_RIGHT, BOTTOM_LEFT));
+        let unset = Layout {
+            position: read("null"),
+            ..at(TOP_RIGHT)
+        };
+        for screen in [MAIN, SECOND] {
+            let dev = spot_for(screen, unset, home_for(true));
+            assert_eq!(dev, spot(screen, at(BOTTOM_LEFT)));
+            // Both open at once: neither panel reaches the other.
+            let stable = spot_for(screen, unset, home_for(false));
+            assert!(dev.panel.0 + dev.panel.1 < stable.panel.0);
+            // A chosen corner is the same one in both builds.
+            for position in PRESETS {
+                let chosen = at(position);
+                assert_eq!(spot_for(screen, chosen, home_for(true)), spot(screen, chosen));
+            }
+        }
     }
 
     #[test]
@@ -424,7 +506,7 @@ mod tests {
             (TOP_RIGHT, (1808.0, 12.0), false, 1.0, (1512.0, 12.0)),
             (TOP_LEFT, (12.0, 12.0), false, 0.0, (12.0, 12.0)),
         ] {
-            let spot = spot_for(MAIN, at(position));
+            let spot = spot(MAIN, at(position));
             assert_eq!(spot.bar, rect(bar.0, bar.1, 100.0, 30.0), "{position:?}");
             assert_eq!((spot.up, spot.pivot), (up, pivot), "{position:?}");
             let opened = panel(MAIN, at(position));
@@ -441,13 +523,13 @@ mod tests {
             (TOP_RIGHT, (-168.0, 190.0), false, 1.0, (-612.0, 190.0)),
             (TOP_LEFT, (-2542.0, 190.0), false, 0.0, (-2542.0, 190.0)),
         ] {
-            let spot = spot_for(SECOND, at(position));
+            let spot = spot(SECOND, at(position));
             assert_eq!(spot.bar, rect(bar.0, bar.1, 150.0, 45.0), "{position:?}");
             assert_eq!((spot.up, spot.pivot), (up, pivot), "{position:?}");
             let opened = panel(SECOND, at(position));
             assert_eq!(opened, rect(open.0, open.1, 594.0, 600.0), "{position:?}");
         }
-        let window = |position| spot_for(SECOND, at(position)).window;
+        let window = |position| spot(SECOND, at(position)).window;
         assert_eq!(window(BOTTOM_RIGHT), rect(-627.0, 382.0, 624.0, 1158.0));
         assert_eq!(window(TOP_LEFT), rect(-2557.0, 172.0, 624.0, 1158.0));
     }
@@ -461,7 +543,7 @@ mod tests {
             rect(0.0, 0.0, 1860.0, 1080.0),
         ] {
             for position in PRESETS {
-                let bar = spot_for(Screen { work, ..MAIN }, at(position)).bar;
+                let bar = spot(Screen { work, ..MAIN }, at(position)).bar;
                 match position.anchor {
                     Anchor::Top => assert_eq!(bar.y, work.y + 12.0),
                     Anchor::Bottom => assert_eq!(bar.bottom(), work.bottom() - 12.0),
@@ -511,14 +593,14 @@ mod tests {
                     Align::Left => bar.x,
                     Align::Right => bar.right(),
                 };
-                let usual = spot_for(screen, at(position));
+                let usual = spot(screen, at(position));
                 for (bar_width, bar_height) in [(72.0, 24.0), (102.0, 30.0), (236.0, 30.0)] {
                     let layout = Layout {
                         bar_width,
                         bar_height,
                         ..at(position)
                     };
-                    let other = spot_for(screen, layout);
+                    let other = spot(screen, layout);
                     assert_eq!(edge(other.bar), edge(usual.bar), "{position:?}");
                     assert_eq!(live_rect(other, layout).width, screen.px(bar_width));
                     assert_eq!((other.window, other.panel), (usual.window, usual.panel));
@@ -528,8 +610,39 @@ mod tests {
     }
 
     #[test]
+    fn the_pointer_of_a_mac_is_read_at_the_scale_of_the_screen_of_the_dock() {
+        // A Retina MacBook, 1512 points wide, with a plain 1920 × 1080 screen on its right. The menu bar has 25 points.
+        let plain = Screen {
+            work: rect(1512.0, 25.0, 1920.0, 1055.0),
+            scale: 1.0,
+            main: false,
+        };
+        let layout = at(BOTTOM_RIGHT);
+        let live = live_rect(spot(plain, layout), layout);
+        // In points, the middle of the bar. Tauri gives the pointer in the pixels of the MacBook: twice that.
+        let pointer = (3370.0 * 2.0, 1053.0 * 2.0);
+        let on_dock = |zoom: f64| live.contains((pointer.0 * zoom, pointer.1 * zoom));
+        assert!(on_dock(zoom(true, 2.0, plain.scale)));
+        assert!(!on_dock(1.0));
+
+        // And the other way around, when the plain screen is the main one.
+        let retina = Screen {
+            work: rect(3840.0, 50.0, 3024.0, 1800.0),
+            scale: 2.0,
+            main: false,
+        };
+        let live = live_rect(spot(retina, layout), layout);
+        // The same place in points is (1920 + 1512 - 12 - 50, 25 + 900 - 12 - 15).
+        let zoom_in = zoom(true, 1.0, retina.scale);
+        assert!(live.contains((3370.0 * zoom_in, 898.0 * zoom_in)));
+
+        // On Windows, every screen counts the same pixels.
+        assert_eq!(zoom(false, 2.0, 1.0), 1.0);
+    }
+
+    #[test]
     fn only_the_bar_reacts_while_closed() {
-        let live = |position| live_rect(spot_for(MAIN, at(position)), at(position));
+        let live = |position| live_rect(spot(MAIN, at(position)), at(position));
         // Down to the taskbar, and not a pixel around the capsule.
         let bottom = live(BOTTOM_RIGHT);
         assert_eq!(bottom, rect(1808.0, 990.0, 100.0, 42.0));
@@ -547,7 +660,7 @@ mod tests {
                 open: true,
                 ..at(position)
             };
-            live_rect(spot_for(MAIN, layout), layout)
+            live_rect(spot(MAIN, layout), layout)
         };
         assert_eq!(live(BOTTOM_RIGHT), rect(1512.0, 620.0, 396.0, 412.0));
         assert_eq!(live(TOP_LEFT), rect(12.0, 0.0, 396.0, 412.0));
@@ -591,7 +704,11 @@ mod tests {
             ("free", "free", 0.49, 0.5, BOTTOM_LEFT),
             ("free", "free", 0.5, 1.0, BOTTOM_RIGHT),
         ] {
-            assert_eq!(saved(anchor, align, x, y), preset, "{anchor} {align} {x} {y}");
+            assert_eq!(
+                saved(anchor, align, x, y),
+                Some(preset),
+                "{anchor} {align} {x} {y}"
+            );
         }
     }
 
@@ -603,10 +720,10 @@ mod tests {
             (r#""anchor":"top","align":"right""#, TOP_RIGHT),
             (r#""anchor":"top","align":"left""#, TOP_LEFT),
         ] {
-            assert_eq!(read(&format!("{{{sides}}}")), preset);
+            assert_eq!(read(&format!("{{{sides}}}")), Some(preset));
             for locked in ["true", "false", "\"yes\""] {
                 let old = format!(r#"{{{sides},"x":1,"y":0,"locked":{locked}}}"#);
-                assert_eq!(read(&old), preset, "{old}");
+                assert_eq!(read(&old), Some(preset), "{old}");
             }
         }
     }
@@ -615,18 +732,25 @@ mod tests {
     fn a_saved_top_center_becomes_the_bottom_right() {
         for more in ["", r#","x":0.5,"y":0"#, r#","x":0.1,"y":0.1,"locked":true"#] {
             let old = format!(r#"{{"anchor":"top","align":"center"{more}}}"#);
-            assert_eq!(read(&old), BOTTOM_RIGHT, "{old}");
+            assert_eq!(read(&old), Some(BOTTOM_RIGHT), "{old}");
         }
     }
 
     #[test]
-    fn a_position_that_makes_no_sense_becomes_the_default() {
-        for nothing in ["null", "7", "\"top\"", "[]", "{}", r#"{"locked":true}"#] {
-            assert_eq!(read(nothing), BOTTOM_RIGHT, "{nothing}");
+    fn nothing_saved_is_the_default_place_of_the_build() {
+        for nothing in ["null", "7", "\"top\""] {
+            assert_eq!(read(nothing), None, "{nothing}");
+        }
+    }
+
+    #[test]
+    fn a_position_that_makes_no_sense_becomes_the_bottom_right() {
+        for empty in ["[]", "{}", r#"{"locked":true}"#] {
+            assert_eq!(read(empty), Some(BOTTOM_RIGHT), "{empty}");
         }
         // One wrong thing is enough, even on a side that would not read it.
         let saved = r#"{"anchor":"top","align":"left","x":0.1,"y":0.3,"locked":true}"#;
-        assert_eq!(read(saved), TOP_LEFT);
+        assert_eq!(read(saved), Some(TOP_LEFT));
         for (from, to) in [
             ("0.1", "1.1"),
             ("0.1", "null"),
@@ -637,10 +761,16 @@ mod tests {
             ("\"left\"", "\"up\""),
             ("\"left\"", "1"),
         ] {
-            assert_eq!(read(&saved.replace(from, to)), BOTTOM_RIGHT, "{to}");
+            assert_eq!(read(&saved.replace(from, to)), Some(BOTTOM_RIGHT), "{to}");
         }
         // A free side is nowhere without its fraction.
-        assert_eq!(read(r#"{"anchor":"free","align":"left","x":0.1}"#), BOTTOM_RIGHT);
-        assert_eq!(read(r#"{"anchor":"top","align":"free","y":0.1}"#), BOTTOM_RIGHT);
+        assert_eq!(
+            read(r#"{"anchor":"free","align":"left","x":0.1}"#),
+            Some(BOTTOM_RIGHT)
+        );
+        assert_eq!(
+            read(r#"{"anchor":"top","align":"free","y":0.1}"#),
+            Some(BOTTOM_RIGHT)
+        );
     }
 }

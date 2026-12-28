@@ -5,8 +5,11 @@ import { agentName, elapsed, fullTitle, lastWorkLabel, reference, trackFill, tra
 
 const STEPS = ["queued", "coding", "review", "merged"];
 
-// A click opens the most useful page: the PR once it exists, the issue before.
-const open = (item: Item) => () => openLink(item.pull?.url ?? item.url);
+// A click opens the most useful page: the run that failed or waits for a runner, else the PR once it exists, the issue before.
+const open = (item: Item) => () => {
+  const brokenRun = item.stage === "attention" ? item.runUrl : null;
+  return openLink(brokenRun ?? item.pull?.url ?? item.url);
+};
 
 const glyphOf = (item: Item) => {
   if (item.stage === "attention") return item.broken ? "broken" : "answer";

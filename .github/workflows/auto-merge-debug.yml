@@ -21,7 +21,7 @@ permissions:
   pull-requests: write
   checks: read
   statuses: read
-  actions: write # starts the next issue after a merge
+  actions: write # starts the next issue and the dev release after a merge
 
 concurrency:
   group: auto-merge-${{ github.event.pull_request.head.sha || github.event.check_suite.head_sha || github.event.workflow_run.head_sha || github.event.sha || inputs.pr }}
@@ -130,5 +130,8 @@ jobs:
               --subject "$TITLE (#$N)"
             sleep 15 # let GitHub close the linked issue
             gh workflow run next-issue.yml --repo "$REPO" --ref debug || true
+            # A merge made with GITHUB_TOKEN starts no push workflow, so publish agentdock Dev from here.
+            gh workflow run dev-release.yml --repo "$REPO" --ref debug -f force=false \
+              || echo "::warning::Could not start the dev release after merging PR #$N."
             echo "::endgroup::"
           done

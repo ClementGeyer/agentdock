@@ -1,9 +1,11 @@
-import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
+import type { RawCheck, RawIssue, RawPull, RawRun, RawStep, RepoData } from "../github/types";
 import { pullAgent, workflowAgent } from "./agent";
 import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
 
 const DAY = 24 * 60 * 60 * 1000;
+/** A run that waits this long for a runner gets a warning. Under it, the wait is a normal pickup. */
+const STUCK_QUEUED_MS = 2 * 60_000;
 const STAGE_ORDER: Stage[] = ["attention", "coding", "review", "queued", "merged", "backlog"];
 
 const hasLabel = (issue: RawIssue, name: string) => issue.labels.nodes.some((l) => l.name === name);
@@ -11,6 +13,21 @@ const isRecent = (at: string | null, now: number) => at !== null && now - Date.p
 
 /** Claude's coding workflow, not its review or auto-merge ones. Skipped runs are comments that did not call Claude. */
 const isCodingRun = (run: RawRun) => /^claude( code)?$/i.test(run.name) && run.conclusion !== "skipped";
+
+const FAILURES = ["failure", "timed_out", "startup_failure", "cancelled"];
+const isFailed = (run: RawRun) => run.status === "completed" && FAILURES.includes(run.conclusion ?? "");
+
+const newestFirst = (runs: RawRun[]) =>
+  [...runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+
+/** Claude's last run on each open issue in progress, when it failed: the only runs whose jobs are worth a request. */
+export function failedRuns(data: RepoData): RawRun[] {
+  const codingRuns = newestFirst(data.runs).filter(isCodingRun);
+  const last = data.openIssues
+    .filter((issue) => hasLabel(issue, "in-progress"))
+    .flatMap((issue) => codingRuns.find((r) => r.display_title === issue.title) ?? []);
+  return [...new Set(last)].filter(isFailed);
+}
 
 /** The branches of the AI agents, with the number of the issue when they name one. */
 const AGENT_BRANCH = /^(?:claude|codex|copilot|cursor|devin)\/(?:issue-(\d+)-)?/;
@@ -58,7 +75,29 @@ function readCheck(raw: RawCheck): Check {
   };
 }
 
-type State = Pick<Item, "stage" | "status" | "detail" | "since"> & { broken?: boolean };
+type State = Pick<Item, "stage" | "status" | "detail" | "since"> & { broken?: boolean; runUrl?: string };
+
+/** When the run was queued. A rerun keeps its old `created_at` and would look stuck at once: only `run_started_at` moves. */
+const queuedAt = (run: RawRun) => run.run_started_at ?? run.created_at;
+
+/** Whatever the workflow: `Next issue` and `CI` wait for a runner like `Claude Code` does. */
+const isStuck = (run: RawRun, now: number) =>
+  run.status === "queued" && now - Date.parse(queuedAt(run)) >= STUCK_QUEUED_MS;
+
+/**
+ * The warning for a stuck run. It replaces every other state of a task, except, most important first:
+ * 1. Claude already at work on it, in a run that did get a runner.
+ * 2. "Blocked", a question only Clément can answer. A `Claude Code` run after it means that he did.
+ * 3. A failed check or a merge conflict on its pull request, which a runner would not fix.
+ */
+const stuckState = (run: RawRun): State => ({
+  stage: "attention",
+  status: "Waiting for runner",
+  detail: `${run.name} still queued`,
+  since: queuedAt(run),
+  broken: true,
+  runUrl: run.html_url,
+});
 
 const names = (checks: Check[]) => checks.map((c) => c.name).join(", ");
 
@@ -89,6 +128,52 @@ function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): Sta
   return at("review", "Ready to merge", `into ${pull.baseRefName}`);
 }
 
+const claudeComments = (issue: RawIssue) =>
+  (issue.comments?.nodes ?? []).filter((c) => /^claude(\[bot\])?$/.test(c.author?.login ?? ""));
+
+/**
+ * Does Claude's last comment since the run started report a limit? The action writes its error above a `---` line.
+ * Under it, or next to a checklist, are Claude's own words, which can talk about a limit that was never reached.
+ */
+function reportsLimit(issue: RawIssue, run: RawRun): boolean {
+  const last = claudeComments(issue).at(-1);
+  if (!last || Date.parse(last.createdAt) < Date.parse(queuedAt(run))) return false;
+  const [report = ""] = last.body.split(/^---\s*$/m);
+  return /\b(usage|rate)[ _]limit|\bcredit balance/i.test(report) && readProgress(report) === null;
+}
+
+/** The warning for a failed run. It only says what GitHub or the action reported, and never guesses a cause. */
+function failedState(run: RawRun, issue: RawIssue): State {
+  const at = (status: string, detail: string): State => ({
+    stage: "attention",
+    status,
+    detail,
+    since: run.updated_at,
+    broken: true,
+    runUrl: run.html_url,
+  });
+  // A rerun keeps the id of the run, so the jobs in memory can be those of an earlier try.
+  const jobs = (run.jobs ?? []).filter((j) => j.run_attempt === run.run_attempt);
+
+  if (run.conclusion === "timed_out") {
+    const stopped = (s: RawStep) =>
+      s.status === "in_progress" || s.conclusion === "timed_out" || s.conclusion === "cancelled";
+    const step = jobs.flatMap((j) => j.steps ?? []).find(stopped);
+    return at("Run timed out", step ? `Timed out at "${step.name}"` : "Timed out");
+  }
+  if (run.conclusion === "cancelled") return at("Run cancelled", "Cancelled");
+  if (run.conclusion === "startup_failure") return at("Run failed", "Workflow failed to start");
+
+  const job = jobs.find((j) => j.conclusion === "failure");
+  const steps = job?.steps ?? [];
+  if (job && (steps.length === 0 || steps.some((s) => s.status === "in_progress"))) {
+    return at("Run failed", "Runner disconnected");
+  }
+  if (reportsLimit(issue, run)) return at("Run failed", "Usage limit reached");
+  const step = steps.find((s) => s.conclusion === "failure");
+  return at("Run failed", step ? `Failed at "${step.name}"` : "Check run logs");
+}
+
 function issueState(issue: RawIssue, run: RawRun | undefined): State {
   if (run && run.status !== "completed") {
     const status = run.status === "in_progress" ? "Coding" : "Starting";
@@ -96,10 +181,7 @@ function issueState(issue: RawIssue, run: RawRun | undefined): State {
   }
   const since = issue.updatedAt;
   if (hasLabel(issue, "in-progress")) {
-    if (run && ["failure", "timed_out", "startup_failure"].includes(run.conclusion ?? "")) {
-      const detail = "Often a usage limit, retried later";
-      return { stage: "attention", status: "Run failed", detail, since: run.updated_at, broken: true };
-    }
+    if (run && isFailed(run)) return failedState(run, issue);
     return { stage: "coding", status: "In progress", detail: null, since };
   }
   if (hasLabel(issue, "ready")) return { stage: "queued", status: "Queued", detail: null, since };
@@ -112,13 +194,35 @@ function blockedReason(issue: RawIssue): string | null {
   return text.length > 140 ? `${text.slice(0, 139).trimEnd()}…` : text || null;
 }
 
+/**
+ * Is there work on an open issue that its merged pull request did not finish? `run` is Claude's last run on the issue.
+ * A merge leaves the "in-progress" label, so that one says nothing. "ready" does: the queue will start the issue again.
+ * "blocked" only counts with a comment after the merge, because merging can be the answer to an older question.
+ */
+function isReopened(issue: RawIssue, run: RawRun | undefined, mergedAt: string): boolean {
+  const afterMerge = (at: string) => Date.parse(at) > Date.parse(mergedAt);
+  if (run && (run.status !== "completed" || afterMerge(queuedAt(run)))) return true;
+  if (hasLabel(issue, "ready")) return true;
+  return hasLabel(issue, "blocked") && (issue.comments?.nodes ?? []).some((c) => afterMerge(c.createdAt));
+}
+
 export function buildProject(data: RepoData, now: number): Project {
-  const codingRuns = data.runs
-    .filter(isCodingRun)
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  // Runs started by a comment carry the title of the issue or pull request, not its number.
-  const runFor = (title: string, branch?: string) =>
-    codingRuns.find((r) => r.display_title === title || (branch !== undefined && r.head_branch === branch));
+  const runs = newestFirst(data.runs);
+  const codingRuns = runs.filter(isCodingRun);
+  const stuckRuns = runs.filter((r) => isStuck(r, now));
+
+  /** The runs of a task: Claude's last one on the issue, its `live` one, and the newest `stuck` one of any workflow. */
+  const runsOf = (pull: RawPull | undefined, issue?: RawIssue) => {
+    // Runs started by a comment carry the title of the issue or pull request, not its number.
+    const onIssue = (r: RawRun) => r.display_title === issue?.title;
+    const onPull = (r: RawRun) =>
+      pull !== undefined && (r.display_title === pull.title || r.head_branch === pull.headRefName);
+    const onTask = (r: RawRun) => onPull(r) || onIssue(r);
+    const issueRun = codingRuns.find(onIssue);
+    const working = codingRuns.find((r) => onTask(r) && r.status === "in_progress");
+    const live = working ?? [codingRuns.find(onPull), issueRun].find((r) => r && r.status !== "completed");
+    return { issueRun, live, stuck: working ? undefined : stuckRuns.find(onTask) };
+  };
 
   const checksOf = (pull: RawPull) =>
     (pull.commits?.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [])
@@ -131,10 +235,12 @@ export function buildProject(data: RepoData, now: number): Project {
     agent?.name === started.name ? { ...agent, effort: started.effort } : agent;
 
   const claimed = new Set<number>();
+  const linkedTo = (issue: RawIssue, pulls: RawPull[]) =>
+    pulls.filter((p) => linkedIssues(p).includes(issue.number)).sort((a, b) => b.number - a.number);
   const pullFor = (issue: RawIssue, pulls: RawPull[]) => {
-    const linked = pulls.filter((p) => linkedIssues(p).includes(issue.number));
+    const linked = linkedTo(issue, pulls);
     for (const p of linked) claimed.add(p.number);
-    return linked.sort((a, b) => b.number - a.number)[0];
+    return linked[0];
   };
 
   const base = (source: RawIssue | RawPull) => ({
@@ -151,54 +257,68 @@ export function buildProject(data: RepoData, now: number): Project {
     runUrl: null as string | null,
   });
 
+  /** Merged work, under the number and title of its issue when it has one. */
+  const mergedItem = (source: RawIssue | RawPull, pull: RawPull, since: string): Item => ({
+    ...base(source),
+    stage: "merged",
+    status: "Merged",
+    detail: `into ${pull.baseRefName}`,
+    since,
+    agent: withEffort(pullAgent(pull)),
+    pull: { number: pull.number, url: pull.url },
+  });
+
   const items: Item[] = [];
+  const mergedPulls = data.closedPulls.filter((p) => p.mergedAt !== null);
 
   for (const issue of data.openIssues) {
     const pull = pullFor(issue, data.openPulls);
-    const issueRun = runFor(issue.title);
-    const pullRun = pull && runFor(pull.title, pull.headRefName);
+    const { issueRun, live, stuck } = runsOf(pull, issue);
+    // After a merge into another branch than the default one, the issue stays open until a workflow closes it.
+    const merged = pull ? [] : linkedTo(issue, mergedPulls);
+    const [newest] = merged;
+    if (newest?.mergedAt && !isReopened(issue, live ?? issueRun, newest.mergedAt)) {
+      for (const p of merged) claimed.add(p.number);
+      if (isRecent(newest.mergedAt, now)) items.push(mergedItem(issue, newest, newest.mergedAt));
+      continue;
+    }
     const checks = pull ? checksOf(pull) : [];
-    const running = [pullRun, issueRun].find((r) => r && r.status !== "completed");
-    let state = pull ? pullState(pull, checks, running) : issueState(issue, issueRun);
-    if (hasLabel(issue, "blocked") && !running) {
-      state = {
+    const running = stuck ? undefined : live;
+    let usual = pull ? pullState(pull, checks, running) : issueState(issue, live ?? issueRun);
+    const blocked = hasLabel(issue, "blocked") && !live;
+    if (blocked) {
+      usual = {
         stage: "attention",
         status: "Blocked",
         detail: blockedReason(issue),
         since: issue.updatedAt,
       };
     }
-    const claude = (issue.comments?.nodes ?? []).filter((c) =>
-      /^claude(\[bot\])?$/.test(c.author?.login ?? ""),
-    );
-    const last = claude.at(-1);
+    const state = stuck && !blocked && !(pull && usual.broken) ? stuckState(stuck) : usual;
+    const last = claudeComments(issue).at(-1);
     items.push({
       ...base(issue),
+      runUrl: running?.html_url ?? null,
       ...state,
-      // A run or a comment is Claude's, even before there is a commit to sign.
+      // A run or a comment is Claude's, even before there is a commit to sign. Not in the queue, stuck or not.
       agent: withEffort(
-        (pull && pullAgent(pull)) ?? ((issueRun || last) && state.stage !== "queued" ? started : null),
+        (pull && pullAgent(pull)) ?? ((issueRun || last) && usual.stage !== "queued" ? started : null),
       ),
       progress: state.stage === "coding" && !pull && last ? readProgress(last.body) : null,
       checks,
       pull: pull ? { number: pull.number, url: pull.url } : null,
-      runUrl: running?.html_url ?? null,
     });
   }
 
   for (const issue of data.closedIssues) {
     const pull = pullFor(issue, data.closedPulls);
     if (!isRecent(issue.closedAt, now)) continue;
-    const merged = pull?.mergedAt ? pull : undefined;
-    items.push({
-      ...base(issue),
-      stage: "merged",
-      status: merged ? "Merged" : "Closed",
-      detail: merged ? `into ${merged.baseRefName}` : null,
-      since: issue.closedAt ?? issue.updatedAt,
-      agent: merged ? withEffort(pullAgent(merged)) : null,
-      pull: merged ? { number: merged.number, url: merged.url } : null,
-    });
+    const since = issue.closedAt ?? issue.updatedAt;
+    items.push(
+      pull?.mergedAt
+        ? mergedItem(issue, pull, since)
+        : { ...base(issue), stage: "merged", status: "Closed", detail: null, since },
+    );
   }
 
   for (const pull of [...data.openPulls, ...data.closedPulls]) {
@@ -206,27 +326,19 @@ export function buildProject(data: RepoData, now: number): Project {
     const self = { number: pull.number, url: pull.url };
     if (pull.state === "OPEN") {
       const checks = checksOf(pull);
-      const run = runFor(pull.title, pull.headRefName);
-      const running = run && run.status !== "completed" ? run : undefined;
+      const { live, stuck } = runsOf(pull);
+      const running = stuck ? undefined : live;
+      const usual = pullState(pull, checks, running);
       items.push({
         ...base(pull),
-        ...pullState(pull, checks, running),
-        agent: withEffort(pullAgent(pull) ?? (running ? started : null)),
+        runUrl: running?.html_url ?? null,
+        ...(stuck && !usual.broken ? stuckState(stuck) : usual),
+        agent: withEffort(pullAgent(pull) ?? (live ? started : null)),
         checks,
         pull: self,
-        runUrl: running?.html_url ?? null,
       });
     } else if (pull.mergedAt && isRecent(pull.mergedAt, now)) {
-      const detail = `into ${pull.baseRefName}`;
-      items.push({
-        ...base(pull),
-        stage: "merged",
-        status: "Merged",
-        detail,
-        since: pull.mergedAt,
-        agent: withEffort(pullAgent(pull)),
-        pull: self,
-      });
+      items.push(mergedItem(pull, pull, pull.mergedAt));
     }
   }
 

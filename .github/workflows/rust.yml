@@ -1,21 +1,53 @@
 name: Rust
 
-# Windows minutes cost double: only run when the Rust side changes.
+# Checks the Rust side on every platform of .github/platforms.json, and only when it changes. When what makes the
+# installers changes too, it also builds them: they are in the artifacts of the run, to try before the merge.
 on:
   pull_request:
-    paths: ["src-tauri/**", ".github/workflows/rust.yml"]
+    paths:
+      - "src-tauri/**"
+      - "scripts/release.mjs"
+      - ".github/platforms.json"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/rust.yml"
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: rust-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  rust:
-    name: rust
-    runs-on: windows-latest
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      platforms: ${{ steps.read.outputs.platforms }}
+      installers: ${{ steps.read.outputs.installers }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100
+        run: |
+          echo "platforms=$(jq -c . .github/platforms.json)" >> "$GITHUB_OUTPUT"
+          CHANGED=$(gh api --paginate "$FILES" --jq '.[].filename')
+          MAKES_INSTALLERS='^(src-tauri/(tauri\..*json|build\.rs|icons/)|scripts/release\.mjs|\.github/(platforms\.json|workflows/(build|rust)\.yml))'
+          if grep -qE "$MAKES_INSTALLERS" <<< "$CHANGED"; then
+            echo "installers=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    name: check (${{ matrix.name }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.platforms) }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -24,10 +56,30 @@ jobs:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: rust-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: rust-
+          key: rust-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
       - run: mkdir dist
       - run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
       - run: cargo test --locked
         working-directory: src-tauri
+
+  installers:
+    needs: plan
+    if: needs.plan.outputs.installers == 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      dev: true
+      sign: false
+
+  # The one check that auto-merge-debug.yml waits for, whatever the number of platforms.
+  rust:
+    name: rust
+    needs: [plan, check, installers]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: test "$FAILED" = false

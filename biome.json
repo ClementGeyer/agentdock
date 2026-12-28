@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["src/**", "*.ts", "*.json", "src-tauri/*.json", "src-tauri/capabilities/**"]
+    "includes": ["src/**", "scripts/**", "*.ts", "*.json", "src-tauri/*.json", "src-tauri/capabilities/**"]
   },
   "formatter": {
     "indentStyle": "space",

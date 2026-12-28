@@ -8,8 +8,8 @@ import { PositionRow } from "./PositionRow";
 type Position = Settings["position"];
 type Update = (change: Partial<Settings>) => void;
 
-const draw = (position: Position) =>
-  renderToStaticMarkup(createElement(PositionRow, { position, update: () => {} }));
+const draw = (position: Position, dev = false) =>
+  renderToStaticMarkup(createElement(PositionRow, { position, dev, update: () => {} }));
 const NAMES: [PlaceName, string][] = [
   ["top-left", "Top left"],
   ["top-right", "Top right"],
@@ -18,14 +18,14 @@ const NAMES: [PlaceName, string][] = [
 ];
 
 /** The miniature screen and its corners, to click and type on without a browser. */
-function screen(position: Position, update: Update) {
+function screen(position: Position, update: Update, dev = false) {
   type Tree = ReactElement<{
     children: Tree[];
     value: string;
     onChange: () => void;
     onKeyDown: (e: unknown) => void;
   }>;
-  const group = (PositionRow({ position, update }) as Tree).props.children[1] as Tree;
+  const group = (PositionRow({ position, dev, update }) as Tree).props.children[1] as Tree;
   const focus = vi.fn();
   return {
     click: (name: PlaceName) => group.props.children.find((c) => c.props.value === name)?.props.onChange(),
@@ -59,6 +59,15 @@ test.each(NAMES)("%s is the one marked when it is saved, and is said under the t
 test("nothing saved, or a saved top center, marks the bottom right", () => {
   const old = parseSettings('{"position":{"anchor":"top","align":"center"}}').position;
   for (const position of [null, old]) expect(draw(position)).toBe(draw(PLACES["bottom-right"]));
+});
+
+test("nothing saved marks the bottom left in the dev build, where a chosen corner still wins", () => {
+  expect(draw(null, true)).toBe(draw(PLACES["bottom-left"]));
+  for (const [name] of NAMES) expect(draw(PLACES[name], true)).toBe(draw(PLACES[name]));
+  // The arrows start from the corner that is marked.
+  const update = vi.fn<Update>();
+  expect(screen(null, update, true).press("ArrowRight")).toBe(true);
+  expect(update.mock.calls).toEqual([[{ position: PLACES["bottom-right"] }]]);
 });
 
 test("a click on a corner saves it", () => {

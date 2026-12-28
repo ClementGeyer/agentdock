@@ -1,7 +1,7 @@
 {
   "name": "agentdock",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
-    "tauri:build:dev": "tauri build --config src-tauri/tauri.dev.conf.json --no-sign"
+    "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "tauri:build:dev": "tauri build --config src-tauri/tauri.dev.conf.json --no-sign && node scripts/copy-dev-installer.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

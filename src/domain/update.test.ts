@@ -57,10 +57,10 @@ test("what was saved is read back, and damage is ignored", () => {
 
 test("the row shows words or a button", () => {
   const row = (state: UpdateState, asked?: boolean) => {
-    const { words, action } = updateRow(state, asked);
+    const { words, action } = updateRow(state, "1.0.0", asked);
     return words ?? (action && [action.label, action.does]);
   };
-  expect(updateRow({ step: "off" })).toEqual({});
+  expect(updateRow({ step: "off" }, "1.0.0")).toEqual({});
   expect(row({ step: "unknown" })).toEqual(["Check for updates", "check"]);
   expect(row({ step: "checking" })).toBe("Checking for updates");
   expect(row({ step: "available", version: "1.1.0" })).toEqual(["Update to 1.1.0", "install"]);
@@ -68,12 +68,12 @@ test("the row shows words or a button", () => {
   expect(row({ step: "installing" })).toBe("Installing, then restarting");
 });
 
-test("up to date is only said to who asked, else the row offers to check", () => {
+test("up to date is only said to who asked, with the running version, else the row offers to check", () => {
   const button = { action: { label: "Check for updates", does: "check" } };
-  expect(updateRow({ step: "current" })).toEqual(button);
-  expect(updateRow({ step: "current" }, true)).toEqual({ words: "Up to date" });
+  expect(updateRow({ step: "current" }, "1.0.6")).toEqual(button);
+  expect(updateRow({ step: "current" }, "1.0.6", true)).toEqual({ words: "Up to date (v1.0.6)" });
   // Asking changes nothing else: a check that failed has no words.
-  expect(updateRow({ step: "unknown" }, true)).toEqual(button);
+  expect(updateRow({ step: "unknown" }, "1.0.6", true)).toEqual(button);
   for (const state of [
     { step: "off" },
     { step: "checking" },
@@ -82,21 +82,21 @@ test("up to date is only said to who asked, else the row offers to check", () =>
     downloading(1, 2),
     { step: "installing" },
   ] satisfies UpdateState[]) {
-    expect(updateRow(state, true)).toEqual(updateRow(state));
+    expect(updateRow(state, "1.0.6", true)).toEqual(updateRow(state, "1.0.6"));
   }
 });
 
 test("only a failed install says so, and it can be tried again", () => {
   const update = { step: "available", version: "1.1.0" } as const;
-  expect(updateRow(update).hint).toBe("agentdock restarts by itself");
-  expect(updateRow({ ...update, failed: true })).toEqual({
+  expect(updateRow(update, "1.0.0").hint).toBe("agentdock restarts by itself");
+  expect(updateRow({ ...update, failed: true }, "1.0.0")).toEqual({
     hint: "The update did not install",
     action: { label: "Update to 1.1.0", does: "install" },
   });
 });
 
 test("the download counts in whole percents, when its size is known", () => {
-  const words = (received: number, size: number) => updateRow(downloading(received, size)).words;
+  const words = (received: number, size: number) => updateRow(downloading(received, size), "1.0.0").words;
   expect(words(0, 3000)).toBe("Downloading 0%");
   expect(words(1999, 3000)).toBe("Downloading 66%");
   expect(words(3000, 3000)).toBe("Downloading 100%");

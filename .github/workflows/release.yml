@@ -5,53 +5,45 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: release
-    runs-on: windows-latest
-    timeout-minutes: 60
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      dev: ${{ contains(github.ref_name, '-') }} # v1.1.0-rc.1 is a pre-release of agentdock Dev
+      sign: true
+    secrets: inherit
+
+  # Only once every platform is built.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
         with:
-          workspaces: src-tauri
+          pattern: installers-*
+          merge-multiple: true
+          path: release
 
-      - run: npm ci
-
-      - name: Detect release channel
-        id: channel
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
-            echo "release_name=agentdock Dev ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-            echo "args=--bundles nsis --config src-tauri/tauri.dev.conf.json" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
-            echo "release_name=agentdock ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-            echo "args=--bundles nsis" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: tauri-apps/tauri-action@v1
+      - name: Draft the release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: ${{ steps.channel.outputs.release_name }}
-          releaseDraft: true
-          prerelease: ${{ steps.channel.outputs.is_prerelease }}
-          uploadUpdaterJson: true
-          updaterJsonPreferNsis: true
-          args: ${{ steps.channel.outputs.args }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/release.mjs latest release "$(node -p "require('./package.json').version")" "$TAG"
+          if [[ "$TAG" == *-* ]]; then
+            set -- --title "agentdock Dev $TAG" --prerelease
+          else
+            set -- --title "agentdock $TAG"
+          fi
+          gh release create "$TAG" --draft --verify-tag --notes "" "$@" release/*

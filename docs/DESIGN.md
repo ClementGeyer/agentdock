@@ -22,7 +22,7 @@ State is never shown by color alone: there is always a word or a shape. In front
 
 | Mark | Meaning |
 | --- | --- |
-| Compact red diamond, "!", like the Needs input icon | Something failed |
+| Compact red diamond, "!", like the Needs input icon | Something failed, or waits for a runner |
 | Filled red speech bubble, "?" | Waits for an answer |
 | Amber dot | Coding |
 | Dotted blue ring | In review |
@@ -38,7 +38,7 @@ The closed bar and the top of the panel sum everything up in four states at most
 
 | Icon | State | Counts | Color |
 | --- | --- | --- | --- |
-| Compact coral diamond with exclamation (`◆!`) | Needs input | Failed, or waits for an answer | coral `#F87171` |
+| Compact coral diamond with exclamation (`◆!`) | Needs input | Failed, waits for a runner, or waits for an answer | coral `#F87171` |
 | Three slanted bars | Coding | Being coded | amber `#FBBF24`, silver `#D0D7E3`, all at full opacity |
 | Dotted ring, like the mark of the task | In review | Pull request in review | blue `#74A9F7`, the `--review` of the panel |
 | Three lines, the last one short, like the mark of the task | Queued | The queue, when it is alone | grey `#8A929C`, the `--queued` of the panel |
@@ -70,6 +70,8 @@ The closed bar and the top of the panel sum everything up in four states at most
 
 Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `styles.test.ts` checks it. The empty corners of the small screen in the settings are quieter on purpose: the chosen one is solid, and named in words next to it. No glow, no shadow.
 
+The tray icon is the logo in black. `agentdock Dev` adds a small violet dot, `#8B5CF6`, in its bottom right corner: no state has that color. The menu bar of macOS gives the logo and its dot the one color of its icons.
+
 ## Layout & responsive
 
 Collapsed: a Dynamic Island bar, at the bottom right by default: 12 px from the edge of the screen and 12 px above the taskbar, where it never covers the tabs of a browser. It floats, so its outline runs all the way around.
@@ -84,7 +86,7 @@ The bar stays where the settings put it: one of the four corners, always 12 px i
 | Position | The panel |
 | --- | --- |
 | Bottom right, by default | Grows upward from the bottom edge of the bar, shares its right edge |
-| Bottom left | Grows upward, shares the left edge |
+| Bottom left, by default in `agentdock Dev` | Grows upward, shares the left edge |
 | Top right | Grows downward from the top edge of the bar, shares its right edge |
 | Top left | Grows downward, shares the left edge |
 
@@ -92,7 +94,7 @@ What the bar shares with the panel stays still when an active capsule gets wider
 
 Open: a panel 396 px wide with its outline and 18 px round at all four corners, since no side touches the edge of the screen. It is as tall as its content, up to 760 px or the room there is, and follows it at every frame when a drawer opens or closes: never an empty space under the last row. From top to bottom:
 
-- A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber.
+- A 52 px header with a divider under it. Busy: the icons and counts of the bar, with no summary text. Everything asleep: the crescent alone, with "All asleep" and the count as its label for screen readers and the pointer. Sample data, only in a browser, keeps its "Sample data" tag. Then the icons: Pin, Settings. A pressed pin is amber. `agentdock Dev` has a `DEV` badge left of the pin, on every page: a small outlined pill in `--muted`, without a color.
 - One block per busy project. The colored header of each busy project shows the crayon right after the name, on hover or keyboard focus, and, flush with its right edge, the relative time since the last real work in small, subtle text, and no separate timestamp line sits at the bottom of the block. When they do not all fit, the list scrolls under the header, with a thin dark scrollbar. Tasks never shrink to make room.
 - "3 asleep", then one compact card per asleep project, styled like the active project header: tinted project-colored header bar background, project-colored name, and a subtle rounded card border. Each card shows the crescent, the name, and the crayon right after it on hover or keyboard focus, with no "Asleep" text on the right and no colored dot. A card header never wraps, a long name is cut. Flush with the right edge of its colored header, the card shows the relative time since the last real work in small, subtle text, such as "12m ago", "3h ago" or "2d ago", or "No agent runs yet" when none is in the fetched window. An asleep card is that single header row: nothing sits under it.
 
@@ -112,7 +114,7 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 
 - Position: the name of the chosen corner under the title, in 12 px `--muted`. On the right, level with the switches, a flat miniature of the screen: 108 × 66 px, 7 px corners, `--block` fill, outline `#6E7785` at 0.45. No wallpaper, taskbar or icon. Each quarter of it selects its corner, with a 20 × 6 px pill in it: solid `--text` for the chosen one, a quiet outline (`#6E7785` at 0.35) for the others, brighter under the pointer. The arrow keys go to the corner on their side.
 - Screen, only with more than one.
-- Start with Windows, Notifications, Followed repos, Send feedback.
+- Start with Windows ("Start at login" on a Mac), Notifications, Followed repos, Send feedback.
 - The version, the last row of Settings, directly under the settings rows, with no empty gap above it.
 
 Followed repos says first that the three labels are optional, then lists every repo as `owner/repo`, the followed ones first.
@@ -138,7 +140,7 @@ Feedback, which only opens from Settings, is one short form: the category (Bug, 
 - `StateCount`: a state icon and its number, on the bar and at the top of the panel
 - `Glyph`: the small mark in front of a task
 - `ProjectSection`: a project block. Its name stays in sight while its tasks scroll
-- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row
+- `ActiveLine`: work under way, always in full. It has the title row, the status row with the step count and the reference on the right, the four-step track (queued, coding, review, merged), and the model line under the track. Without a model line, the track is on the bottom edge. On tasks that need Clément, the reason has the whole width of its row, up to three lines, and the reference is on the title row. A click opens the pull request, or the issue before there is one. On "Waiting for runner", it opens the run that is still queued, and on "Run failed", "Run timed out" and "Run cancelled", the run with its logs
 - `DoneLine`: finished work, in a sunken tray. Three per project at most, for 30 minutes. Older finished tasks are no longer summarized as "N tasks done today". The relative time since the last real work ("12m ago", "3h ago", "2d ago"), or "No agent runs yet" when none is in the fetched window, is no longer a line here: it sits on the right of the colored header of the project, on busy and asleep projects alike
 - `DoneToday`: that relative-time text, in `ItemLine.tsx`, on the right of the colored header of busy and asleep projects alike. Background maintenance does not count as real work: scheduled runs, `Next issue`, auto-merge, branch cleanup and skipped runs
 - `.counter`: the queue, as a "N tasks in queue" toggle with an arrow that opens a drawer listing each queued issue (title and `#number`, opening the issue on GitHub)

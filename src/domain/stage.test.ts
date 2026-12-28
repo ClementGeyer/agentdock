@@ -1,7 +1,15 @@
 import { describe, expect, test } from "vitest";
-import type { RawPull, RepoData } from "../github/types";
-import { ago, check, issue, NOW, pull, repo, run } from "./fixtures";
-import { buildProject, leadStage, linkedIssues, projectLabels, readProgress, sortProjects } from "./stage";
+import type { RawJob, RawPull, RawRun, RepoData } from "../github/types";
+import { ago, check, issue, job, NOW, pull, queuedRun, repo, run, step } from "./fixtures";
+import {
+  buildProject,
+  failedRuns,
+  leadStage,
+  linkedIssues,
+  projectLabels,
+  readProgress,
+  sortProjects,
+} from "./stage";
 
 const build = (more: Partial<RepoData>) => buildProject(repo(more), NOW);
 const only = (more: Partial<RepoData>) => {
@@ -49,14 +57,6 @@ describe("an issue without a pull request", () => {
     expect(item).toMatchObject({ stage: "coding", status: "In progress", runUrl: null });
   });
 
-  test("needs attention when Claude's last run failed", () => {
-    const failed = run(1, "Issue 1", { status: "completed", conclusion: "failure" });
-    expect(only({ openIssues: [issue(1, ["in-progress"])], runs: [failed] })).toMatchObject({
-      stage: "attention",
-      status: "Run failed",
-    });
-  });
-
   test("blocked gives the reason from the last comment", () => {
     const body = "Which **payment** provider? See [the brief](https://x.y) <!-- marker -->";
     const comments = { nodes: [{ author: { login: "claude" }, body, createdAt: ago(5) }] };
@@ -70,6 +70,162 @@ describe("an issue without a pull request", () => {
 
   test("unlabelled issues are only counted", () => {
     expect(build({ openIssues: [issue(1)] })).toMatchObject({ items: [], backlog: 1 });
+  });
+});
+
+describe("a failed run", () => {
+  const over = (conclusion: string, more: Partial<RawRun> = {}) =>
+    run(5, "Issue 1", { status: "completed", conclusion, ...more });
+  const by = (login: string, body: string, minutes = 5) => ({
+    author: { login },
+    body,
+    createdAt: ago(minutes),
+  });
+  const lineOf = (failed: RawRun, comments: ReturnType<typeof by>[] = []) =>
+    only({ openIssues: [issue(1, ["in-progress"], { comments: { nodes: comments } })], runs: [failed] });
+  /** The words of the line, with the jobs GitHub gave, if any. */
+  const words = (conclusion: string, jobs?: RawJob[] | null, comments: ReturnType<typeof by>[] = []) => {
+    const { status, detail } = lineOf(over(conclusion, { jobs }), comments);
+    return `${status} / ${detail}`;
+  };
+
+  const setUp = step("Set up job", "success");
+  const claude = "Run Claude Code";
+  const failing = job("failure", [setUp, step(claude, "failure"), step("Post Checkout", "success")]);
+  const dangling = job("failure", [setUp, step(claude, null, "in_progress"), step("Post", null, "pending")]);
+  /** What the action writes when it fails: its error, if it has one, then the text of Claude under a line. */
+  const report = (error: string, own = "- [x] Read the brief\n- [ ] Build") => {
+    const block = error && `\n\n\`\`\`\n${error}\n\`\`\``;
+    return `**Claude encountered an error after 2m 3s** —— [View job](https://x.y)${block}\n\n---\n${own}`;
+  };
+
+  test.each(["failure", "timed_out", "startup_failure", "cancelled"])(
+    "needs attention after a %s, and leads to its run",
+    (conclusion) => {
+      const line = {
+        stage: "attention",
+        broken: true,
+        since: ago(1),
+        runUrl: "https://github.com/o/app/actions/runs/5",
+      };
+      for (const jobs of [undefined, null, [], [failing]]) {
+        expect(lineOf(over(conclusion, { jobs }))).toMatchObject(line);
+      }
+    },
+  );
+
+  test.each<[string, string, RawJob[] | null, string]>([
+    ["a timeout", "timed_out", null, "Run timed out / Timed out"],
+    ["a timeout between two steps", "timed_out", [job("timed_out", [setUp])], "Run timed out / Timed out"],
+    ["a timeout in a step", "timed_out", [dangling], `Run timed out / Timed out at "${claude}"`],
+    [
+      "a timeout in a step that GitHub then cancelled",
+      "timed_out",
+      [job("cancelled", [setUp, step(claude, "cancelled"), step("Post", "skipped")])],
+      `Run timed out / Timed out at "${claude}"`,
+    ],
+    ["a cancellation", "cancelled", [job("cancelled", [])], "Run cancelled / Cancelled"],
+    ["a workflow that did not start", "startup_failure", [], "Run failed / Workflow failed to start"],
+    ["a job without steps", "failure", [job("failure", [])], "Run failed / Runner disconnected"],
+    [
+      "a job without a list of steps",
+      "failure",
+      [job("failure", [], { steps: undefined })],
+      "Run failed / Runner disconnected",
+    ],
+    ["a step that never ended", "failure", [dangling], "Run failed / Runner disconnected"],
+    ["a failing step", "failure", [failing], `Run failed / Failed at "${claude}"`],
+    [
+      "the job that failed among others",
+      "failure",
+      [job("skipped", []), job("success", [setUp]), failing],
+      `Run failed / Failed at "${claude}"`,
+    ],
+    ["no jobs", "failure", null, "Run failed / Check run logs"],
+    ["no failing step", "failure", [job("failure", [setUp])], "Run failed / Check run logs"],
+  ])("%s", (_name, conclusion, jobs, expected) => {
+    expect(words(conclusion, jobs)).toBe(expected);
+  });
+
+  test.each([
+    "Claude AI usage limit reached",
+    "API Error: Rate limit reached",
+    '{"type":"error","error":{"type":"rate_limit_error"}}',
+    "Credit balance is too low",
+  ])("says the usage limit when the action reports it: %s", (error) => {
+    for (const body of [report(error), error]) {
+      for (const login of ["claude", "claude[bot]"]) {
+        expect(words("failure", [failing], [by(login, body)])).toBe("Run failed / Usage limit reached");
+        expect(words("failure", null, [by(login, body)])).toBe("Run failed / Usage limit reached");
+      }
+    }
+    // What GitHub says for sure comes first.
+    const comments = [by("claude", report(error))];
+    expect(words("failure", [dangling], comments)).toBe("Run failed / Runner disconnected");
+    expect(words("timed_out", null, comments)).toBe("Run timed out / Timed out");
+  });
+
+  test("never says the usage limit without that report, nor that the run is retried", () => {
+    const limit = "Usage limit reached";
+    const unproven = [
+      [],
+      [by("claude", report(""))],
+      // Claude's own words, on a task about limits.
+      [by("claude", report("", `The new "${limit}" text\n- [ ] Test the rate limit`))],
+      [by("claude", `### Show "${limit}"\n- [x] Read\n- [ ] Test the rate limit`)],
+      [by("ClementGeyer", limit)],
+      // Of an earlier run, or no longer the last word.
+      [by("claude", report(limit), 7)],
+      [by("claude", report(limit), 5), by("claude", report(""), 4)],
+    ];
+    for (const conclusion of ["failure", "timed_out", "startup_failure", "cancelled"]) {
+      for (const comments of unproven) {
+        for (const jobs of [null, [], [failing], [dangling]]) {
+          expect(words(conclusion, jobs, comments)).not.toMatch(/limit|retried|later/i);
+        }
+      }
+    }
+  });
+
+  test("a rerun is not explained by its earlier try", () => {
+    const rerun = { run_attempt: 2, created_at: ago(90), run_started_at: ago(6) };
+    const old = [by("claude", report("Usage limit reached"), 80)];
+    const reason = (attempt: number) =>
+      lineOf(over("failure", { ...rerun, jobs: [{ ...failing, run_attempt: attempt }] }), old).detail;
+    expect(reason(1)).toBe("Check run logs");
+    expect(reason(2)).toBe(`Failed at "${claude}"`);
+  });
+
+  test("is old news once Claude runs again or a pull request is there", () => {
+    const openIssues = [issue(1, ["in-progress"])];
+    const failed = over("cancelled", { created_at: ago(60) });
+    expect(only({ openIssues, runs: [failed, run(6, "Issue 1")] }).status).toBe("Coding");
+    expect(only({ openIssues, runs: [failed], openPulls: [pull(2, [], branch)] })).toMatchObject({
+      status: "Ready to merge",
+      runUrl: null,
+    });
+  });
+
+  test("is the only one whose jobs are asked, when it is the last on an open issue in progress", () => {
+    const asked = (more: Partial<RepoData>) => failedRuns(repo(more)).map((r) => r.id);
+    const openIssues = [issue(1, ["in-progress"])];
+    for (const conclusion of ["failure", "timed_out", "startup_failure", "cancelled"]) {
+      expect(asked({ openIssues, runs: [over(conclusion)] })).toEqual([5]);
+    }
+    const failed = over("failure", { created_at: ago(60) });
+    for (const healthy of [
+      run(6, "Issue 1"),
+      queuedRun(6, "Issue 1", 1),
+      over("success", { id: 6, created_at: ago(5) }),
+    ]) {
+      expect(asked({ openIssues, runs: [failed, healthy] })).toEqual([]);
+    }
+    expect(asked({ openIssues, runs: [{ ...failed, name: "CI" }] })).toEqual([]);
+    expect(asked({ openIssues: [issue(1, ["ready"])], runs: [failed] })).toEqual([]);
+    expect(asked({ closedIssues: openIssues, runs: [failed] })).toEqual([]);
+    // Two issues with the same title share their runs.
+    const twins = [...openIssues, issue(2, ["in-progress"], { title: "Issue 1" })];
+    expect(asked({ openIssues: twins, runs: [failed] })).toEqual([5]);
   });
 });
 
@@ -131,6 +287,200 @@ describe("an issue with a pull request", () => {
   });
 });
 
+describe("a run that waits for a runner", () => {
+  const SECOND = 1 / 60;
+  const url = (id: number) => `https://github.com/o/app/actions/runs/${id}`;
+  const warning = (id: number, name: string, minutes: number) => ({
+    stage: "attention",
+    broken: true,
+    status: "Waiting for runner",
+    detail: `${name} still queued`,
+    since: ago(minutes),
+    runUrl: url(id),
+  });
+  const ready = issue(1, ["ready"]);
+  const working = issue(1, ["in-progress"]);
+  const next = { name: "Next issue", event: "issues" };
+  const onPull = (name: string) => ({ name, event: "pull_request", head_branch: branch.headRefName });
+
+  test("changes nothing for two minutes, then warns", () => {
+    const waiting = (minutes: number, more = {}) => [queuedRun(5, "Issue 1", minutes, more)];
+    const checks = [check("ci", null)];
+    const states = (minutes: number) => [
+      only({ openIssues: [ready], runs: waiting(minutes, next) }),
+      only({ openIssues: [working], runs: waiting(minutes) }),
+      only({ openPulls: [pull(2, checks, branch)], runs: waiting(minutes, onPull("CI")) }),
+    ];
+    const normal = [
+      { stage: "queued", status: "Next", broken: false, runUrl: null },
+      { stage: "coding", status: "Starting", broken: false, runUrl: url(5) },
+      { stage: "review", status: "Checks running", detail: "ci", broken: false, runUrl: null },
+    ];
+    expect(states(0)).toMatchObject(normal);
+    expect(states(2 - SECOND)).toMatchObject(normal);
+    const stuck = ["Next issue", "Claude Code", "CI"].map((name) => warning(5, name, 2));
+    expect(states(2)).toMatchObject(stuck);
+  });
+
+  test("warns on a ready issue, which leaves the queue and still opens its own page", () => {
+    const { items } = build({
+      openIssues: [ready, issue(7, ["ready"])],
+      runs: [queuedRun(5, "Issue 1", 4, next)],
+      workflow: "--model claude-opus-5-6",
+    });
+    expect(items).toMatchObject([
+      { number: 1, url: ready.url, agent: null, ...warning(5, "Next issue", 4) },
+      { number: 7, status: "Next" },
+    ]);
+  });
+
+  test("warns when Claude's own run waits, on an issue or a pull request, and still names Claude", () => {
+    const claude = { agent: { name: "Claude" }, ...warning(5, "Claude Code", 3) };
+    expect(only({ openIssues: [working], runs: [queuedRun(5, "Issue 1", 3)] })).toMatchObject(claude);
+    expect(only({ openPulls: [pull(2)], runs: [queuedRun(5, "PR 2", 3)] })).toMatchObject(claude);
+    // A retry after a failure: the failure is the old news.
+    const failed = run(4, "Issue 1", { status: "completed", conclusion: "failure", created_at: ago(60) });
+    expect(only({ openIssues: [working], runs: [failed, queuedRun(5, "Issue 1", 3)] })).toMatchObject(claude);
+    expect(only({ openIssues: [working], runs: [failed, queuedRun(5, "Issue 1", 3, next)] })).toMatchObject(
+      warning(5, "Next issue", 3),
+    );
+  });
+
+  test.each(["CI", "Claude Code Review", "Auto-merge Claude PRs into debug"])(
+    "warns when %s waits on a pull request, found by its branch or its title",
+    (name) => {
+      const openPulls = [pull(2, [check("ci", null)], branch)];
+      const byBranch = queuedRun(5, "Something else", 3, onPull(name));
+      const byTitle = queuedRun(5, "PR 2", 3, { name });
+      for (const stuck of [byBranch, byTitle]) {
+        for (const openIssues of [[], [working]]) {
+          expect(only({ openIssues, openPulls, runs: [stuck] })).toMatchObject({
+            pull: { number: 2 },
+            ...warning(5, name, 3),
+          });
+        }
+      }
+    },
+  );
+
+  test("goes back to normal once the run has a runner, or is over", () => {
+    const issueWith = (more = {}) =>
+      only({ openIssues: [working], runs: [queuedRun(5, "Issue 1", 9, more)] });
+    expect(issueWith()).toMatchObject(warning(5, "Claude Code", 9));
+    expect(issueWith({ status: "in_progress" })).toMatchObject({
+      stage: "coding",
+      status: "Coding",
+      broken: false,
+      runUrl: url(5),
+    });
+    expect(issueWith({ status: "completed", conclusion: "success" })).toMatchObject({
+      stage: "coding",
+      status: "In progress",
+      broken: false,
+      runUrl: null,
+    });
+
+    const pullWith = (conclusion: string | null, more = {}) =>
+      only({
+        openPulls: [pull(2, [check("ci", conclusion)], branch)],
+        runs: [queuedRun(5, "PR 2", 9, { ...onPull("CI"), ...more })],
+      });
+    expect(pullWith(null)).toMatchObject(warning(5, "CI", 9));
+    expect(pullWith(null, { status: "in_progress" })).toMatchObject({
+      stage: "review",
+      status: "Checks running",
+      broken: false,
+    });
+    expect(pullWith("SUCCESS", { status: "completed", conclusion: "success" })).toMatchObject({
+      stage: "review",
+      status: "Ready to merge",
+      broken: false,
+    });
+  });
+
+  test("counts from the rerun, not from the first try", () => {
+    const rerun = (minutes: number) =>
+      only({
+        openPulls: [pull(2, [], branch)],
+        runs: [queuedRun(5, "PR 2", 90, { ...onPull("Claude Code Review"), run_started_at: ago(minutes) })],
+      });
+    expect(rerun(1)).toMatchObject({ status: "Ready to merge", broken: false });
+    expect(rerun(3)).toMatchObject(warning(5, "Claude Code Review", 3));
+  });
+
+  test("names the newest of several, whatever their order", () => {
+    const runs = [
+      queuedRun(5, "PR 2", 8, onPull("CI")),
+      queuedRun(6, "PR 2", 3, onPull("Claude Code Review")),
+    ];
+    for (const order of [runs, [...runs].reverse()]) {
+      expect(only({ openPulls: [pull(2, [], branch)], runs: order })).toMatchObject(
+        warning(6, "Claude Code Review", 3),
+      );
+    }
+  });
+
+  test("a run that waits for something else, or of another task, is not one", () => {
+    for (const status of ["pending", "waiting", "requested"]) {
+      const runs = [queuedRun(5, "Issue 1", 9, { ...next, status })];
+      expect(only({ openIssues: [ready], runs })).toMatchObject({ status: "Next", broken: false });
+    }
+    const runs = [queuedRun(5, "Issue 8", 9, next), queuedRun(6, "Next issue", 9, next)];
+    expect(only({ openIssues: [ready], runs })).toMatchObject({ status: "Next", broken: false });
+  });
+
+  test("Claude at work comes before it, even in an older run, but not a run that was just queued", () => {
+    const coding = run(4, "Issue 1", { created_at: ago(20), run_started_at: ago(20) });
+    for (const stuck of [queuedRun(5, "Issue 1", 3), queuedRun(5, "Issue 1", 3, next)]) {
+      expect(only({ openIssues: [working], runs: [stuck, coding] })).toMatchObject({
+        stage: "coding",
+        status: "Coding",
+        runUrl: url(4),
+      });
+    }
+    const openPulls = [pull(2, [check("ci", null)], branch)];
+    const ci = queuedRun(5, "PR 2", 5, onPull("CI"));
+    expect(only({ openPulls, runs: [ci, run(6, "PR 2")] }).status).toBe("Fixing the PR");
+    expect(only({ openPulls, runs: [ci, queuedRun(6, "PR 2", 0)] })).toMatchObject(warning(5, "CI", 5));
+  });
+
+  test("a failed check and a conflict come before it, a draft does not", () => {
+    const withStuck = (p: RawPull, name = "CI") => ({
+      openPulls: [p],
+      runs: [queuedRun(5, "PR 2", 3, onPull(name))],
+    });
+    const failing = pull(2, [check("lint", "FAILURE")], branch);
+    const conflict = pull(2, [], { ...branch, mergeable: "CONFLICTING" });
+    for (const openIssues of [[], [working]]) {
+      for (const name of ["CI", "Claude Code"]) {
+        expect(only({ openIssues, ...withStuck(failing, name) })).toMatchObject({
+          status: "Checks failed",
+          detail: "lint",
+          runUrl: null,
+        });
+        expect(only({ openIssues, ...withStuck(conflict, name) })).toMatchObject({
+          status: "Merge conflict",
+          runUrl: null,
+        });
+      }
+    }
+    const draft = pull(2, [], { ...branch, isDraft: true });
+    expect(only(withStuck(draft))).toMatchObject(warning(5, "CI", 3));
+  });
+
+  test("a question for Clément comes before it, until Claude is called again", () => {
+    const openIssues = [issue(1, ["blocked"])];
+    expect(only({ openIssues, runs: [queuedRun(5, "Issue 1", 3, next)] })).toMatchObject({
+      status: "Blocked",
+      broken: false,
+      runUrl: null,
+    });
+    expect(only({ openIssues, runs: [queuedRun(5, "Issue 1", 3)] })).toMatchObject(
+      warning(5, "Claude Code", 3),
+    );
+  });
+});
+
 test("a pull request without an issue gets its own line", () => {
   const item = only({ openPulls: [pull(4, [], { title: "Promote debug to main", baseRefName: "main" })] });
   expect(item).toMatchObject({ number: 4, status: "Ready to merge", detail: "into main" });
@@ -142,6 +492,119 @@ test("merged work stays for a day, on one line", () => {
   const { items } = build({ closedIssues: [closed(1, 59), closed(8, 3000)], closedPulls: [merged] });
   expect(items).toHaveLength(1);
   expect(items[0]).toMatchObject({ number: 1, stage: "merged", status: "Merged", pull: { number: 2 } });
+});
+
+describe("an open issue whose pull request is merged", () => {
+  const working = issue(1, ["in-progress"]);
+  const mergedPull = (minutes: number, more: Partial<RawPull> = {}) =>
+    pull(2, [], { ...branch, state: "MERGED", mergedAt: ago(minutes), ...more });
+  const over = { status: "completed", conclusion: "success", created_at: ago(40), run_started_at: ago(40) };
+  /** Each line as "number status", in the order of the dock. */
+  const lines = (more: Partial<RepoData>) => build(more).items.map((i) => `${i.number} ${i.status}`);
+
+  test.each([
+    ["its branch", branch],
+    ["the words of its body", { headRefName: "feature", body: "Closes #1" }],
+    ["GitHub", { headRefName: "feature", closingIssuesReferences: { nodes: [{ number: 1 }] } }],
+  ])("is one merged line before a workflow closes it, linked by %s", (_name, link) => {
+    const signatures = { nodes: [{ commit: { message: "x\n\nCo-Authored-By: Claude Sonnet 5.5 <a@b>" } }] };
+    const item = only({
+      openIssues: [working],
+      closedPulls: [mergedPull(0.1, { ...link, signatures })],
+      runs: [run(5, "Issue 1", over)],
+      workflow: "--model claude-opus-5-6 --effort xhigh",
+    });
+    expect(item).toMatchObject({
+      key: "o/app#1",
+      number: 1,
+      title: "Issue 1",
+      url: working.url,
+      stage: "merged",
+      status: "Merged",
+      detail: "into debug",
+      since: ago(0.1),
+      agent: { name: "Claude", model: "Sonnet 5.5", effort: "xhigh" },
+      pull: { number: 2, url: "https://github.com/o/app/pull/2" },
+    });
+  });
+
+  test("the other workflows do not keep it open, even with the title of the issue", () => {
+    const names = ["Auto-merge Claude PRs into debug", "Claude Code Review", "CI"];
+    const runs = names.map((name, i) => run(5 + i, "Issue 1", { name }));
+    expect(lines({ openIssues: [working], closedPulls: [mergedPull(0.1)], runs })).toEqual(["1 Merged"]);
+  });
+
+  test("is one line with several merged pull requests, and one line per issue of a single one", () => {
+    const twice = [mergedPull(90), mergedPull(5, { number: 3 })];
+    expect(only({ openIssues: [working], closedPulls: twice })).toMatchObject({
+      number: 1,
+      pull: { number: 3 },
+    });
+    const both = mergedPull(5, { body: "Closes #1, closes #4" });
+    const openIssues = [working, issue(4, ["in-progress"])];
+    expect(lines({ openIssues, closedPulls: [both] })).toEqual(["1 Merged", "4 Merged"]);
+  });
+
+  test("leaves after a day, like the rest of the merged work", () => {
+    const linesAfter = (minutes: number) =>
+      lines({ openIssues: [working], closedPulls: [mergedPull(minutes)], runs: [] });
+    expect(linesAfter(24 * 60 - 1)).toEqual(["1 Merged"]);
+    expect(linesAfter(24 * 60)).toEqual([]);
+  });
+
+  test("stays open when the pull request was closed without a merge", () => {
+    const closed = mergedPull(5, { state: "CLOSED", mergedAt: null });
+    expect(lines({ openIssues: [working], closedPulls: [closed] })).toEqual(["1 In progress"]);
+    // An older merge still counts behind it.
+    const closedPulls = [{ ...closed, number: 3 }, mergedPull(5)];
+    expect(lines({ openIssues: [working], closedPulls })).toEqual(["1 Merged"]);
+  });
+
+  describe("reopened", () => {
+    const DAYS = 24 * 60;
+    const old = [mergedPull(3 * DAYS)];
+
+    test("shows Claude's new run, whether it waits, works or failed", () => {
+      const status = (r: ReturnType<typeof run>) =>
+        lines({ openIssues: [working], closedPulls: old, runs: [r] });
+      expect(status(queuedRun(5, "Issue 1", 1))).toEqual(["1 Starting"]);
+      expect(status(queuedRun(5, "Issue 1", 3))).toEqual(["1 Waiting for runner"]);
+      expect(status(run(5, "Issue 1"))).toEqual(["1 Coding"]);
+      expect(status(run(5, "Issue 1", { status: "completed", conclusion: "failure" }))).toEqual([
+        "1 Run failed",
+      ]);
+    });
+
+    test("shows the new pull request", () => {
+      const openPulls = [pull(3, [], { headRefName: "claude/issue-1-again" })];
+      expect(only({ openIssues: [working], openPulls, closedPulls: old })).toMatchObject({
+        number: 1,
+        status: "Ready to merge",
+        pull: { number: 3 },
+      });
+    });
+
+    test("keeps its place in the queue", () => {
+      expect(lines({ openIssues: [issue(1, ["ready"])], closedPulls: old })).toEqual(["1 Next"]);
+    });
+
+    test("shows a question asked after the merge, not one from before it", () => {
+      const asked = (minutes: number) => {
+        const nodes = [{ author: { login: "claude" }, body: "Which one?", createdAt: ago(minutes) }];
+        return [issue(1, ["blocked"], { comments: { nodes } })];
+      };
+      expect(only({ openIssues: asked(60), closedPulls: old })).toMatchObject({
+        status: "Blocked",
+        detail: "Which one?",
+      });
+      expect(lines({ openIssues: asked(60), closedPulls: [mergedPull(1)] })).toEqual(["1 Merged"]);
+    });
+
+    test("leaves a recent merge on its own line", () => {
+      const more = { openIssues: [working], closedPulls: [mergedPull(60)], runs: [run(5, "Issue 1")] };
+      expect(lines(more)).toEqual(["1 Coding", "2 Merged"]);
+    });
+  });
 });
 
 test("names the AI while it codes, on its PR and once merged", () => {

@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
+import { systemName } from "../domain/feedback";
 import { ago, check, issue, NOW, pull, repo, run } from "../domain/fixtures";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
@@ -10,6 +11,7 @@ import { DEFAULTS } from "../state/settings";
 import type { Updater } from "../state/useUpdater";
 import { Panel, type View } from "./Panel";
 import { AsleepIcon, DoneIcon, NeedsInputIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
+import { autostartLabel } from "./words";
 
 const updater: Updater = { version: "1.0.0", state: { step: "off" }, check: () => {}, install: () => {} };
 
@@ -19,6 +21,7 @@ const panel = (
   pinned = false,
   view: View = "work",
   setView: (view: View) => void = () => {},
+  dev = false,
 ) => {
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
   return createElement(Panel, {
@@ -27,6 +30,7 @@ const panel = (
     marks: tally(projects ?? [], NOW),
     open: true,
     now: NOW,
+    dev,
     settings: { ...DEFAULTS, pinned, colors: { "o/sample-portfolio": "teal" } },
     updater,
     update: () => {},
@@ -404,6 +408,22 @@ test("the header icons say what they do in a pill of the panel, never in a nativ
   expect(count(header(draw(ASLEEP)), "<button")).toBe(2);
 });
 
+test("the dev build says so in the header of every page, and the stable app never does", () => {
+  const views = ["work", "settings", "repos", "feedback", { project: "o/busy" }] as const;
+  for (const view of views) {
+    const [stable, dev] = [false, true].map((dev) => draw([BUSY], false, false, view, () => {}, dev));
+    expect(count(header(dev ?? ""), '<span class="dev-badge">DEV</span>')).toBe(1);
+    expect(stable).not.toMatch(/dev-badge|DEV/);
+  }
+  expect(seen(draw(ASLEEP, true, false, "work", () => {}, true))).toEqual(["Sample data", "DEV"]);
+});
+
+test("Settings marks the default corner of the build", () => {
+  const settings = (dev: boolean) => draw([BUSY], false, false, "settings", () => {}, dev);
+  expect(settings(false)).toContain("Position<small>Bottom right</small>");
+  expect(settings(true)).toContain("Position<small>Bottom left</small>");
+});
+
 /** The panel on another page than the work view. */
 const page = (view: View, repos: Parameters<typeof draw>[0] = [BUSY]) => draw(repos, false, false, view);
 const root = (html: string) => html.slice(0, html.indexOf(">"));
@@ -427,7 +447,7 @@ test("Settings lists what concerns the whole dock, the version last, and no samp
   const html = body(page("settings"));
   const rows = [
     "Position",
-    "Start with Windows",
+    autostartLabel(systemName(navigator.userAgent)),
     "Notifications",
     "Followed repos",
     "Send feedback",

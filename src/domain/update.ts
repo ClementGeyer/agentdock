@@ -68,7 +68,7 @@ const CHECK: UpdateRow = { action: { label: "Check for updates", does: "check" }
  * What the settings say next to the version: words or a button, never both.
  * "Up to date" only answers a check asked by hand. Otherwise there is always a way to check again.
  */
-export function updateRow(state: UpdateState, asked = false): UpdateRow {
+export function updateRow(state: UpdateState, running: string, asked = false): UpdateRow {
   switch (state.step) {
     case "off":
       return {};
@@ -77,7 +77,7 @@ export function updateRow(state: UpdateState, asked = false): UpdateRow {
     case "checking":
       return { words: "Checking for updates" };
     case "current":
-      return asked ? { words: "Up to date" } : CHECK;
+      return asked ? { words: `Up to date (v${running})` } : CHECK;
     case "available":
       return {
         hint: state.failed ? "The update did not install" : "agentdock restarts by itself",

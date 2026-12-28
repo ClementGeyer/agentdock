@@ -46,6 +46,20 @@ test("the dev build installs beside the stable app", () => {
   expect(dev).toMatchObject({ productName: "agentdock Dev", identifier: "dev.agentdock.app.dev" });
 });
 
+test("both dev commands use the config of the dev build, so they never meet the stable app", () => {
+  const { scripts } = read("package.json");
+  expect(scripts["tauri:dev"]).toBe("tauri dev --config src-tauri/tauri.dev.conf.json");
+  expect(scripts["tauri:build:dev"]).toContain("--config src-tauri/tauri.dev.conf.json");
+});
+
+test("the dev build ends by copying its installer, to a file that git ignores", () => {
+  const { scripts } = read("package.json");
+  expect(scripts["tauri:build:dev"]).toMatch(/^tauri build .+ && node scripts\/copy-dev-installer\.mjs$/);
+  expect(readFileSync(".gitignore", "utf8").split("\n")).toEqual(
+    expect.arrayContaining(["agentdock-Dev-setup.exe", "agentdock-Dev.dmg"]),
+  );
+});
+
 test("the dev build has the same windows as the stable app, apart from the title", () => {
   // Tauri replaces arrays as a whole: a field missing from the dev window would be lost, not inherited.
   const { windows } = read("src-tauri/tauri.conf.json").app;
@@ -68,12 +82,61 @@ test("the dev build has its own updates, with the key and the CSP of the stable 
 
 test("the installers of both builds use the icons of the approved logo", () => {
   const { icon } = read("src-tauri/tauri.conf.json").bundle;
-  expect(icon).toContain("icons/icon.ico");
+  expect(icon).toEqual(expect.arrayContaining(["icons/icon.ico", "icons/icon.icns"]));
   expect(icon.filter((path: string) => !existsSync(`src-tauri/${path}`))).toEqual([]);
   expect(read("src-tauri/tauri.dev.conf.json")).not.toHaveProperty("bundle");
   expect(readFileSync("src-tauri/icon.svg", "utf8")).toBe(
     readFileSync("assets/brand/agentdock-icon.svg", "utf8"),
   );
+});
+
+test("an automatic merge starts the dev release, which skips a version that is already out", () => {
+  const merge = readFileSync(".github/workflows/auto-merge-debug.yml", "utf8");
+  const release = readFileSync(".github/workflows/dev-release.yml", "utf8");
+  // GitHub starts no push workflow for a merge made with GITHUB_TOKEN.
+  const [, afterMerge = ""] = merge.split('gh pr merge "$N"');
+  expect(afterMerge).toContain('gh workflow run dev-release.yml --repo "$REPO" --ref debug -f force=false');
+  expect(release).toMatch(/workflow_dispatch:.*\n {4}inputs:\n {6}force:\n/);
+  expect(release).toContain('[ "$FORCE" != "true" ] && [ "$CUR_NAME" = "agentdock Dev v$VER" ]');
+});
+
+const workflow = (name: string) => readFileSync(`.github/workflows/${name}.yml`, "utf8");
+
+test("every release is built for all the platforms, and published only once they all are", () => {
+  for (const release of [workflow("release"), workflow("dev-release")]) {
+    expect(release).toContain("uses: ./.github/workflows/build.yml");
+    expect(release).toMatch(/publish:\n {4}needs: (build|\[version, build\])\n/);
+    expect(release).toContain("node scripts/release.mjs latest release");
+    // A platform of its own would be one that the other workflows forget.
+    expect(release.match(/runs-on: .+/g)?.filter((line) => line !== "runs-on: ubuntu-latest")).toEqual([]);
+  }
+  for (const name of ["build", "rust"]) {
+    expect(workflow(name)).toContain("jq -c . .github/platforms.json");
+    expect(workflow(name)).toMatch(/runs-on: \$\{\{ matrix\.runner \}\}/);
+  }
+});
+
+test("a pull request has one Rust check for all the platforms, the one that the automatic merge waits for", () => {
+  expect(workflow("rust")).toMatch(
+    / {2}rust:\n {4}name: rust\n {4}needs: \[plan, check, installers\]\n {4}if: always\(\)/,
+  );
+  expect(workflow("auto-merge-debug")).toContain('any(. == "rust")');
+});
+
+test("each platform says how it is built and which updates are its own", () => {
+  const platforms: Record<string, string | string[]>[] = read(".github/platforms.json");
+  const fields = "name runner rustTargets args bundle installer update updaterKeys".split(" ");
+  for (const platform of platforms) expect(Object.keys(platform)).toEqual(fields);
+  const keys = platforms.flatMap((p) => p.updaterKeys);
+  expect(new Set(keys).size).toBe(keys.length);
+  expect(keys).toEqual(expect.arrayContaining(["windows-x86_64", "darwin-aarch64", "darwin-x86_64"]));
+});
+
+test("the page is built for the WebKit of the oldest macOS that can install the app", () => {
+  const { bundle } = read("src-tauri/tauri.macos.conf.json");
+  // Safari 16.4 came with macOS 13.3. Without a signature, Apple silicon says that the app is damaged.
+  expect(bundle.macOS).toEqual({ minimumSystemVersion: "13.3", signingIdentity: "-" });
+  expect(readFileSync("vite.config.ts", "utf8")).toContain('target: ["chrome120", "safari16.4"]');
 });
 
 test("every file that holds the version says the same one", () => {
