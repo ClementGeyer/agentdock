@@ -132,6 +132,15 @@ test("each platform says how it is built and which updates are its own", () => {
   expect(keys).toEqual(expect.arrayContaining(["windows-x86_64", "darwin-aarch64", "darwin-x86_64"]));
 });
 
+test("the Mac app does not depend on the runners that GitHub is short of", () => {
+  const platforms: { name: string; runner: string; rustTargets: string }[] = read(".github/platforms.json");
+  const mac = platforms.find((p) => p.name === "macOS");
+  expect(mac?.runner).toMatch(/-intel$/);
+  expect(mac?.rustTargets.split(",")).toEqual(["aarch64-apple-darwin", "x86_64-apple-darwin"]);
+  // What one processor compiled is of no use to the other.
+  expect(workflow("rust").match(/rust-\$\{\{ runner\.os \}\}-\$\{\{ runner\.arch \}\}-/g)).toHaveLength(2);
+});
+
 test("the page is built for the WebKit of the oldest macOS that can install the app", () => {
   const { bundle } = read("src-tauri/tauri.macos.conf.json");
   // Safari 16.4 came with macOS 13.3. Without a signature, Apple silicon says that the app is damaged.
