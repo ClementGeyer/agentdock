@@ -11,23 +11,24 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: dev-release
   cancel-in-progress: true
 
 jobs:
-  dev-release:
-    name: dev-release
-    runs-on: windows-latest
-    timeout-minutes: 60
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      skip: ${{ steps.ver.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check if version changed since dev-latest
         id: ver
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ inputs.force }}
@@ -42,43 +43,43 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
+  build:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      dev: true
+      sign: true
+    secrets: inherit
+
+  # Only once every platform is built: until then, the earlier dev-latest stays where it is.
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
-        if: steps.ver.outputs.skip != 'true'
         with:
           node-version-file: .nvmrc
-          cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.ver.outputs.skip != 'true'
-
-      - uses: swatinem/rust-cache@v2
-        if: steps.ver.outputs.skip != 'true'
+      - uses: actions/download-artifact@v4
         with:
-          workspaces: src-tauri
+          pattern: installers-*
+          merge-multiple: true
+          path: release
 
-      - if: steps.ver.outputs.skip != 'true'
-        run: npm ci
-
-      - name: Reset rolling dev-latest release
-        if: steps.ver.outputs.skip != 'true'
-        shell: bash
+      - name: Replace the rolling dev-latest release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: ${{ needs.version.outputs.version }}
         run: |
+          node scripts/release.mjs latest release "$VER" dev-latest
           gh release delete dev-latest --yes --cleanup-tag || true
-
-      - uses: tauri-apps/tauri-action@v1
-        if: steps.ver.outputs.skip != 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: dev-latest
-          releaseName: agentdock Dev v${{ steps.ver.outputs.version }}
-          releaseBody: Rolling signed dev build from the `debug` branch (`v${{ steps.ver.outputs.version }}`).
-          releaseDraft: false
-          prerelease: true
-          uploadUpdaterJson: true
-          updaterJsonPreferNsis: true
-          args: --bundles nsis --config src-tauri/tauri.dev.conf.json
+          gh release create dev-latest --prerelease --target "$GITHUB_SHA" \
+            --title "agentdock Dev v$VER" \
+            --notes "Rolling signed dev build from the \`debug\` branch (\`v$VER\`)." \
+            release/*

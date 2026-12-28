@@ -1,0 +1,96 @@
+name: Build installers
+
+# Builds the app for every platform of .github/platforms.json. Every release goes through here, so no port is left behind.
+on:
+  workflow_call:
+    inputs:
+      dev:
+        description: Build agentdock Dev instead of the stable app
+        type: boolean
+        required: true
+      sign:
+        description: Sign the updates, which needs the key. Without it, the installers work but cannot be published
+        type: boolean
+        required: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "list=$(jq -c . .github/platforms.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.name }})
+    needs: platforms
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.platforms.outputs.list) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rustTargets }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Build
+        shell: bash
+        env:
+          ARGS: ${{ matrix.args }}
+          BUNDLE: ${{ matrix.bundle }}
+          DEV: ${{ inputs.dev }}
+          SIGN: ${{ inputs.sign }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          rm -rf "$BUNDLE" # the cache can hold the installers of an earlier version
+          read -ra args <<< "$ARGS"
+          if [ "$DEV" = "true" ]; then args+=(--config src-tauri/tauri.dev.conf.json); fi
+          # Not --no-sign: on macOS it would also leave out the ad-hoc signature that Apple silicon asks for.
+          if [ "$SIGN" != "true" ]; then args+=(--config '{"bundle":{"createUpdaterArtifacts":false}}'); fi
+          npx tauri build "${args[@]}"
+
+      - name: Check the signature of the app
+        if: runner.os == 'macOS'
+        env:
+          BUNDLE: ${{ matrix.bundle }}
+        run: codesign --verify --deep --strict --verbose=2 "$BUNDLE"/macos/*.app
+
+      - name: Collect the installers
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+        run: node scripts/release.mjs collect "$NAME" release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,5 +1,6 @@
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { useEffect, useState } from "react";
+import { systemName } from "../domain/feedback";
 import { countScreens, inApp } from "../platform";
 import type { Settings } from "../state/settings";
 import type { Updater } from "../state/useUpdater";
@@ -7,6 +8,7 @@ import { Choice, Toggle } from "./controls";
 import { NextIcon } from "./icons";
 import { PositionRow } from "./PositionRow";
 import { VersionRow } from "./VersionRow";
+import { autostartLabel } from "./words";
 
 interface Props {
   settings: Settings;
@@ -51,7 +53,7 @@ export function SettingsView({ settings, dev, followed, updater, update, onRepos
         />
       )}
       <Toggle on={autostart} onChange={(on) => void setAutostart(on)}>
-        Start with Windows
+        {autostartLabel(systemName(navigator.userAgent))}
       </Toggle>
       <Toggle
         on={settings.notifications}

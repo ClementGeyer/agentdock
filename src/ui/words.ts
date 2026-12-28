@@ -23,6 +23,10 @@ const MARK_WORDS: Record<MarkKind, [one: string, many: string]> = {
 export const markLabel = (kind: MarkKind, count: number) =>
   `${count} ${MARK_WORDS[kind][count === 1 ? 0 : 1]}`;
 
+/** `os` is from `systemName`. */
+export const autostartLabel = (os: string) =>
+  os === "macos" || os === "linux" ? "Start at login" : "Start with Windows";
+
 /** The projects with nothing to show. They are never called idle on screen. */
 export const asleepLabel = (count: number) => (count > 0 ? `${count} asleep` : "All asleep");
 

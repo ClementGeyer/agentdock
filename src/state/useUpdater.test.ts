@@ -2,9 +2,11 @@ import { check, type DownloadEvent } from "@tauri-apps/plugin-updater";
 import { beforeEach, expect, test, vi } from "vitest";
 import { version } from "../../package.json";
 import { type UpdateState, updateRow } from "../domain/update";
+import { restartApp } from "../platform";
 import { installUpdate, lookForUpdate } from "./useUpdater";
 
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: vi.fn() }));
+vi.mock("../platform", () => ({ restartApp: vi.fn(async () => {}) }));
 
 const NEWER = "999.0.0";
 let saved: Record<string, string>;
@@ -18,6 +20,7 @@ beforeEach(() => {
     },
   });
   vi.mocked(check).mockReset();
+  vi.mocked(restartApp).mockClear();
 });
 
 /** GitHub answers with an update, whose download sends these events. */
@@ -98,10 +101,20 @@ test("installing says how far it is", async () => {
   ]);
 });
 
+test("the app restarts once the update is in place, and only then", async () => {
+  const update = release([{ event: "Finished" }]);
+  await rows(lookForUpdate);
+  expect(restartApp).not.toHaveBeenCalled();
+  await rows(installUpdate);
+  expect(restartApp).toHaveBeenCalledOnce();
+  expect(update.downloadAndInstall).toHaveBeenCalledBefore(vi.mocked(restartApp));
+});
+
 test("an install that fails says so and can be tried again", async () => {
   release([], new Error("Wrong signature"));
   const states: UpdateState[] = [];
   await installUpdate((state) => states.push(state));
+  expect(restartApp).not.toHaveBeenCalled();
   expect(states.at(-1)).toEqual({ step: "available", version: NEWER, failed: true });
 
   // Offline: what was found before is still there to try again.

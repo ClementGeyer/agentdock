@@ -3,12 +3,16 @@
 //! The window always keeps the size of the open panel, and lets clicks through around the closed bar.
 //! Resizing it on every hover would make the content jump.
 
+use std::cmp::Ordering;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State,
+    WebviewWindow,
+};
 
 const PANEL_WIDTH: f64 = 416.0;
 const PANEL_MAX_HEIGHT: f64 = 760.0;
@@ -18,6 +22,19 @@ const TICK: Duration = Duration::from_millis(60);
 const TICKS_PER_PLACEMENT: u32 = 25;
 /// Long enough for the page to paint the dock hidden, before the bar changes place in the window.
 const HIDE: Duration = Duration::from_millis(50);
+/// macOS measures the desktop in points, and Windows in pixels. See `zoom`.
+const IN_POINTS: bool = cfg!(target_os = "macos");
+
+/// What turns pixels counted at one scale into pixels counted at another. On Windows a pixel is the same everywhere. On
+/// macOS, Tauri multiplies points by a scale that depends on what it is asked: the one of the main screen for the
+/// pointer, of the window for its place, and of each screen for its own. Here all of them follow the screen of the dock.
+fn zoom(in_points: bool, from: f64, to: f64) -> f64 {
+    if in_points {
+        to / from
+    } else {
+        1.0
+    }
+}
 
 /// In physical pixels, like everything below that is not said to be logical.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -262,7 +279,11 @@ fn screens(window: &WebviewWindow) -> Vec<Screen> {
     };
     let main = window.primary_monitor().ok().flatten().map(|m| *m.position());
     let mut monitors = window.available_monitors().unwrap_or_default();
-    monitors.sort_by_key(|m| (m.position().x, m.position().y));
+    let place = |m: &tauri::Monitor| {
+        let zoom = zoom(IN_POINTS, m.scale_factor(), 1.0);
+        (f64::from(m.position().x) * zoom, f64::from(m.position().y) * zoom)
+    };
+    monitors.sort_by(|a, b| place(a).partial_cmp(&place(b)).unwrap_or(Ordering::Equal));
     let screen = |m: &tauri::Monitor| Screen {
         work: rect(m.work_area().position, m.work_area().size),
         scale: m.scale_factor(),
@@ -277,12 +298,29 @@ fn chosen(screens: &[Screen], wanted: Option<usize>) -> Option<Screen> {
     wanted.and_then(|index| screens.get(index)).or_else(main).copied()
 }
 
-fn is_at(window: &WebviewWindow, rect: Rect) -> bool {
-    let (Ok(at), Ok(size)) = (window.outer_position(), window.inner_size()) else {
+fn is_at(window: &WebviewWindow, rect: Rect, scale: f64) -> bool {
+    let (Ok(at), Ok(size), Ok(own)) = (
+        window.outer_position(),
+        window.inner_size(),
+        window.scale_factor(),
+    ) else {
         return true;
     };
-    (f64::from(at.x), f64::from(at.y)) == (rect.x, rect.y)
-        && (f64::from(size.width), f64::from(size.height)) == (rect.width, rect.height)
+    let zoom = zoom(IN_POINTS, own, scale);
+    (f64::from(at.x) * zoom, f64::from(at.y) * zoom) == (rect.x, rect.y)
+        && (f64::from(size.width) * zoom, f64::from(size.height) * zoom) == (rect.width, rect.height)
+}
+
+/// `scale` is the one of the screen that `rect` is on, which the window may not have reached yet.
+fn move_to(window: &WebviewWindow, rect: Rect, scale: f64) {
+    if IN_POINTS {
+        // The size first: macOS may resize from the bottom edge, and the place is the one of the top edge.
+        let _ = window.set_size(LogicalSize::new(rect.width / scale, rect.height / scale));
+        let _ = window.set_position(LogicalPosition::new(rect.x / scale, rect.y / scale));
+    } else {
+        let _ = window.set_position(PhysicalPosition::new(rect.x as i32, rect.y as i32));
+        let _ = window.set_size(PhysicalSize::new(rect.width as u32, rect.height as u32));
+    }
 }
 
 /// Tells the page where the bar is in the window. See `usePlacement.ts`.
@@ -305,12 +343,8 @@ fn settle(window: &WebviewWindow, old: Option<Spot>, new: Spot) {
         let _ = window.emit("dock:placed", placed.clone());
         std::thread::sleep(HIDE);
     }
-    if !is_at(window, new.window) {
-        let _ = window.set_position(PhysicalPosition::new(new.window.x as i32, new.window.y as i32));
-        let _ = window.set_size(PhysicalSize::new(
-            new.window.width as u32,
-            new.window.height as u32,
-        ));
+    if !is_at(window, new.window, new.screen.scale) {
+        move_to(window, new.window, new.screen.scale);
     }
     placed.shown = true;
     let _ = window.emit("dock:placed", placed);
@@ -326,6 +360,7 @@ pub fn watch(app: AppHandle) {
         let home = home_for(crate::is_dev(&app.config().identifier));
         let mut seen: Option<Layout> = None;
         let mut placed: Option<Spot> = None;
+        let mut main_scale = 1.0;
         let mut inside = None;
         let mut tick = 0;
         loop {
@@ -335,7 +370,9 @@ pub fn watch(app: AppHandle) {
             tick = (tick + 1) % TICKS_PER_PLACEMENT;
             let changed = seen != Some(layout);
             if changed || tick == 0 {
-                if let Some(screen) = chosen(&screens(&window), layout.screen) {
+                let screens = screens(&window);
+                if let Some(screen) = chosen(&screens, layout.screen) {
+                    main_scale = chosen(&screens, None).map_or(screen.scale, |main| main.scale);
                     let wanted = spot_for(screen, layout, home);
                     settle(&window, placed, wanted);
                     placed = Some(wanted);
@@ -349,7 +386,8 @@ pub fn watch(app: AppHandle) {
             let Some(spot) = placed else {
                 continue;
             };
-            let now = live_rect(spot, layout).contains((pointer.x, pointer.y));
+            let zoom = zoom(IN_POINTS, main_scale, spot.screen.scale);
+            let now = live_rect(spot, layout).contains((pointer.x * zoom, pointer.y * zoom));
             if inside != Some(now) {
                 inside = Some(now);
                 let _ = window.set_ignore_cursor_events(!now);
@@ -569,6 +607,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_pointer_of_a_mac_is_read_at_the_scale_of_the_screen_of_the_dock() {
+        // A Retina MacBook, 1512 points wide, with a plain 1920 × 1080 screen on its right. The menu bar has 25 points.
+        let plain = Screen {
+            work: rect(1512.0, 25.0, 1920.0, 1055.0),
+            scale: 1.0,
+            main: false,
+        };
+        let layout = at(BOTTOM_RIGHT);
+        let live = live_rect(spot(plain, layout), layout);
+        // In points, the middle of the bar. Tauri gives the pointer in the pixels of the MacBook: twice that.
+        let pointer = (3370.0 * 2.0, 1053.0 * 2.0);
+        let on_dock = |zoom: f64| live.contains((pointer.0 * zoom, pointer.1 * zoom));
+        assert!(on_dock(zoom(true, 2.0, plain.scale)));
+        assert!(!on_dock(1.0));
+
+        // And the other way around, when the plain screen is the main one.
+        let retina = Screen {
+            work: rect(3840.0, 50.0, 3024.0, 1800.0),
+            scale: 2.0,
+            main: false,
+        };
+        let live = live_rect(spot(retina, layout), layout);
+        // The same place in points is (1920 + 1512 - 12 - 50, 25 + 900 - 12 - 15).
+        let zoom_in = zoom(true, 1.0, retina.scale);
+        assert!(live.contains((3370.0 * zoom_in, 898.0 * zoom_in)));
+
+        // On Windows, every screen counts the same pixels.
+        assert_eq!(zoom(false, 2.0, 1.0), 1.0);
     }
 
     #[test]

@@ -1,12 +1,12 @@
 # agentdock
 
-A small Windows dock that shows, live, what your AI team is doing on GitHub.
+A small dock for Windows and macOS that shows, live, what your AI team is doing on GitHub.
 
 A small bar floats at the bottom right of the screen, or in the corner chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads GitHub. The one thing it can write is the feedback you choose to send from Settings.
 
 ## Install
 
-For Windows, one step at a time. You need a GitHub account.
+One step at a time, on Windows. On a Mac, see [Install on a Mac](#install-on-a-mac). You need a GitHub account.
 
 ### 1. Install GitHub CLI
 
@@ -68,6 +68,35 @@ With no repo to follow, the bar says "All asleep". When nothing is going on in y
 
 `agentdock Dev` is a separate app for testing pre-releases. It installs side by side with the stable agentdock, with its own settings, and does not replace it. Both can run at the same time: it starts at the bottom left of the screen, says `DEV` at the top of its panel and has a violet dot on its tray icon. When there is one to try, it is on GitHub Releases, marked "Pre-release". You do not need it to use agentdock.
 
+## Install on a Mac
+
+For macOS 13.3 or later, on Apple silicon or Intel.
+
+1. Install GitHub CLI, with [Homebrew](https://brew.sh) or from <https://cli.github.com>:
+
+   ```bash
+   brew install gh
+   ```
+
+2. Sign in, with the same answers as in [step 2](#2-sign-in-to-github) above:
+
+   ```bash
+   gh auth login
+   ```
+
+3. On [GitHub Releases](https://github.com/ClementGeyer/agentdock/releases), under **Assets**, download `agentdock_x.y.z_universal.dmg`. Open it and drag agentdock to **Applications**.
+4. Open agentdock. It is not signed with an Apple certificate yet, so macOS blocks it the first time. Open **System Settings**, then **Privacy & Security**, scroll down and click **Open Anyway** next to agentdock. This is only needed once, not after updates.
+
+   If there is no such button, this does the same:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/agentdock.app
+   ```
+
+The bar floats at the bottom right, above the Dock. agentdock has no icon in the Dock: open its panel or quit from its icon in the menu bar.
+
+`agentdock Dev`, for trying versions before their release, is `agentdock.Dev_x.y.z_universal.dmg` in the release marked "Pre-release". Its first start is blocked the same way: `/Applications/agentdock Dev.app`, between quotes, is its name for the command above.
+
 ## Use
 
 - **Bar:** how many tasks are in each state, for all projects. Coral diamond: something failed or needs you. Slanted amber bars: coding, in review, or waiting in the queue when nothing else happens. Green dot: finished in the last 30 minutes. Crescent: every project is asleep. Dotted line: GitHub does not answer.
@@ -75,7 +104,7 @@ With no repo to follow, the bar says "All asleep". When nothing is going on in y
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
 - **Crayon:** appears when the pointer is on a project name. Changes its color or stops following it.
-- **Settings:** position, screen, start with Windows, notifications, followed repos, feedback and updates.
+- **Settings:** position, screen, start with Windows or at login, notifications, followed repos, feedback and updates.
 - **Send feedback:** in Settings. Submit creates an issue on [ClementGeyer/agentdock](https://github.com/ClementGeyer/agentdock/issues), from your GitHub account, with your message, the version of the app and the name of the system. If that does not work, a button opens the same issue in your browser.
 
 Optionally, repos with the labels `ready`, `in-progress` and `blocked` are followed automatically. Any repo can be followed by hand in Settings, under Followed repos.
@@ -94,15 +123,15 @@ When it starts, then every 6 hours at most, the app checks [GitHub Releases](htt
 
 ## Develop
 
-Needs Node 22 or later, Rust and the Visual Studio C++ build tools.
+Needs Node 22 or later and Rust, with the Visual Studio C++ build tools on Windows or the Xcode command line tools on a Mac.
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | The interface in a browser, on sample data |
 | `npm run tauri:dev` | The real app, reloading as you edit. It runs as `agentdock Dev`, so the installed agentdock can stay open. Quit an installed `agentdock Dev` first |
 | `npm run lint`, `npm test`, `npm run build` | The checks CI runs |
-| `npm run tauri build -- --no-sign` | The installer, in `src-tauri/target/release/bundle/nsis/`. Only the release workflow has the key that signs updates |
-| `npm run tauri:build:dev` | The installer of `agentdock Dev`, copied to `agentdock-Dev-setup.exe` in this folder |
+| `npm run tauri build -- --no-sign` | The installer, in `src-tauri/target/release/bundle/`, under `nsis/` or `dmg/`. Only the release workflow has the key that signs updates |
+| `npm run tauri:build:dev` | The installer of `agentdock Dev`, copied to `agentdock-Dev-setup.exe` or `agentdock-Dev.dmg` in this folder |
 
 The goal and priorities are in [BRIEF.md](BRIEF.md), the design in [docs/DESIGN.md](docs/DESIGN.md) and the code in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

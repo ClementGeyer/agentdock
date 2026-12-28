@@ -4,6 +4,7 @@ import {
   agentName,
   allAsleepLabel,
   asleepLabel,
+  autostartLabel,
   elapsed,
   fullTitle,
   lastWorkLabel,
@@ -101,4 +102,10 @@ test("the track fills with the checklist, then the checks", () => {
   expect(trackFill(item("review", { pull, checks }))).toEqual([1, 1, 0.5, 0]);
   expect(trackFill(item("attention", { pull }))).toEqual([1, 1, 0, 0]);
   expect(trackFill(item("merged"))).toEqual([1, 1, 1, 1]);
+});
+
+test("the start with the system has the words of each system", () => {
+  expect(autostartLabel("windows")).toBe("Start with Windows");
+  expect(autostartLabel("macos")).toBe("Start at login");
+  expect(autostartLabel("linux")).toBe("Start at login");
 });
