@@ -88,6 +88,16 @@ test("the installers of both builds use the icons of the approved logo", () => {
   );
 });
 
+test("an automatic merge starts the dev release, which skips a version that is already out", () => {
+  const merge = readFileSync(".github/workflows/auto-merge-debug.yml", "utf8");
+  const release = readFileSync(".github/workflows/dev-release.yml", "utf8");
+  // GitHub starts no push workflow for a merge made with GITHUB_TOKEN.
+  const [, afterMerge = ""] = merge.split('gh pr merge "$N"');
+  expect(afterMerge).toContain('gh workflow run dev-release.yml --repo "$REPO" --ref debug -f force=false');
+  expect(release).toMatch(/workflow_dispatch:.*\n {4}inputs:\n {6}force:\n/);
+  expect(release).toContain('[ "$FORCE" != "true" ] && [ "$CUR_NAME" = "agentdock Dev v$VER" ]');
+});
+
 test("every file that holds the version says the same one", () => {
   const { version } = read("package.json");
   const lock = read("package-lock.json");

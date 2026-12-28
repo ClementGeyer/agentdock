@@ -3,7 +3,12 @@ name: Dev Release
 on:
   push:
     branches: [debug]
-  workflow_dispatch:
+  workflow_dispatch: # also called by the auto-merge workflow: GitHub starts nothing for its push
+    inputs:
+      force:
+        description: Build even when dev-latest already has this version
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -25,11 +30,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ inputs.force }}
         run: |
           VER=$(node -p "require('./package.json').version")
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           CUR_NAME=$(gh release view dev-latest --json name -q .name 2>/dev/null || echo "")
-          if [ "${{ github.event_name }}" != "workflow_dispatch" ] && [ "$CUR_NAME" = "agentdock Dev v$VER" ]; then
+          if [ "$FORCE" != "true" ] && [ "$CUR_NAME" = "agentdock Dev v$VER" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "dev-latest is already at v$VER, skipping build."
           else
