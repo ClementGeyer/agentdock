@@ -70,7 +70,7 @@ The closed bar and the top of the panel sum everything up in four states at most
 
 Words keep at least 4.5:1 on all five fills, and the outline of controls 3:1. `styles.test.ts` checks it. The empty corners of the small screen in the settings are quieter on purpose: the chosen one is solid, and named in words next to it. No glow, no shadow.
 
-The tray icon is the logo in black. `agentdock Dev` adds a small violet dot, `#8B5CF6`, in its bottom right corner: no state has that color.
+The tray icon is the logo in black. `agentdock Dev` adds a small violet dot, `#8B5CF6`, in its bottom right corner: no state has that color. The menu bar of macOS gives the logo and its dot the one color of its icons.
 
 ## Layout & responsive
 
@@ -114,7 +114,7 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 
 - Position: the name of the chosen corner under the title, in 12 px `--muted`. On the right, level with the switches, a flat miniature of the screen: 108 × 66 px, 7 px corners, `--block` fill, outline `#6E7785` at 0.45. No wallpaper, taskbar or icon. Each quarter of it selects its corner, with a 20 × 6 px pill in it: solid `--text` for the chosen one, a quiet outline (`#6E7785` at 0.35) for the others, brighter under the pointer. The arrow keys go to the corner on their side.
 - Screen, only with more than one.
-- Start with Windows, Notifications, Followed repos, Send feedback.
+- Start with Windows ("Start at login" on a Mac), Notifications, Followed repos, Send feedback.
 - The version, the last row of Settings, directly under the settings rows, with no empty gap above it.
 
 Followed repos says first that the three labels are optional, then lists every repo as `owner/repo`, the followed ones first.

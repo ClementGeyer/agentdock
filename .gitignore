@@ -2,8 +2,9 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/
-# The copy that `npm run tauri:build:dev` leaves here.
+# The copy that `npm run tauri:build:dev` leaves here, on Windows and on a Mac.
 agentdock-Dev-setup.exe
+agentdock-Dev.dmg
 # `tauri icon` also writes these, for platforms the app is not built for.
 src-tauri/icons/android/
 src-tauri/icons/ios/

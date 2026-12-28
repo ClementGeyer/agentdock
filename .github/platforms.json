@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Windows",
+    "runner": "windows-latest",
+    "rustTargets": "",
+    "args": "--bundles nsis",
+    "bundle": "src-tauri/target/release/bundle",
+    "installer": "nsis/*-setup.exe",
+    "update": "nsis/*-setup.exe",
+    "updaterKeys": ["windows-x86_64"]
+  },
+  {
+    "name": "macOS",
+    "runner": "macos-latest",
+    "rustTargets": "aarch64-apple-darwin,x86_64-apple-darwin",
+    "args": "--target universal-apple-darwin --bundles app,dmg",
+    "bundle": "src-tauri/target/universal-apple-darwin/release/bundle",
+    "installer": "dmg/*.dmg",
+    "update": "macos/*.app.tar.gz",
+    "updaterKeys": ["darwin-aarch64", "darwin-x86_64"]
+  }
+]

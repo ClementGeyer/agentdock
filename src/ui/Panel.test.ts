@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
+import { systemName } from "../domain/feedback";
 import { ago, check, issue, NOW, pull, repo, run } from "../domain/fixtures";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
@@ -10,6 +11,7 @@ import { DEFAULTS } from "../state/settings";
 import type { Updater } from "../state/useUpdater";
 import { Panel, type View } from "./Panel";
 import { AsleepIcon, DoneIcon, NeedsInputIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
+import { autostartLabel } from "./words";
 
 const updater: Updater = { version: "1.0.0", state: { step: "off" }, check: () => {}, install: () => {} };
 
@@ -445,7 +447,7 @@ test("Settings lists what concerns the whole dock, the version last, and no samp
   const html = body(page("settings"));
   const rows = [
     "Position",
-    "Start with Windows",
+    autostartLabel(systemName(navigator.userAgent)),
     "Notifications",
     "Followed repos",
     "Send feedback",

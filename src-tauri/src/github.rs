@@ -160,11 +160,27 @@ fn is_rate_limited(status: StatusCode, headers: &header::HeaderMap) -> bool {
                 || headers.get("x-ratelimit-remaining").is_some_and(|v| v == "0")))
 }
 
+/// Where gh can be, by order of preference: in PATH, then where its installers put it. On Windows, the app may have
+/// started before gh was added to PATH. On macOS and Linux, an app that a click starts does not have the PATH of a
+/// terminal, so it never sees what Homebrew installed.
+fn gh_programs(os: &str, program_files: Option<&str>) -> Vec<String> {
+    let installed: &[&str] = match os {
+        // Homebrew on Apple silicon, then on Intel, where the package of GitHub also goes, then MacPorts.
+        "macos" => &["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/opt/local/bin/gh"],
+        "linux" => &["/usr/local/bin/gh", "/home/linuxbrew/.linuxbrew/bin/gh"],
+        _ => &[],
+    };
+    let windows = program_files.map(|p| format!("{p}\\GitHub CLI\\gh.exe"));
+    std::iter::once("gh".to_string())
+        .chain(installed.iter().map(ToString::to_string))
+        .chain(windows)
+        .collect()
+}
+
 /// Runs GitHub CLI, without a shell and without a window. An error only means that it was not found.
 pub(crate) fn run_gh(args: &[&str]) -> Result<Output, Error> {
-    // The app may have started before gh was added to PATH.
-    let installed = std::env::var("ProgramFiles").map(|p| format!("{p}\\GitHub CLI\\gh.exe"));
-    for program in std::iter::once("gh".to_string()).chain(installed) {
+    let program_files = std::env::var("ProgramFiles").ok();
+    for program in gh_programs(std::env::consts::OS, program_files.as_deref()) {
         let mut command = Command::new(program);
         command.args(args).stdin(Stdio::null());
         #[cfg(windows)]
@@ -336,6 +352,23 @@ mod tests {
         for bad in ["o", "o/..", "o/r/actions", "o/r?x=1"] {
             let answer = Ok(json!({ "jobs": [] }));
             assert_eq!(ask_jobs(&github, bad, 7, answer), (None, None), "{bad}");
+        }
+    }
+
+    #[test]
+    fn gh_is_found_without_the_path_of_a_terminal() {
+        assert_eq!(
+            gh_programs("windows", Some("C:\\Program Files")),
+            ["gh", "C:\\Program Files\\GitHub CLI\\gh.exe"]
+        );
+        for (os, homebrew) in [
+            ("macos", "/opt/homebrew/bin/gh"),
+            ("macos", "/usr/local/bin/gh"),
+            ("linux", "/home/linuxbrew/.linuxbrew/bin/gh"),
+        ] {
+            let programs = gh_programs(os, None);
+            assert_eq!(programs[0], "gh");
+            assert!(programs.iter().any(|p| p == homebrew), "{os}: {homebrew}");
         }
     }
 

@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: { port: 5183, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
-  build: { target: "chrome120" },
+  // The engine of each system: WebView2 on Windows, and the WebKit of the oldest macOS in tauri.macos.conf.json.
+  build: { target: ["chrome120", "safari16.4"] },
   test: { include: ["src/**/*.test.ts", "scripts/**/*.test.mjs"] },
 });

@@ -2,19 +2,23 @@
 import { copyFileSync, existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+const NSIS = { name: "NSIS", folder: "nsis", end: ".exe", target: "agentdock-Dev-setup.exe" };
+const DMG = { name: "DMG", folder: "dmg", end: ".dmg", target: "agentdock-Dev.dmg" };
+
 /** Copies the newest installer built in the repo at `root` to its top folder, over the one of an earlier build. */
-export function copyDevInstaller(root) {
-  const folder = resolve(root, "src-tauri/target/release/bundle/nsis");
-  if (!existsSync(folder)) throw new Error(`NSIS folder not found: ${folder}`);
+export function copyDevInstaller(root, system = process.platform) {
+  const kind = system === "darwin" ? DMG : NSIS;
+  const folder = resolve(root, "src-tauri/target/release/bundle", kind.folder);
+  if (!existsSync(folder)) throw new Error(`${kind.name} folder not found: ${folder}`);
 
   const [newest] = readdirSync(folder, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".exe"))
+    .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(kind.end))
     .map(({ name }) => ({ name, time: statSync(join(folder, name)).mtimeMs }))
     // At the same time, the last name wins, so that the answer never depends on the order of the folder.
     .sort((a, b) => b.time - a.time || (a.name < b.name ? 1 : -1));
-  if (!newest) throw new Error(`No .exe installer in ${folder}`);
+  if (!newest) throw new Error(`No ${kind.end} installer in ${folder}`);
 
-  const target = resolve(root, "agentdock-Dev-setup.exe");
+  const target = resolve(root, kind.target);
   copyFileSync(join(folder, newest.name), target);
   return { source: newest.name, target };
 }

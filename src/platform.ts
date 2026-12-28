@@ -30,6 +30,9 @@ export function setDockLayout(layout: DockLayout) {
   if (inApp) void invoke("dock_layout", { layout });
 }
 
+/** Ends this app and starts the one that an update put in its place. */
+export const restartApp = () => invoke<void>("restart_app");
+
 export const countScreens = async () => (inApp ? (await availableMonitors()).length : 1);
 
 export function openLink(url: string) {

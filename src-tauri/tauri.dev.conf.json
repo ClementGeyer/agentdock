@@ -16,6 +16,8 @@
         "maximizable": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
+        "visibleOnAllWorkspaces": true,
+        "acceptFirstMouse": true,
         "focus": false
       }
     ]
