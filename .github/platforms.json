@@ -11,7 +11,7 @@
   },
   {
     "name": "macOS",
-    "runner": "macos-latest",
+    "runner": "macos-26-intel",
     "rustTargets": "aarch64-apple-darwin,x86_64-apple-darwin",
     "args": "--target universal-apple-darwin --bundles app,dmg",
     "bundle": "src-tauri/target/universal-apple-darwin/release/bundle",

@@ -56,8 +56,8 @@ jobs:
           path: |
             ~/.cargo/registry
             src-tauri/target
-          key: rust-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-
       - run: mkdir dist
       - run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
