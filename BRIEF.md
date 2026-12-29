@@ -22,6 +22,7 @@ Tauri 2, React, TypeScript, Vite, Rust. Not Next.js or Vercel: a website cannot 
 - Repos with the `ready`, `in-progress` and `blocked` labels are followed automatically.
 - View only: background GitHub polling is read-only and the app never writes to GitHub on its own. The only exception is the in-app feedback form, approved by Clément: when the user submits it, the app runs `gh issue create` to `ClementGeyer/agentdock`.
 - Uses the existing `gh` login. No server, so data refreshes by polling.
+- Releases: never promote `debug` to `main` or tag a release until the latest `dev-latest` build on `debug` is green on every release platform (Windows and Mac). If a platform job was canceled or failed, re-run it and wait for green first.
 
 ## What I do not want
 
