@@ -5,16 +5,17 @@
 ## Overview
 
 - Rust (`src-tauri/`) owns the window, the tray and every GitHub request. The token never reaches the web page.
-- React (`src/`) turns GitHub data into stages and draws the dock.
+- React (`src/`) turns GitHub data into attributed workflow runs and draws the calm monitoring dock.
 - The version is in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`. Change all four together: `src/config.test.ts` checks that they agree. `tauri.conf.json` takes it from `package.json`.
 
-## Reading GitHub
+## Reading GitHub & rate-limit strategy
 
-- `src-tauri/src/github.rs` exposes three commands, all read-only: `github_query` (GraphQL, refuses anything but a query), `github_runs` (workflow runs of one repo) and `github_run_jobs` (jobs and steps of one run). There is no general "call this URL" command, on purpose.
-- The token comes from `gh auth token`, is kept in memory for five minutes and is asked again after a 401. gh tokens can expire after a few hours and renew themselves.
-- `github_runs` uses ETags: an unchanged answer does not count against the rate limit.
-- `github_run_jobs` is only for failed runs. `fetchLive` calls it for the runs of `failedRuns` in `stage.ts`: Claude's last run on an open `in-progress` issue, when it ended in `failure`, `timed_out`, `startup_failure` or `cancelled`. A healthy refresh never calls it. Rust keeps the answer by run id until the app quits, so each run is asked once. An error is not kept: the refresh goes on without the jobs, and the next one asks again.
-- `src/github/queries.ts` asks for all followed repos in one request. `src/github/schedule.ts` decides when to ask again: 10 s when something runs, 30 s otherwise, slower near the rate limit or after errors.
+- `src-tauri/src/github.rs` exposes narrow, strictly read-only commands: `github_query` (GraphQL, refuses anything but a query), `github_runs` (workflow runs of one repo) and `github_run_jobs` (jobs and steps of one failed run), plus any read-only REST helpers added for commits, PR commit lists, or issue timelines. There is never a general "call this URL" command.
+- The token comes from `gh auth token`, is kept in memory for five minutes and is asked again after a 401. `gh` tokens can expire after a few hours and renew themselves.
+- **Conditional requests (ETags)**: REST endpoints (`github_runs`, commit/branch/timeline reads) cache `ETag` values in Rust and send `If-None-Match`. A `304 Not Modified` response returns the cached payload and does not count against the GitHub REST rate limit.
+- **GraphQL batching**: `src/github/queries.ts` batches followed repos into one GraphQL `liveQuery` request (splitting into chunks when the followed repo count or node cost grows large). `viewer.login` is fetched once in `DISCOVER` so attribution can display `"You"` for the authenticated user.
+- **Adaptive polling**: `src/github/schedule.ts` separates active repos from asleep repos. Active repos (running Actions, recent pushes, open PRs, active direct-commit sessions) poll on a fast cadence (10 s). Asleep repos poll on a slower cadence (30 s when idle overall, or stretched to minutes per asleep repo while active repos keep refreshing), and all polling backs off smoothly near the rate-limit reserve (`RESERVE = 1_000`) or after errors.
+- `github_run_jobs` is only called for failed Actions runs, and Rust caches the answer by run id until the app quits. A healthy refresh never calls it.
 - `gh event listen` pushes events without polling, but it is a preview, covers pull requests only and its subscriptions last 24 hours. Worth another look later.
 
 ## Sending feedback
@@ -26,22 +27,60 @@
 - Windows opens no link longer than about 2080 characters, and `openLink` ignores the failure. The link stops at 2000: a longer message only has its start in it, and the form says to copy the rest.
 - A message has at most 4000 characters. The page counts them like `maxLength`, where an emoji is two, and Rust counts it as one, so Rust never refuses what the form accepts.
 
+## Workflow detection
+
+agentdock detects five workflows from read-only GitHub data and renders every AI run as a uniform 2-line row (`title + ref` on line 1, `Person · AI tool · what's happening` on line 2). All detection lives in pure functions under `src/domain/` so it can be tested with fixtures without GitHub.
+
+1. **Issue → Actions agent → PR** (existing): an issue linked to a workflow run and/or pull request (via closing references or `<agent-prefix>issue-<n>-` branch names). Shows coding while the Actions job runs, review once the PR opens, and dimmed stuck state on failure, timeout, runner wait, merge conflict, or no progress.
+2. **Local agent direct commits**: commits pushed directly to a branch (such as `main` or `debug`) that carry an AI trailer (`Co-Authored-By` matching a configured AI tool and/or `Claude-Session`). Grouped into one session run per `(repo, branch, person, AI tool)` — or keyed by `Claude-Session` when present — that stays active until a quiet period elapses with no new matching commits (e.g. 30 minutes). Line 1 shows the session summary (latest/root commit subject) and branch ref (`main`); line 2 shows `Person · AI tool · N commits · pushed Xm ago`.
+3. **Local agent PRs**: pull requests opened by a human whose commits carry AI trailers or whose branch matches a configured agent prefix.
+4. **Cloud agent PRs**: pull requests opened by cloud coding agents (Copilot, Cursor, Codex, Devin, Jules, Grok, etc.), recognized by bot account login, branch prefix, or GitHub App slug from the config table — never hardcoded in stage or UI logic.
+5. **Human commits**: commits without an AI trailer or configured agent match. Rendered as a quiet footer line at the bottom of the repo block (`You pushed 2 commits to main` + relative time), never as a full AI run row.
+
+### Honest limits
+
+- Unpushed local work is invisible: agentdock only reads GitHub.
+- Commits pushed without an AI trailer (`Co-Authored-By`, `Claude-Session`, etc.) look human.
+
+## Attribution & config table
+
+- **Config table** (`src/domain/agent.ts` and its data table): every AI tool entry defines its display name (e.g. `Claude Code`, `Copilot`, `Cursor`, `Codex`, `Devin`, `Jules`, `Grok`), bot logins, branch prefixes, commit trailer patterns, and GitHub App slugs. A separate noise-bot list in the same config holds maintenance bots (`dependabot[bot]`, `renovate[bot]`, etc.). Treat bot login names as **unverified config entries** so they can be updated without changing detection code.
+- **Ignore committer**: on GitHub web merges, rebases, and squash merges, `committer` is GitHub (`web-flow`). Never attribute human ownership from `committer`.
+- **Author email**: trust an author email only when GitHub maps it to a GitHub user account (`author.user.login`). Unlinked raw git emails are not treated as verified identities.
+- **Squash merges**: attribute squash-merged PRs from the PR's own commit list, not from the single squashed commit on the base branch, which can lose or flatten trailers.
+- **"Who launched it" fallback chain** (first match wins):
+  1. Actions `triggering_actor` (for workflow-triggered runs)
+  2. Issue timeline actor who added the trigger label or mention
+  3. PR assignee or requester (or PR author when human)
+  4. Human `Co-Authored-By` trailer on the commit(s)
+  5. The person who pushed the branch / commits
+- When the resolved login matches `viewer.login`, display `"You"`; otherwise display the collaborator's short name or login.
+
+## Session grouping, overlap, stuck runs & noise filtering
+
+- **Direct-commit session grouping**: consecutive AI-attributed commits on the same repo, branch, person and AI tool (or sharing a `Claude-Session` trailer) fold into one active session run. The session closes after a quiet period with no new push, so the repo naturally goes asleep once work stops.
+- **Same-file overlap**: when two active runs in the same repo touch overlapping file paths (from open PR changed files or recent session commits), attach the other collaborator's name to the run so line 2 displays `also edited by Sarah`.
+- **Stuck runs**: failed runs, runner waits (`STUCK_QUEUED_MS`), merge conflicts, stale drafts, and runs with no progress past a threshold stay in their normal stage with a dimmed glyph (`.glyph-dim`) and a plain muted reason on line 2 (e.g. `merge conflict`, `no progress for 2h`, `draft for 6 days`). There is no separate red "attention" / "Needs you" section or red header counter.
+- **Noise filtering**: PRs, commits, and runs authored by configured maintenance bots (Dependabot, Renovate, etc.) and temporary GitHub merge-queue branches (`gh-readonly-queue/*`) are dropped before folding. Nothing is rendered for them — no "N hidden" line.
+
+## Repo types
+
+- **Personal**: single-owner repos; the viewer renders as `You`.
+- **Org / team**: multiple people and multiple AI tools in one repo; every run attributes both person and AI tool, with inline same-file overlap when two people edit the same file.
+- **Forks & contributor PRs**: grouped by base repository and PR number so contributor branches from forks appear cleanly under the base repo.
+- **Monorepos**: runs stay grouped under the repo block; the expanded repo view (`ProjectView`) shows the full active run list (`N active runs · pushed Xm ago`) without crowding the main list.
+- **Protected branches & merge queues**: record who queued a PR into the merge queue (for attribution) and hide the temporary `gh-readonly-queue/*` branches.
+- **Private & public**: both use the user's existing `gh` token with read-only scopes.
+
 ## From GitHub data to lines
 
-- `src/domain/stage.ts` gives each issue one stage and one reason. `src/domain/news.ts` picks what deserves a notification. Both are pure functions, tested with the builders in `fixtures.ts`.
-- A run of any workflow that stays `queued` for two minutes (`STUCK_QUEUED_MS` in `stage.ts`) turns its task into "Waiting for runner": `attention` and `broken`, so it counts as needs input and is notified once. It costs no request: it reads the runs already fetched. A run belongs to an issue by its title, and to a pull request by its title or its branch. `next-issue.yml` started by hand, by its schedule or by the auto-merge has the title "Next issue", so it matches no issue. The warning replaces every other state except, most important first: Claude at work in a run that has a runner, "Blocked", and a failed check or a merge conflict. The comment of `stuckState` gives the reasons.
-- A failed run turns its issue into "Run failed", "Run timed out" or "Run cancelled": `attention` and `broken`. `failedState` in `stage.ts` gives the reason, and never guesses one. Most sure first: the conclusion of the run, a runner that went away (a failed job without steps, or with a step still `in_progress`), a limit, the step that failed, else "Check run logs".
-- "Usage limit reached" needs the action to say it, in Claude's last comment since the run started. `claude-code-action` writes its error above a `---` line, and only that part counts: Claude's own words, under it or next to a checklist, can talk about limits. The action only writes the error when it fails before Claude starts. A limit reached later leaves "Claude encountered an error" alone, so the line names the step that failed.
-- An issue whose pull request merged into another branch than the default one stays open until a workflow closes it. `buildProject` already draws the two as one "Merged" line, under the issue, so a refresh in between shows no duplicate. After 24 hours the line leaves, even if the issue is still open. An issue that was reopened keeps its own line: it has an open pull request, or `isReopened` in `stage.ts` finds a `Claude Code` run that is active or started after the merge, the `ready` label, or `blocked` with a comment after the merge. `in-progress` proves nothing, because a merge leaves it.
-- `Item.runUrl` is the run behind the state. A click opens it only on "Waiting for runner" and on a failed run (`ItemLine.tsx`), and `Item.url` stays the issue or the pull request.
-- `AGENT_BRANCH` in `stage.ts` lists the branch prefixes of the AI agents: `claude/`, `codex/`, `copilot/`, `cursor/` and `devin/`. `<prefix>issue-<n>-` links a pull request to issue `n`, and a draft on any branch with one of these prefixes waits for Clément. It is apart from the `AGENTS` list of `agent.ts`, which only names the AI and knows more of them.
+- `src/domain/stage.ts` turns raw repo data into attributed runs (stage, person, AI tool, status/reason, ref, stuck flag, overlap). `src/domain/news.ts` picks what deserves a notification. Both are pure functions, tested with builders in `fixtures.ts`.
 - `projectLabels` in `stage.ts` gives the name of each project on screen: the repo's name, or `owner/repo` when two followed repos of different owners share it, whatever the case. `Panel.tsx` computes it once and passes it down. `Project.name` always stays the short one, and colors, settings and React keys use `Project.repo`.
-- `src/domain/fold.ts` decides which lines a project shows, which go behind a counter (the queue), and when a project is idle ("asleep" on screen). The number of tasks never changes how a line is drawn: when they do not all fit, `.scroll` scrolls under the header.
-- `src/domain/lastWork.ts` finds the last real work on a repo, which `buildProject` puts in `Project.lastWorkAt`. It reads the raw data, never `project.items`, which leaves out what finished more than 24 hours ago. Only these count: the start or end of a `Claude Code` or `Claude Code Review` run that is neither skipped nor scheduled, an issue created or closed, a pull request created or merged, and `updatedAt` on an open pull request. Everything else can move without work: the other workflows (`Next issue`, auto-merge, branch cleanup, `CI`, `Rust`), and `updatedAt` on an issue, which a label changes. It is `null` when nothing in the fetched window counts: "No agent runs yet".
-- `src/domain/tally.ts` counts tasks by state across all projects. `segments()` folds failures and questions into one "needs input" state and keeps coding, review, queued and done apart: a new state needs its icon in `StateCount.tsx`. The queue only counts when there is nothing else. The segments are drawn by `src/ui/StateCount.tsx` on the closed bar (`Bar.tsx`) and at the top of the panel (`Panel.tsx`). Both show only icons and numbers: the words of each count, most urgent first, are for screen readers, and for the pointer in the panel.
+- `src/domain/fold.ts` separates active repos from asleep repos in the single unified list. When active repos and runs do not all fit, `.scroll` scrolls under the header.
+- `src/domain/lastWork.ts` finds the last real work on a repo (`Project.lastWorkAt`) from raw data, ignoring background maintenance workflows (`Next issue`, auto-merge, branch cleanup, `CI`, `Rust`, skipped/scheduled runs) and filtered noise bots. It is `null` when nothing in the fetched window counts: "No agent runs yet".
+- `src/domain/tally.ts` counts active runs by state across all projects for the closed bar (`Bar.tsx`) and panel header (`Panel.tsx`). There is no red "needs input" segment: coding and review (plus queued alone, or recent done) are drawn by `StateCount.tsx`.
 - `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
-- `src/domain/agent.ts` finds the AI on a task, in this order: the `Co-authored-by` line of the latest signed commit (the only place that names the model used), the PR's account, its branch prefix. Before the first commit, a running job is Claude with the `--model` of the repo's `claude.yml`. Add a new AI to its `AGENTS` list, and to `AGENT_BRANCH` in `stage.ts` for its branches to link issues. The effort is never in a commit: it comes from `--effort` in the same `claude.yml`, else `CLAUDE_CODE_EFFORT_LEVEL`, else `effortLevel` in its settings. `stage.ts` gives it to every Claude agent, wherever its model comes from, and to no other AI.
-- `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with a pretend team, in a browser only: the installed app never shows it, and a `sample` saved by an older version is dropped when the settings are read.
+- `src/state/useDock.ts` runs the refresh loop. `src/state/sample.ts` replaces GitHub with sample solo and team repos, in a browser only: the installed app never shows it.
 
 ## Updates
 
