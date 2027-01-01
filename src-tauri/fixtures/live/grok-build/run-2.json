@@ -1,0 +1,21 @@
+{
+  "id": "run-2",
+  "agentId": "bc-00000000-0000-0000-0000-000000000002",
+  "status": "FINISHED",
+  "createdAt": "2027-01-01T11:00:00.000Z",
+  "updatedAt": "2027-01-01T11:00:00.000Z",
+  "result": "SECRET reply",
+  "git": {
+    "branches": [
+      {
+        "repoUrl": "github.com/o/other",
+        "branch": "cursor/other"
+      },
+      {
+        "repoUrl": "github.com/o/site",
+        "branch": "cursor/tokens-1a2b",
+        "prUrl": "https://github.com/o/site/pull/12"
+      }
+    ]
+  }
+}

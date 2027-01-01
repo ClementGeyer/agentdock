@@ -1,0 +1,7 @@
+{"timestamp": "2027-01-01T11:00:00.000Z", "type": "session_meta", "payload": {"id": "0199aaaa-0000-7000-8000-000000000001", "session_id": "0199aaaa-0000-7000-8000-000000000001", "timestamp": "2027-01-01T11:00:00.000Z", "cwd": "{{WORK}}", "originator": "codex_cli_rs", "cli_version": "0.180.0", "source": "cli", "base_instructions": {"text": "SECRET instructions"}, "git": {"commit_hash": "a1b2", "branch": "before", "repository_url": "https://github.com/o/app.git"}}}
+{"timestamp": "2027-01-01T11:30:00.000Z", "type": "event_msg", "payload": {"type": "task_started", "turn_id": "1"}}
+{"timestamp": "2027-01-01T11:30:00.000Z", "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "SECRET \"event_msg\" task_complete"}]}}
+{"timestamp": "2027-01-01T11:30:00.000Z", "type": "event_msg", "payload": {"type": "task_complete", "last_agent_message": "SECRET"}}
+{"timestamp": "2027-01-01T11:30:00.000Z", "type": "event_msg", "payload": {"type": "task_started", "turn_id": "2"}}
+{"timestamp": "2027-01-01T11:30:00.000Z", "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "SECRET \"event_msg\" task_complete"}]}}
+{"timestamp":"2027-01-01T11:59:00.000Z","type":"respo

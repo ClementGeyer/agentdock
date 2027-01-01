@@ -1,0 +1,2 @@
+{"timestamp": "2027-01-01T11:00:00.000Z", "type": "session_meta", "payload": {"id": "0199aaaa-0000-7000-8000-000000000004", "session_id": "0199aaaa-0000-7000-8000-000000000004", "timestamp": "2027-01-01T11:00:00.000Z", "cwd": "/gone/else", "originator": "codex_exec", "cli_version": "0.180.0", "source": "exec", "base_instructions": {"text": "SECRET instructions"}, "git": {"branch": "main", "repository_url": "https://gitlab.com/o/app"}}}
+{"timestamp": "2027-01-01T11:30:00.000Z", "type": "event_msg", "payload": {"type": "task_started"}}

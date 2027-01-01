@@ -273,7 +273,7 @@ fn read_answer(mut answer: Value) -> Result<Value, Error> {
     Ok(answer["data"].take())
 }
 
-fn is_repo_name(repo: &str) -> bool {
+pub(crate) fn is_repo_name(repo: &str) -> bool {
     let valid = |part: &str| {
         !part.is_empty()
             && !part.starts_with('.')
