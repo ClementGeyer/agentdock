@@ -41,6 +41,8 @@ pub fn checkout(cwd: &Path) -> Option<Checkout> {
 
 /// Looking at a share of the network would be a request to another computer.
 fn is_network_path(path: &str) -> bool {
+    // Windows takes both slashes, even mixed.
+    let path = path.replace('/', "\\");
     (path.starts_with("\\\\") && !path.starts_with("\\\\?\\")) || path.starts_with("\\\\?\\UNC\\")
 }
 
@@ -180,10 +182,22 @@ mod tests {
 
     #[test]
     fn a_share_of_the_network_is_never_looked_at() {
-        for path in ["\\\\server\\share\\app", "\\\\?\\UNC\\server\\share"] {
+        for path in [
+            "\\\\server\\share\\app",
+            "\\\\?\\UNC\\server\\share",
+            "//server/share/app",
+            "/\\server/share",
+            "//?/UNC/server/share",
+        ] {
             assert!(is_network_path(path), "{path}");
         }
-        for path in ["C:\\app", "\\\\?\\C:\\app", "/Users/ann/app"] {
+        for path in [
+            "C:\\app",
+            "C:/app",
+            "\\\\?\\C:\\app",
+            "//?/C:/app",
+            "/Users/ann/app",
+        ] {
             assert!(!is_network_path(path), "{path}");
         }
     }
