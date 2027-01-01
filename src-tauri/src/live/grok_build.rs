@@ -199,6 +199,8 @@ pub struct GrokBuild {
     known: Mutex<Known>,
     /// One reading at a time. The others wait for its answer.
     reading: tokio::sync::Mutex<()>,
+    /// One change of key at a time, in the keychain and in `known`, so that the two always agree.
+    changing: tokio::sync::Mutex<()>,
 }
 
 impl GrokBuild {
@@ -223,6 +225,7 @@ impl GrokBuild {
             store,
             known: Mutex::default(),
             reading: tokio::sync::Mutex::default(),
+            changing: tokio::sync::Mutex::default(),
         }
     }
 
@@ -242,6 +245,7 @@ impl GrokBuild {
     }
 
     async fn change_key(&self, key: Option<Key>) -> Result<(), Problem> {
+        let _changing = self.changing.lock().await;
         let new = key.clone();
         self.in_store(move |store| match &new {
             Some(key) => store.set(key),
@@ -451,6 +455,21 @@ mod tests {
         key: Mutex<Option<Key>>,
         is_locked: bool,
         reads: Mutex<u32>,
+        /// Held during a change, which takes a moment.
+        change: Mutex<()>,
+        overlaps: Mutex<u32>,
+    }
+
+    impl Memory {
+        fn change(&self, key: Option<Key>) -> Result<(), Problem> {
+            let Ok(_alone) = self.change.try_lock() else {
+                *self.overlaps.lock().unwrap() += 1;
+                return Ok(());
+            };
+            std::thread::sleep(Duration::from_millis(5));
+            *self.key.lock().unwrap() = key;
+            Ok(())
+        }
     }
 
     impl KeyStore for Memory {
@@ -462,12 +481,10 @@ mod tests {
             Ok(self.key.lock().unwrap().clone())
         }
         fn set(&self, key: &Key) -> Result<(), Problem> {
-            *self.key.lock().unwrap() = Some(key.clone());
-            Ok(())
+            self.change(Some(key.clone()))
         }
         fn remove(&self) -> Result<(), Problem> {
-            *self.key.lock().unwrap() = None;
-            Ok(())
+            self.change(None)
         }
     }
 
@@ -615,6 +632,24 @@ mod tests {
             (false, 0, 0)
         );
         assert_eq!(grok_build.store.get(), Ok(None));
+    }
+
+    #[test]
+    fn two_changes_of_key_never_overlap_and_the_keychain_agrees_with_the_memory() {
+        let store = Arc::new(Memory::default());
+        let grok_build = Arc::new(GrokBuild::with_store(store.clone()));
+        let changes: Vec<_> = (0..8)
+            .map(|n| {
+                let grok_build = grok_build.clone();
+                let key = (n % 2 == 0).then(|| Key(format!("key_{n}")));
+                tauri::async_runtime::spawn(async move { grok_build.change_key(key).await })
+            })
+            .collect();
+        for change in changes {
+            block_on(change).unwrap().unwrap();
+        }
+        assert_eq!(*store.overlaps.lock().unwrap(), 0);
+        assert_eq!(grok_build.known().key, Some(store.get().unwrap()));
     }
 
     #[test]
