@@ -9,11 +9,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use reqwest::{header, redirect, Client, StatusCode};
-use serde::Serialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::{clean_title, git, is_id, read_time, to_millis, Session, Source, RECENT_MS};
+use super::{clean_title, git, is_id, lenient, read_time, to_millis, Lenient, Session, Source, RECENT_MS};
 
 const API: &str = "https://api.cursor.com";
 /// The latest 100, as an older agent can be at work again.
@@ -72,6 +71,64 @@ enum Failure {
     Unreachable,
     /// About this one address only.
     Other,
+}
+
+/// All that is kept of an answer, for the three addresses that are read. The `result` of a run, which is what the agent
+/// replied, is in none of these fields, so it is skipped.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct Reply {
+    /// Of the list of agents.
+    #[serde(deserialize_with = "lenient")]
+    items: Option<Vec<Lenient<Agent>>>,
+    /// Of an agent.
+    #[serde(deserialize_with = "lenient")]
+    repos: Option<Vec<Lenient<Checkout>>>,
+    /// Of a run.
+    #[serde(deserialize_with = "lenient")]
+    git: Option<RunGit>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Agent {
+    #[serde(deserialize_with = "lenient")]
+    id: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    name: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    status: Option<String>,
+    #[serde(deserialize_with = "read_time")]
+    updated_at: Option<i64>,
+    #[serde(deserialize_with = "lenient")]
+    latest_run_id: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Checkout {
+    #[serde(deserialize_with = "lenient")]
+    url: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    starting_ref: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RunGit {
+    #[serde(deserialize_with = "lenient")]
+    branches: Option<Vec<Lenient<Branch>>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Branch {
+    #[serde(deserialize_with = "lenient")]
+    repo_url: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    branch: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pr_url: Option<String>,
 }
 
 trait KeyStore: Send + Sync {
@@ -200,7 +257,7 @@ impl GrokBuild {
         Ok(())
     }
 
-    async fn get(&self, key: Key, path: String) -> Result<Value, Failure> {
+    async fn get(&self, key: Key, path: String) -> Result<Reply, Failure> {
         let request = self.client.get(format!("{API}{path}")).bearer_auth(key.0);
         let response = request.send().await.map_err(|_| Failure::Unreachable)?;
         match response.status() {
@@ -212,7 +269,7 @@ impl GrokBuild {
     /// The agents at work, from memory or else from `ask`, which gets the key and the path of a GET request.
     async fn agents<A>(&self, now: i64, clock: Instant, ask: impl Fn(Key, String) -> A) -> Answer
     where
-        A: Future<Output = Result<Value, Failure>>,
+        A: Future<Output = Result<Reply, Failure>>,
     {
         let _reading = self.reading.lock().await;
         if self.known().key.is_none() {
@@ -281,9 +338,9 @@ fn wait_after(failures: u32, asked: Option<Duration>) -> Duration {
 }
 
 /// One agent that cannot be read does not hide the others.
-fn optional(read: Result<Value, Failure>) -> Result<Value, Failure> {
+fn optional(read: Result<Reply, Failure>) -> Result<Reply, Failure> {
     match read {
-        Err(Failure::Other) => Ok(Value::Null),
+        Err(Failure::Other) => Ok(Reply::default()),
         read => read,
     }
 }
@@ -294,19 +351,17 @@ async fn read_agents<A>(
     ask: impl Fn(String) -> A,
 ) -> Result<Vec<Session>, Failure>
 where
-    A: Future<Output = Result<Value, Failure>>,
+    A: Future<Output = Result<Reply, Failure>>,
 {
     let list = ask(LIST.to_string()).await?;
-    let items = list["items"].as_array().ok_or(Failure::Other)?;
-    let at_work = items.iter().filter_map(|item| {
-        let id = item["id"].as_str().filter(|id| is_id(id))?;
-        let (busy, at) = match item["status"].as_str()? {
+    let items = list.items.ok_or(Failure::Other)?;
+    let at_work = items.iter().filter_map(|Lenient(item)| {
+        let item = item.as_ref()?;
+        let id = item.id.as_deref().filter(|id| is_id(id))?;
+        let (busy, at) = match item.status.as_deref()? {
             // A turn is running right now. Nothing says that `updatedAt` moves meanwhile.
             "ACTIVE" => (true, now),
-            "IDLE" => (
-                false,
-                read_time(&item["updatedAt"]).filter(|at| now - at < RECENT_MS)?,
-            ),
+            "IDLE" => (false, item.updated_at.filter(|at| now - at < RECENT_MS)?),
             _ => return None,
         };
         Some((id, busy, at, item))
@@ -318,36 +373,38 @@ where
     for (id, busy, last_activity_at, item) in at_work {
         if !repos.contains_key(id) {
             let agent = optional(ask(format!("/v1/agents/{id}")).await)?;
-            let source = &agent["repos"][0];
-            if let Some(repo) = source["url"].as_str().and_then(git::repo_of) {
-                let branch = source["startingRef"].as_str().filter(|name| !is_commit(name));
-                repos.insert(id.to_string(), (repo, branch.map(String::from)));
+            let first = agent.repos.into_iter().flatten().next();
+            let source = first.and_then(|Lenient(source)| source).unwrap_or_default();
+            if let Some(repo) = source.url.as_deref().and_then(git::repo_of) {
+                let branch = source.starting_ref.filter(|name| !is_commit(name));
+                repos.insert(id.to_string(), (repo, branch));
             }
         }
         let Some((repo, start)) = repos.get(id) else {
             continue;
         };
-        let run = match item["latestRunId"].as_str().filter(|run| is_id(run)) {
+        let run = match item.latest_run_id.as_deref().filter(|run| is_id(run)) {
             Some(run) => optional(ask(format!("/v1/agents/{id}/runs/{run}")).await)?,
-            None => Value::Null,
+            None => Reply::default(),
         };
-        let branches = run["git"]["branches"].as_array().map_or(&[][..], Vec::as_slice);
-        let is_here = |branch: &&Value| {
-            let of = branch["repoUrl"].as_str().and_then(git::repo_of);
+        let branches = run.git.and_then(|git| git.branches).unwrap_or_default();
+        let is_here = |branch: &Branch| {
+            let of = branch.repo_url.as_deref().and_then(git::repo_of);
             of.is_some_and(|of| of.eq_ignore_ascii_case(repo))
         };
-        let pushed = branches.iter().find(is_here);
-        let text = |field: &str| pushed.and_then(|branch| branch[field].as_str()).map(String::from);
+        let pushed = branches.into_iter().filter_map(|Lenient(b)| b).find(is_here);
+        let is_pushed = pushed.is_some();
+        let Branch { branch, pr_url, .. } = pushed.unwrap_or_default();
         sessions.push(Session {
             source: Source::GrokBuild,
             id: id.to_string(),
             repo: repo.clone(),
-            branch: text("branch").or(start.clone()),
-            title: item["name"].as_str().and_then(clean_title),
+            branch: branch.or(start.clone()),
+            title: item.name.as_deref().and_then(clean_title),
             busy: Some(busy),
             last_activity_at,
-            pushed: pushed.is_some(),
-            pull_url: text("prUrl"),
+            pushed: is_pushed,
+            pull_url: pr_url,
             // Made from the id, so that the page can only be sent there.
             url: Some(format!("https://cursor.com/agents/{id}")),
         });
@@ -421,7 +478,7 @@ mod tests {
     }
 
     /// What the API answered, from `fixtures/live/grok-build`.
-    fn recorded(path: &str) -> Result<Value, Failure> {
+    fn recorded(path: &str) -> Result<Reply, Failure> {
         let file = match path {
             LIST => "agents".to_string(),
             _ => {
@@ -442,7 +499,7 @@ mod tests {
         grok_build: &GrokBuild,
         start: Instant,
         seconds: u64,
-        answer: impl Fn(&str) -> Result<Value, Failure>,
+        answer: impl Fn(&str) -> Result<Reply, Failure>,
     ) -> (Answer, Vec<String>) {
         let asked = RefCell::new(Vec::new());
         let ask = |key: Key, path: String| {
@@ -489,6 +546,15 @@ mod tests {
         let of = |n| asked.iter().filter(|path| path.contains(&id(n))).count();
         assert_eq!([1, 2, 3, 4, 5].map(of), [2, 2, 0, 0, 1]);
         assert!(!serde_json::to_string(&answer).unwrap().contains("SECRET"));
+    }
+
+    #[test]
+    fn what_an_agent_replied_is_not_even_kept_by_the_reader() {
+        let id = "bc-00000000-0000-0000-0000-000000000002";
+        let run = recorded(&format!("/v1/agents/{id}/runs/run-2")).unwrap();
+        let kept = format!("{run:?}");
+        assert!(kept.contains("cursor/tokens-1a2b"), "{kept}");
+        assert!(!kept.contains("SECRET"), "{kept}");
     }
 
     #[test]
@@ -580,7 +646,10 @@ mod tests {
         };
         let (answer, _) = read_at(&with_key(), Instant::now(), 0, missing);
         assert_eq!((answer.problem, answer.sessions.len()), (None, 1));
-        let odd = |_: &str| Ok(serde_json::json!({ "items": [{ "id": "../me", "status": "ACTIVE" }, 5] }));
+        let odd = |_: &str| {
+            let text = "{\"items\": [{\"id\": \"../me\", \"status\": \"ACTIVE\"}, 5]}";
+            Ok(serde_json::from_str(text).unwrap())
+        };
         assert_eq!(read_at(&with_key(), Instant::now(), 0, odd).0.sessions, []);
     }
 

@@ -8,14 +8,16 @@ mod codex;
 mod git;
 pub mod grok_build;
 
+use std::fmt;
 use std::fs::{self, DirEntry, File};
 use std::io::{Read, Seek, SeekFrom};
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::de::DeserializeOwned;
+use serde::de::value::{Error as Mismatch, MapAccessDeserializer, SeqAccessDeserializer};
+use serde::de::{DeserializeOwned, IgnoredAny, IntoDeserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
 
 /// A session that is quiet for longer is not worth reading. The page decides what is shown, and hides it well before:
 /// see `LIVE_GONE_MS` in `src/domain/live.ts`.
@@ -80,20 +82,83 @@ fn modified_at(path: &Path) -> Option<i64> {
 }
 
 /// A date as milliseconds, or as text like "2027-01-01T10:00:00Z".
-fn read_time(value: &Value) -> Option<i64> {
-    match value {
-        Value::String(text) => {
-            let at =
-                time::OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).ok()?;
-            Some((at.unix_timestamp_nanos() / 1_000_000) as i64)
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Date {
+    Millis(f64),
+    Text(String),
+}
+
+fn read_time<'de, D: Deserializer<'de>>(field: D) -> Result<Option<i64>, D::Error> {
+    Ok(match lenient(field)? {
+        Some(Date::Millis(ms)) => Some(ms as i64),
+        Some(Date::Text(text)) => {
+            let at = time::OffsetDateTime::parse(&text, &time::format_description::well_known::Rfc3339);
+            at.ok().map(|at| (at.unix_timestamp_nanos() / 1_000_000) as i64)
         }
-        _ => value.as_i64().or(value.as_f64().map(|ms| ms as i64)),
-    }
+        None => None,
+    })
 }
 
 /// A field whose type is not the expected one counts as missing, so that the others still do. These formats can change.
 fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned>(field: D) -> Result<Option<T>, D::Error> {
-    Ok(serde_json::from_value(Value::deserialize(field)?).ok())
+    Ok(Lenient::deserialize(field)?.0)
+}
+
+/// What `lenient` reads, also for each item of a list. What does not fit is skipped as it is read, and never kept.
+/// The fields of a `T` with fields must be lenient too: a strict one would stop in the middle of a value.
+#[derive(Debug)]
+struct Lenient<T>(Option<T>);
+
+impl<'de, T: DeserializeOwned> Deserialize<'de> for Lenient<T> {
+    fn deserialize<D: Deserializer<'de>>(field: D) -> Result<Self, D::Error> {
+        field.deserialize_any(LenientVisitor(PhantomData))
+    }
+}
+
+struct LenientVisitor<T>(PhantomData<T>);
+
+impl<T: DeserializeOwned> LenientVisitor<T> {
+    fn read<'de, E>(value: impl IntoDeserializer<'de, Mismatch>) -> Result<Lenient<T>, E> {
+        Ok(Lenient(T::deserialize(value.into_deserializer()).ok()))
+    }
+}
+
+impl<'de, T: DeserializeOwned> Visitor<'de> for LenientVisitor<T> {
+    type Value = Lenient<T>;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("anything")
+    }
+    fn visit_bool<E>(self, value: bool) -> Result<Lenient<T>, E> {
+        Self::read(value)
+    }
+    fn visit_i64<E>(self, value: i64) -> Result<Lenient<T>, E> {
+        Self::read(value)
+    }
+    fn visit_u64<E>(self, value: u64) -> Result<Lenient<T>, E> {
+        Self::read(value)
+    }
+    fn visit_f64<E>(self, value: f64) -> Result<Lenient<T>, E> {
+        Self::read(value)
+    }
+    fn visit_str<E>(self, value: &str) -> Result<Lenient<T>, E> {
+        Self::read(value)
+    }
+    fn visit_unit<E>(self) -> Result<Lenient<T>, E> {
+        Ok(Lenient(None))
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Lenient<T>, A::Error> {
+        let value = T::deserialize(SeqAccessDeserializer::new(&mut items)).ok();
+        // The rest of the line can only be read from the end of the list.
+        while items.next_element::<IgnoredAny>()?.is_some() {}
+        Ok(Lenient(value))
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Lenient<T>, A::Error> {
+        let value = T::deserialize(MapAccessDeserializer::new(&mut fields)).ok();
+        while fields.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+        Ok(Lenient(value))
+    }
 }
 
 /// The complete lines at the end of a file, and whether there are earlier ones.
@@ -343,14 +408,77 @@ mod tests {
 
     #[test]
     fn a_date_is_read_as_a_number_or_as_text() {
-        assert_eq!(read_time(&json!(1_798_804_800_000_i64)), Some(fixtures::NOW));
-        assert_eq!(read_time(&json!("2027-01-01T12:00:00.000Z")), Some(fixtures::NOW));
-        assert_eq!(
-            read_time(&json!("2027-01-01T13:00:00+01:00")),
-            Some(fixtures::NOW)
-        );
-        assert_eq!(read_time(&json!("yesterday")), None);
-        assert_eq!(read_time(&json!({})), None);
+        let now = Some(fixtures::NOW);
+        for (text, at) in [
+            ("1798804800000", now),
+            ("1798804800000.0", now),
+            ("\"2027-01-01T12:00:00.000Z\"", now),
+            ("\"2027-01-01T13:00:00+01:00\"", now),
+            ("\"yesterday\"", None),
+            ("{}", None),
+            ("null", None),
+        ] {
+            let read = read_time(&mut serde_json::Deserializer::from_str(text)).unwrap();
+            assert_eq!(read, at, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_field_of_another_type_is_skipped_and_the_next_ones_are_read() {
+        #[derive(Deserialize)]
+        struct Inner {
+            #[serde(default, deserialize_with = "lenient")]
+            n: Option<i64>,
+        }
+        #[derive(Deserialize)]
+        struct Fields {
+            #[serde(default, deserialize_with = "lenient")]
+            name: Option<String>,
+            #[serde(default, deserialize_with = "lenient")]
+            inner: Option<Inner>,
+            #[serde(default, deserialize_with = "lenient")]
+            list: Option<Vec<Lenient<Inner>>>,
+            last: i64,
+        }
+        let odd = [
+            "null",
+            "5",
+            "-5",
+            "0.5",
+            "true",
+            "[[1], {\"n\": {}}]",
+            "{\"n\": [1, {}], \"b\": {\"c\": 2}}",
+            "{}",
+        ];
+        for odd in odd {
+            let text = format!("{{\"name\": {odd}, \"inner\": {odd}, \"last\": 1}}");
+            let fields: Fields = serde_json::from_str(&text).unwrap();
+            assert!(
+                fields.name.is_none() && fields.inner.and_then(|i| i.n).is_none(),
+                "{odd}"
+            );
+            assert_eq!(fields.last, 1, "{odd}");
+
+            let text =
+                format!("{{\"name\": \"a\", \"list\": [{odd}, {{\"m\": [], \"n\": 2}}], \"last\": 1}}");
+            let fields: Fields = serde_json::from_str(&text).unwrap();
+            let list: Vec<_> = fields
+                .list
+                .unwrap()
+                .into_iter()
+                .map(|i| i.0.and_then(|i| i.n))
+                .collect();
+            assert_eq!(
+                (fields.name.as_deref(), list),
+                (Some("a"), vec![None, Some(2)]),
+                "{odd}"
+            );
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct Numbered {
+        n: i64,
     }
 
     #[test]
@@ -360,7 +488,7 @@ mod tests {
         fs::write(&path, "{\"n\":1}\n{\"n\":2}\nnot json\n{\"n\":3}\n{\"n\":4").unwrap();
         let read = |max| {
             let tail = Tail::read(&path, max).unwrap();
-            let numbers: Vec<_> = tail.lines::<Value>().map(|v| v["n"].as_i64().unwrap()).collect();
+            let numbers: Vec<_> = tail.lines::<Numbered>().map(|line| line.n).collect();
             (numbers, tail.is_cut)
         };
         assert_eq!(read(1000), (vec![1, 2, 3], false));

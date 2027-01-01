@@ -10,7 +10,6 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use serde_json::Value;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use super::{
@@ -34,9 +33,12 @@ struct Entry {
     name: Option<String>,
     #[serde(deserialize_with = "lenient")]
     status: Option<String>,
-    status_updated_at: Value,
-    updated_at: Value,
-    started_at: Value,
+    #[serde(deserialize_with = "read_time")]
+    status_updated_at: Option<i64>,
+    #[serde(deserialize_with = "read_time")]
+    updated_at: Option<i64>,
+    #[serde(deserialize_with = "read_time")]
+    started_at: Option<i64>,
 }
 
 /// What a line of a transcript may say. What was said in the session is in none of these fields, so it is skipped.
@@ -114,7 +116,7 @@ pub fn read(home: &Path, now: i64, is_alive: impl Fn(u32, Option<i64>) -> bool) 
             .into_iter()
             .next()?
             .ok()?;
-        if !is_alive(pid, read_time(&entry.started_at)) {
+        if !is_alive(pid, entry.started_at) {
             return None;
         }
         from_entry(home, entry)
@@ -138,10 +140,10 @@ fn from_entry(home: &Path, entry: Entry) -> Option<Session> {
     }
     let checkout = checkout?;
     // `updated_at` may move without any work, so it only counts when nothing else tells.
-    let moved = read_time(&entry.status_updated_at).max(transcript.as_deref().and_then(modified_at));
-    let last_activity_at = moved
-        .or(read_time(&entry.updated_at))
-        .or(read_time(&entry.started_at))?;
+    let moved = entry
+        .status_updated_at
+        .max(transcript.as_deref().and_then(modified_at));
+    let last_activity_at = moved.or(entry.updated_at).or(entry.started_at)?;
     Some(Session {
         source: Source::Claude,
         id,

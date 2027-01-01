@@ -7,8 +7,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
-use serde_json::Value;
+use serde::{de::IgnoredAny, Deserialize};
 
 use super::{
     clean_title, entries, git, is_id, lenient, modified_at, without_twins, Session, Source, Tail, RECENT_MS,
@@ -34,11 +33,18 @@ struct Meta {
     cwd: Option<PathBuf>,
     #[serde(default, deserialize_with = "lenient")]
     git: Option<Git>,
-    /// "cli", "vscode", "exec"... or an object such as `{"subagent": "review"}`.
-    #[serde(default)]
-    source: Value,
-    #[serde(default)]
-    thread_source: Value,
+    #[serde(default, deserialize_with = "lenient")]
+    source: Option<Origin>,
+    #[serde(default, deserialize_with = "lenient")]
+    thread_source: Option<Origin>,
+}
+
+/// "cli", "vscode", "exec"... or an object such as `{"subagent": "review"}`, whose keys are enough.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Origin {
+    Name(String),
+    Kind(HashMap<String, IgnoredAny>),
 }
 
 #[derive(Deserialize)]
@@ -52,12 +58,14 @@ struct Git {
 impl Meta {
     /// Another agent started it, or Codex itself, for its own needs.
     fn is_helper(&self) -> bool {
-        let inner = |v: &Value| match v {
-            Value::String(name) => name.starts_with("subagent") || name.starts_with("internal"),
-            Value::Object(kind) => kind.contains_key("subagent") || kind.contains_key("internal"),
-            _ => false,
+        let is_helper = |origin: &Origin| match origin {
+            Origin::Name(name) => name.starts_with("subagent") || name.starts_with("internal"),
+            Origin::Kind(kind) => kind.contains_key("subagent") || kind.contains_key("internal"),
         };
-        inner(&self.source) || inner(&self.thread_source)
+        [&self.source, &self.thread_source]
+            .into_iter()
+            .flatten()
+            .any(is_helper)
     }
 }
 
