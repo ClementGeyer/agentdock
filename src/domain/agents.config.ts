@@ -14,6 +14,8 @@ export interface AgentTool {
   branchPrefixes: string[];
   /** The lines it leaves in a commit message. Each one is tested against a single line. */
   trailerPatterns: RegExp[];
+  /** The one of these lines that names the session the commit was made in, with its id as the first group. */
+  sessionPattern?: RegExp;
   /** What people write in a comment to call it. */
   mentions: string[];
   /** The Actions workflows that make it code, as opposed to its reviews. The case does not matter. */
@@ -28,6 +30,7 @@ export const CLAUDE_CODE: AgentTool = {
   appSlugs: ["claude"],
   branchPrefixes: ["claude/"],
   trailerPatterns: [/^co-authored-by:\s*claude\b/i, /^claude-session:\s*\S/i],
+  sessionPattern: /^claude-session:\s*(\S+)/i,
   mentions: ["@claude"],
   workflowNames: ["Claude", "Claude Code"],
 };

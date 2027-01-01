@@ -20,6 +20,7 @@ const REPO = `fragment Repo on Repository {
   nameWithOwner
   url
   pushedAt
+  defaultBranchRef { name }
   workflow: object(expression: "HEAD:.github/workflows/claude.yml") { ... on Blob { text } }
   openIssues: issues(first: 30, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
     nodes { ...IssueLine comments(last: 4) { nodes { author { ...Who } body createdAt updatedAt } } }
@@ -70,5 +71,40 @@ export function liveQuery(repos: string[]) {
   ${fields.join("\n  ")}
 }
 ${REPO}`;
+  return { query, variables };
+}
+
+/** How many commits are read on a branch. Each one costs as much as a list, to know the pull requests it came by. */
+const COMMITS = 30;
+
+const BRANCH = `fragment Branch on Ref {
+  name
+  target { ... on Commit { history(first: ${COMMITS}) {
+    pageInfo { hasNextPage }
+    nodes {
+      oid url message committedDate
+      author { email user { login name } }
+      associatedPullRequests(first: 5) { nodes { state baseRefName headRefName } }
+    }
+  } } }
+}`;
+
+/** The last commits of some branches. Not in the live query: with large repos, GitHub would stop it after 10 seconds. */
+export function commitsQuery(branches: { repo: string; branch: string }[]) {
+  const variables: Record<string, string> = {};
+  const parameters: string[] = [];
+  const fields = branches.map(({ repo, branch }, i) => {
+    const [owner = "", name = ""] = repo.split("/");
+    variables[`o${i}`] = owner;
+    variables[`n${i}`] = name;
+    variables[`b${i}`] = `refs/heads/${branch}`;
+    parameters.push(`$o${i}: String!`, `$n${i}: String!`, `$b${i}: String!`);
+    return `b${i}: repository(owner: $o${i}, name: $n${i}) { ref(qualifiedName: $b${i}) { ...Branch } }`;
+  });
+  const query = `query Commits(${parameters.join(", ")}) {
+  rateLimit { cost remaining resetAt }
+  ${fields.join("\n  ")}
+}
+${BRANCH}`;
   return { query, variables };
 }

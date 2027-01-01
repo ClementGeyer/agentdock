@@ -1,4 +1,4 @@
-import type { RawPull } from "../github/types";
+import type { RawCommit, RawPull } from "../github/types";
 import { AGENT_TOOLS, type AgentTool, CLAUDE_CODE } from "./agents.config";
 import type { Agent } from "./model";
 
@@ -78,6 +78,23 @@ function signedBy(message: string): Agent | null {
     if (!found || (!found.model && model)) found = agentOf(tool, model);
   }
   return found;
+}
+
+/** The AI that signed a commit, or whose account made it. Null for a person, or any other bot. */
+export function commitAgent(commit: RawCommit): Agent | null {
+  const tool = toolByLogin(commit.author?.user?.login);
+  return signedBy(commit.message) ?? (tool ? agentOf(tool) : null);
+}
+
+/** The session of the AI tool that a commit was made in, when it has a line that names it. */
+export function commitSession(message: string): string | null {
+  for (const { sessionPattern } of AGENT_TOOLS) {
+    for (const line of sessionPattern ? message.split("\n") : []) {
+      const id = sessionPattern?.exec(line)?.[1];
+      if (id) return id;
+    }
+  }
+  return null;
 }
 
 /** The AI behind a pull request, or null for a person. The latest signed commit knows best, but never the effort. */

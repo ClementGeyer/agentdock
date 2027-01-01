@@ -1,4 +1,4 @@
-import type { Item } from "../domain/model";
+import type { HandCommits, Item, Pushed } from "../domain/model";
 import type { MarkKind } from "../domain/tally";
 
 /** 45s, 12m, 3h, 2d. Without `seconds`, less than a minute is "now". */
@@ -43,10 +43,20 @@ export function lastWorkLabel(at: string | null, now: number): string {
 export const fullTitle = (item: Item) =>
   item.pull && item.pull.number !== item.number ? `${item.title} (issue #${item.number})` : item.title;
 
+const commitsLabel = ({ count, more }: Pushed) =>
+  more ? `${count}+ commits` : `${count} ${count === 1 ? "commit" : "commits"}`;
+
+/** "You pushed 2 commits to main", or without the person when nobody knows who it is. */
+export const handCommitsLabel = (commits: HandCommits) =>
+  commits.person
+    ? `${commits.person.name} pushed ${commitsLabel(commits)} to ${commits.branch}`
+    : `${commitsLabel(commits)} pushed to ${commits.branch}`;
+
 /** What is happening on a task, or why nothing is. */
 function happening(item: Item, now: number): string {
   const status = item.status.charAt(0).toLowerCase() + item.status.slice(1);
   if (item.stage === "merged") return `${status} ${lastWorkLabel(item.since, now)}`;
+  if (item.pushed) return `${commitsLabel(item.pushed)} · pushed ${lastWorkLabel(item.since, now)}`;
   return item.stuckReason ?? item.progress?.current ?? status;
 }
 

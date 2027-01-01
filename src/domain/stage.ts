@@ -1,8 +1,9 @@
-import type { RawCheck, RawIssue, RawPull, RawRun, RawStep, RepoData } from "../github/types";
+import type { RawActor, RawCheck, RawIssue, RawPull, RawRun, RawStep, RepoData } from "../github/types";
 import { agentBranch, isClaude, isCodingWorkflow, pullAgent, workflowAgent } from "./agent";
 import { knownNames, launchedBy, toPerson, withoutNoise } from "./attribution";
 import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
+import { handCommits, sessionItems } from "./sessions";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -257,6 +258,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     agent?.name === started.name ? { ...agent, effort: started.effort } : agent;
 
   const names = knownNames(data);
+  const named = (actor: RawActor | null) => toPerson(actor, viewer, names);
   /** Who launched a task: with its live run, or else with the last one on the issue. */
   const personOn = (pull: RawPull | undefined, issue?: RawIssue) => {
     const { live, issueRun } = runsOf(pull, issue);
@@ -265,7 +267,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
       actor: author,
       ...comment,
     }));
-    return toPerson(launchedBy({ triggeringActor, events, pull }), viewer, names);
+    return named(launchedBy({ triggeringActor, events, pull }));
   };
 
   const claimed = new Set<number>();
@@ -312,7 +314,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     person: personOn(pull, issue),
   });
 
-  const items: Item[] = [];
+  const items: Item[] = sessionItems(data, now, named);
   const mergedPulls = data.closedPulls.filter((p) => p.mergedAt !== null);
 
   for (const issue of data.openIssues) {
@@ -386,7 +388,8 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
   }
 
   // The queue takes the lowest issue number first.
-  const queued = items.filter((i) => i.stage === "queued").sort((a, b) => a.number - b.number);
+  const byNumber = (a: Item, b: Item) => (a.number ?? 0) - (b.number ?? 0);
+  const queued = items.filter((i) => i.stage === "queued").sort(byNumber);
   queued.forEach((item, index) => {
     item.status = index === 0 ? "Next" : `Queued, ${index + 1} in line`;
   });
@@ -394,7 +397,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
   items.sort((a, b) => {
     const byStage = STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage);
     if (byStage !== 0) return byStage;
-    if (a.stage === "queued") return a.number - b.number;
+    if (a.stage === "queued") return byNumber(a, b);
     return Date.parse(b.since) - Date.parse(a.since);
   });
 
@@ -404,6 +407,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     url: data.url,
     items: items.filter((i) => i.stage !== "backlog"),
     backlog: items.filter((i) => i.stage === "backlog").length,
+    handCommits: handCommits(data, now, named),
     lastWorkAt: lastWorkAt(data),
     pushedAt: data.pushedAt,
   };

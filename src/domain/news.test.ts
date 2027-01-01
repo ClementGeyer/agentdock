@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { RepoData } from "../github/types";
-import { ago, issue, NOW, pull, queuedRun, repo, run } from "./fixtures";
+import { ago, commit, issue, NOW, pull, queuedRun, repo, run } from "./fixtures";
 import { newsworthy } from "./news";
 import { buildProject } from "./stage";
 
@@ -55,6 +55,13 @@ test("notifies a failed run, a question and a conflict, but not a task that only
   expect(after({ openIssues: [issue(1, ["in-progress"], { updatedAt: ago(121) })] })).toEqual([]);
   const draft = pull(2, [], { ...branch, isDraft: true, createdAt: ago(6 * 24 * 60) });
   expect(after({ openIssues: [issue(1, ["in-progress"], at)], openPulls: [draft] })).toEqual([]);
+});
+
+test("does not notify a commit, by an AI or by hand", () => {
+  const commits = [commit("b", 1, null, "x\n\nCo-Authored-By: Claude <a@b>"), commit("a", 2, null)];
+  const working = build({ branches: [{ name: "main", commits, hasOlder: false }] });
+  expect(newsworthy(build({}), working, NOW)).toEqual([]);
+  expect(newsworthy(working, build({}), NOW)).toEqual([]);
 });
 
 test("does not notify ordinary progress", () => {

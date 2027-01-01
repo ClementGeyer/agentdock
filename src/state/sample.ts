@@ -1,4 +1,4 @@
-import type { RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
+import type { RawBranchCommit, RawCheck, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
 
 /** A pretend AI team at work. One issue goes from queued to merged every LOOP seconds. */
 const LOOP = 80;
@@ -84,6 +84,22 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
     updated_at: startedAtIso,
     html_url: `${site(repo)}/actions/runs/${id}`,
   });
+  const commit = (repo: string, login: string, name: string, minutes: number, message: string) => {
+    const oid = `${login}-${minutes}`;
+    const url = `${site(repo)}/commit/${oid}`;
+    const author = { user: { login, name } };
+    const more = { committedDate: at(minutes), associatedPullRequests: null };
+    return { oid, url, message, author, ...more } satisfies RawBranchCommit;
+  };
+  const byHand = (minutes: number) => commit("maison-verre", "tomb", "Tom Berg", minutes, "Fix a typo");
+  const bySession = (minutes: number, subject: string) =>
+    commit(
+      "maison-verre",
+      "sarahc",
+      "Sarah Chen",
+      minutes,
+      `${subject}\n\nCo-Authored-By: Claude Opus 5.6 <sample>`,
+    );
   const checklist = (done: number) => ({
     nodes: [
       {
@@ -114,6 +130,8 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
         createdAt: at(58),
       }),
     ],
+    defaultBranch: "main",
+    branches: [],
     runs: [],
     workflow: WORKFLOW,
   };
@@ -159,6 +177,8 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
       closedIssues: [],
       openPulls: [],
       closedPulls: [],
+      defaultBranch: "main",
+      branches: [],
       runs: [],
       workflow: WORKFLOW,
     },
@@ -174,6 +194,20 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
       closedIssues: [],
       openPulls: [],
       closedPulls: [],
+      defaultBranch: "main",
+      branches: [
+        {
+          name: "main",
+          commits: [
+            bySession(4, "Shop hours and map in the footer"),
+            bySession(16, "Shop hours from the CMS"),
+            byHand(18),
+            byHand(23),
+            bySession(31, "Map without cookies"),
+          ],
+          hasOlder: false,
+        },
+      ],
       runs: [coding("maison-verre", 902, "Gallery with keyboard navigation", at(7))],
       workflow: WORKFLOW,
     },
@@ -185,6 +219,8 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
       closedIssues: [],
       openPulls: [],
       closedPulls: [],
+      defaultBranch: "main",
+      branches: [],
       runs: [],
       workflow: WORKFLOW,
     },

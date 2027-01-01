@@ -1,4 +1,5 @@
 import type { RawRun, RepoData } from "../github/types";
+import { directCommits } from "./sessions";
 
 /** The only workflows that are work. The others also run on a schedule, after every workflow, or for a commit that only
     changes a workflow. */
@@ -18,6 +19,8 @@ export function lastWorkAt(data: RepoData): string | null {
     ...[...data.openPulls, ...data.closedPulls].flatMap((p) => [p.createdAt, p.mergedAt]),
     // A push or a review. Once closed, `updatedAt` also moves without work.
     ...data.openPulls.map((p) => p.updatedAt),
+    // The others came by a pull request, which already counts.
+    ...directCommits(data).map((c) => c.committedDate),
   ];
   return times.reduce<string | null>(
     (last, at) => (at !== null && (last === null || Date.parse(at) > Date.parse(last)) ? at : last),

@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { agentBranch, isClaude, isCodingWorkflow, pullAgent, toolByLogin, workflowAgent } from "./agent";
+import {
+  agentBranch,
+  commitAgent,
+  commitSession,
+  isClaude,
+  isCodingWorkflow,
+  pullAgent,
+  toolByLogin,
+  workflowAgent,
+} from "./agent";
 import { AGENT_TOOLS, CLAUDE_CODE } from "./agents.config";
 import { pull } from "./fixtures";
 
@@ -66,6 +75,23 @@ test("a Claude-Session line is a signature too, without a model", () => {
   expect(of(`x\n\n${session}\nCo-Authored-By: Claude Opus 5.6 <a@b>`)).toEqual(claude("Opus 5.6"));
   expect(of("x\n\nClaude-Session:")).toBeNull();
   expect(of("Document the Claude-Session: line")).toBeNull();
+});
+
+test("a commit names its AI by its signature, else by its account, and its session by its line", () => {
+  const by = (login: string, message: string) => commitAgent({ message, author: { user: { login } } })?.name;
+  expect(by("sarahc", "x\n\nCo-Authored-By: Claude <a@b>")).toBe("Claude Code");
+  expect(by("copilot-swe-agent[bot]", "x")).toBe("Copilot");
+  expect(by("copilot-swe-agent[bot]", "x\n\nCo-Authored-By: Claude <a@b>")).toBe("Claude Code");
+  expect([by("sarahc", "x"), by("github-actions[bot]", "x")]).toEqual([undefined, undefined]);
+  expect(commitAgent({ message: "x", author: null })).toBeNull();
+
+  const session = "https://claude.ai/code/session_01";
+  expect(commitSession(`x\n\nCo-Authored-By: Claude <a@b>\nClaude-Session: ${session}\n`)).toBe(session);
+  expect(["x", "x\n\nClaude-Session:", "Read the Claude-Session: line"].map(commitSession)).toEqual([
+    null,
+    null,
+    null,
+  ]);
 });
 
 test("the commit signature names the AI and its model", () => {

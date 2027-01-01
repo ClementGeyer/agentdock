@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
+import { workBranches } from "../domain/sessions";
 import { failedRuns } from "../domain/stage";
-import { DISCOVER, liveQuery } from "./queries";
+import { commitsQuery, DISCOVER, liveQuery } from "./queries";
 import type { RateLimit } from "./schedule";
-import type { RawIssue, RawJob, RawPull, RawRun, RepoData } from "./types";
+import type { RawBranchCommit, RawIssue, RawJob, RawPull, RawRun, RepoData } from "./types";
 
 export type ErrorKind = "ghMissing" | "signedOut" | "offline" | "rateLimited" | "github";
 
@@ -50,6 +51,8 @@ interface LiveRepo {
   nameWithOwner: string;
   url: string;
   pushedAt: string | null;
+  /** Null in an empty repo. */
+  defaultBranchRef: { name: string } | null;
   workflow: { text?: string | null } | null;
   openIssues: { nodes: RawIssue[] };
   closedIssues: { nodes: RawIssue[] };
@@ -64,6 +67,32 @@ async function addJobs(data: RepoData) {
     run.jobs = await invoke<RawJob[] | null>("github_run_jobs", about).catch(() => null);
   };
   await Promise.all(failedRuns(data).map(ask));
+}
+
+interface CommitsRepo {
+  /** Null once the branch is deleted. */
+  ref: {
+    name: string;
+    target: { history?: { pageInfo: { hasNextPage: boolean }; nodes: RawBranchCommit[] } } | null;
+  } | null;
+}
+
+/** Gives each repo the last commits of its branches. Without an answer, its other lines are still worth showing. */
+async function addCommits(data: RepoData[]): Promise<RateLimit | null> {
+  const asked = data.flatMap((d) => workBranches(d).map((branch) => ({ data: d, repo: d.repo, branch })));
+  if (asked.length === 0) return null;
+  const answer = await invoke<{ rateLimit: RateLimit } & Record<string, CommitsRepo | null>>(
+    "github_query",
+    commitsQuery(asked),
+  ).catch(() => null);
+  asked.forEach(({ data: { branches } }, i) => {
+    const ref = answer?.[`b${i}`]?.ref;
+    const history = ref?.target?.history;
+    if (history) {
+      branches.push({ name: ref.name, commits: history.nodes, hasOlder: history.pageInfo.hasNextPage });
+    }
+  });
+  return answer?.rateLimit ?? null;
 }
 
 export async function fetchLive(repos: string[]): Promise<{ data: RepoData[]; rate: RateLimit | null }> {
@@ -85,11 +114,17 @@ export async function fetchLive(repos: string[]): Promise<{ data: RepoData[]; ra
         closedIssues: live.closedIssues.nodes,
         openPulls: live.openPulls.nodes,
         closedPulls: live.closedPulls.nodes,
+        defaultBranch: live.defaultBranchRef?.name ?? null,
+        branches: [],
         runs: runs[i] ?? [],
         workflow: live.workflow?.text ?? null,
       },
     ];
   });
-  await Promise.all(data.map(addJobs));
-  return { data, rate: answer.rateLimit };
+  const [commitsRate] = await Promise.all([addCommits(data), ...data.map(addJobs)]);
+  // The next refresh asks for both again, so its cost is the sum.
+  const rate = commitsRate
+    ? { ...commitsRate, cost: commitsRate.cost + answer.rateLimit.cost }
+    : answer.rateLimit;
+  return { data, rate };
 }

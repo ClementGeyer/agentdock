@@ -4,7 +4,7 @@ import type { ProjectColor } from "../domain/identity";
 import type { Project } from "../domain/model";
 import { openLink } from "../platform";
 import { Crayon } from "./controls";
-import { DoneToday, ItemLine, QueuedLine } from "./ItemLine";
+import { DoneToday, ItemLine, QueuedLine, QuietFooter } from "./ItemLine";
 import { ChevronIcon, NextIcon } from "./icons";
 import { markLabel } from "./words";
 
@@ -29,8 +29,8 @@ function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
   );
 }
 
-/** The tasks of a project: under way, in the queue, then just finished. The ones under way are always in full, however
-    many they are: the list scrolls when they do not all fit. */
+/** The tasks of a project: under way, in the queue, then just finished, and under them what was pushed by hand. The ones
+    under way are always in full, however many they are: the list scrolls when they do not all fit. */
 export function Runs({ project, now }: { project: Project; now: number }) {
   const [queueOpen, setQueueOpen] = useState(false);
   const { active, queued, done } = fold(project, now);
@@ -65,6 +65,7 @@ export function Runs({ project, now }: { project: Project; now: number }) {
           ))}
         </div>
       )}
+      {project.handCommits && <QuietFooter commits={project.handCommits} now={now} />}
     </>
   );
 }
