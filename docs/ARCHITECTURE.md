@@ -51,7 +51,7 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
 
 ### Honest limits
 
-- Unpushed local work is invisible to the GitHub detection: it only reads GitHub. The planned live sources below see local Claude and Codex sessions, and Grok Build cloud agents, before they push.
+- Unpushed local work is invisible to the GitHub detection: it only reads GitHub. The live sources below see local Claude and Codex sessions, and Grok Build cloud agents, before they push.
 - Commits pushed without an AI trailer (`Co-Authored-By`, `Claude-Session`, etc.) look human.
 - GitHub does not tell when a commit was pushed. "pushed 4m ago" is the date of the commit (`committedDate`), so commits made more than an hour before their push show nothing.
 
@@ -125,22 +125,36 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
 - `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
 - `src/state/useDock.ts` runs the refresh loop, at the pace of `schedule.ts`. `src/state/sample.ts` replaces GitHub with sample solo and team repos, those of the approved mockups, in a browser only: the installed app never shows it. Its "You" is `SAMPLE_VIEWER`. The issue of `agentdock` goes through every stage in 80 seconds, and the rest stays still.
 
-## Live agents before push (planned)
+## Live agents before push
 
-Not built yet. This section is the contract for the live-agents issue; update it in the same PR as the code.
+Rust reads each source in `src-tauri/src/live/`, one file per source, and gives the page a short list of `Session`. `src/domain/live.ts` turns it into lines, in pure functions. `App.tsx` adds them after `buildProject`, so the notifications and the GitHub schedule only know GitHub.
 
 - **Scope**: monitoring only. The app reads, and never controls, stops, resumes or messages an agent. Local files are opened read-only and never written, moved, locked or deleted.
-- **Privacy**: only metadata leaves the reader: status, repo, branch, last activity and title. Transcript content (prompts, replies, file contents, command output) never leaves the Rust reader, except a session title, which is cut short; nothing of it is logged or sent over the network. Tokens and keys are redacted from any error.
+- **Privacy**: only metadata leaves the reader: status, repo, branch, last activity and title. Transcript content (prompts, replies, file contents, command output) never leaves the Rust reader, except a session title, which is cut short; nothing of it is logged or sent over the network. An error only reaches the page as one of the kinds of `Problem`, never with its text. A `*.key` file or a credential file is never opened: the readers only open the names they know.
 - **Sources**:
-  - **Claude Code and the Claude desktop Code tab** (desktop local sessions share the CLI's files): `~/.claude/sessions/` holds small files for each running session, removed when the session exits; `~/.claude/projects/<project>/<session>.jsonl` holds the transcript, whose `cwd`, `gitBranch`, `sessionId` and `timestamp` fields map a session to a repo. On Windows the folder is `%USERPROFILE%\.claude`; `CLAUDE_CONFIG_DIR` moves it. `claude agents --json` is the documented way to list sessions, but it starts a process, so files come first.
-  - **Codex CLI and desktop**: `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<id>.jsonl` (or `.jsonl.zst`), `CODEX_HOME` defaulting to `~/.codex` (`%USERPROFILE%\.codex` on Windows). The first line is `session_meta` with `cwd`, `originator`, `source` and optional `git` (`branch`, `repository_url`); later `event_msg` lines carry `task_started`, `task_complete` and `turn_aborted`. Titles are in `$CODEX_HOME/session_index.jsonl` (`id`, `thread_name`).
-  - **Grok Build cloud agents**: `GET https://api.cursor.com/v1/agents` lists agents (`id`, `name`, `status` `ACTIVE`/`IDLE`/`ARCHIVED`, `url`, `updatedAt`, `latestRunId`); `GET /v1/agents/{id}` adds `repos`; `GET /v1/agents/{id}/runs/{latestRunId}` gives the run status and pushed branches. Auth is a user API key, Basic or Bearer. The legacy `GET /v0/agents` returns repo, branch, status and URL in one call but is deprecated.
+  - **Claude Code and the Claude desktop Code tab** (desktop local sessions share the CLI's files): `~/.claude/sessions/` holds small files for each running session, removed when the session exits; `~/.claude/projects/<project>/<session>.jsonl` holds the transcript, whose `cwd`, `gitBranch`, `sessionId` and `timestamp` fields map a session to a repo. On Windows the folder is `%USERPROFILE%\.claude`; `CLAUDE_CONFIG_DIR` moves it. `claude agents --json` is the documented way to list sessions, but it starts a process, so the app only reads the files. A session whose process is gone, or whose process started later than the session, is left out. When there is no `sessions/` folder at all (an older version), the transcripts that moved lately stand for it.
+  - **Codex CLI and desktop**: `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<id>.jsonl` (or `.jsonl.zst`), `CODEX_HOME` defaulting to `~/.codex` (`%USERPROFILE%\.codex` on Windows). The first line is `session_meta` with `cwd`, `originator`, `source` and optional `git` (`branch`, `repository_url`); later `event_msg` lines carry `task_started`, `task_complete` and `turn_aborted`. Titles are in `$CODEX_HOME/session_index.jsonl` (`id`, `thread_name`). `.jsonl.zst` files are skipped: Codex only compresses old sessions. So are the sessions of sub-agents. Only the 14 latest day folders are listed, which covers a session resumed days later.
+  - **Grok Build cloud agents**: `GET https://api.cursor.com/v1/agents` lists agents (`id`, `name`, `status` `ACTIVE`/`IDLE`/`ARCHIVED`, `url`, `updatedAt`, `latestRunId`); `GET /v1/agents/{id}` adds `repos`; `GET /v1/agents/{id}/runs/{latestRunId}` gives the run status and pushed branches. Auth is a user API key, Basic or Bearer. The legacy `GET /v0/agents` is deprecated and not used. At most 20 agents are looked at, active or idle for less than an hour.
 - **Repo mapping**: a local session's `cwd` is matched to a followed repo through the `origin` remote of the git checkout (read `.git/config`, or the main checkout for a worktree). A session outside every followed repo is not shown.
-- **State**: a session is **live/working (pre-push)** while it is running and recently active, **idle** when its last turn finished, and gone when its process exits or it stays quiet past the idle window. Thresholds are pure functions, tested without files.
-- **Merge with GitHub**: once the agent pushes, its commits, session (`Claude-Session` trailer) or pull request appear through the GitHub detection. The live run and that GitHub run become one line, matched by repo and branch, and by session id when both have it.
+- **State**: a session is **live/working (pre-push)** while it is running and recently active, **idle** when its last turn finished, **stale** when it is in a turn but nothing moved for 10 minutes (`LIVE_STALE_MS`), and gone when its process exits or after 30 minutes of quiet (`LIVE_GONE_MS`). A source that does not say if a turn is under way counts as working for 2 minutes after its last sign (`LIVE_ACTIVE_MS`). `liveState` decides, tested without files.
+- **Merge with GitHub**: once the agent pushes, its commits, session (`Claude-Session` trailer) or pull request appear through the GitHub detection. The live run and that GitHub run become one line, the one of GitHub, matched by repo and branch, and by session id when both have it. `isSame` in `live.ts` decides:
+  - The session id or the address of the pull request is enough. Two different ids of the same kind are two sessions. The cloud names its sessions `session_…` and the files have a UUID: these two cannot be compared, so the branch decides.
+  - By branch, the AI must be the same too, and the commits by the same person. A pull request of the user that names no AI takes the one of the session. One of a fork, or of a branch where everybody pushes, has no branch to match (`Item.branch`).
+  - An Actions run without a pull request matches by the issue that the branch names.
+  - A line of GitHub stands for one session at most, so two agents on one repo stay two lines.
+  - After a merge, a session that works again gets its own line.
 - **Network**: no new network calls except the Grok Build API, made from Rust. The API key is entered in Settings, stored in the OS keychain, kept in Rust, and never sent to the page, logged or written to disk in plain text. The GitHub token itself still comes from `gh auth token` and stays in memory.
 - **Platforms**: every path is built per system (Windows and macOS), in a function that takes the system so it can be tested anywhere. The readers are narrow Rust commands; the page gets no file-system permission.
-- **Refresh**: local readers poll the files on their own short timer, apart from the GitHub schedule. The Grok Build list is read at most every 30 s (`GET /v1/agents` allows 200 a minute), and backs off on `429`.
+- **Refresh**: local readers poll the files on their own short timer, apart from the GitHub schedule. `useLive.ts` asks for the files every 5 s, and for Grok Build every 30 s. Rust holds the 30 s too, whatever the page asks, and waits longer after a `429` or another error, up to 15 minutes.
+- **Adding a source**: a reader in `src-tauri/src/live/`, its name in `LiveSource`, and a `live` field on its tool in `agents.config.ts`.
+
+### Limits of the live agents
+
+- Codex has no list of running sessions: one that was closed stays idle until its 30 minutes of quiet are over.
+- A branch that is pushed without a pull request, and is not one of those that `workBranches` reads, still says "not pushed yet": GitHub is not asked about it.
+- Two sessions of the same AI on the same branch cannot be told apart once one pushed, unless its commits name it.
+- An app opened from the Finder or the Dock of macOS does not see a `CLAUDE_CONFIG_DIR` or a `CODEX_HOME` that is only set in the profile of a shell.
+- The files of Claude and Codex are not a public format. A field that changes only hides what it told: the readers ignore what they do not know.
 
 ## Updates
 
@@ -157,7 +171,7 @@ Not built yet. This section is the contract for the live-agents issue; update it
 - `.github/platforms.json` lists the platforms the app ships to: the runner, the arguments of `tauri build`, where the installer and the update are, and the keys of `latest.json` that the updater of each system looks for. Nothing else names them: `release.yml`, `dev-release.yml` and `rust.yml` all read this list, through `build.yml` for the installers.
 - A release has every platform or does not happen. `build.yml` builds them side by side, then one `publish` job gathers their files and `scripts/release.mjs` writes one `latest.json`. It fails when a platform or a signature is missing, before anything is published, so an update never leaves a port behind. Until then the earlier `dev-latest` stays.
 - `rust.yml` runs clippy and the tests on each platform, then a last job named `rust`, the one that `auto-merge-debug.yml` waits for. When a pull request changes what makes the installers (the Tauri config, the icons, the list, `build.yml`), it also builds them, unsigned for updates, in the artifacts of the run for 7 days.
-- What differs between systems in the app: `zoom` and `move_to` in `dock.rs`, `gh_programs` in `github.rs`, `Accessory` and `Reopen` in `lib.rs`, `restart_app`, the icon of `tray.rs` and `autostartLabel` in `words.ts`. `tauri.macos.conf.json` holds the bundle settings of macOS, which Tauri merges by itself.
+- What differs between systems in the app: `zoom` and `move_to` in `dock.rs`, `gh_programs` in `github.rs`, `Accessory` and `Reopen` in `lib.rs`, `tool_home` in `live/mod.rs`, the keychain of `live/grok_build.rs`, `restart_app`, the icon of `tray.rs` and `autostartLabel` in `words.ts`. `tauri.macos.conf.json` holds the bundle settings of macOS, which Tauri merges by itself.
 - The Mac app is built on an Intel runner, `macos-26-intel`, which makes the parts for both processors. `macos-latest` runs on Apple silicon, and GitHub often has none free: it then cancels the job after 15 minutes, and with it the release. The tests therefore run on Intel only, and the Apple silicon part is only compiled. GitHub plans to end its Intel runners in 2027: go back to `macos-latest` then, or sooner if the wait is over.
 - The Mac app is universal, for Apple silicon and Intel, from macOS 13.3: its WebKit is the oldest that `build.target` in `vite.config.ts` allows. The two go together.
 - It has an ad-hoc signature (`signingIdentity: "-"`), because there is no Apple Developer certificate. Apple silicon refuses an app without any. macOS still blocks the first start of a downloaded copy, and the README says how to allow it. Updates by the app itself are not blocked.
@@ -205,7 +219,7 @@ Not built yet. This section is the contract for the live-agents issue; update it
 - Followed repos (the `"repos"` view of `Panel.tsx`) opens from its row in Settings, and in one click from the work view when no repo is followed. Its Back goes to Settings either way.
 - The feedback form (the `"feedback"` view, `FeedbackView.tsx`) opens from its row in Settings and nowhere else, and its Back goes to Settings. What is typed stays when the dock closes, and is gone after Back.
 - The window and the page never move in the same frame. When the bar changes place inside the window (another direction, another pivot), Rust has the page hide the dock for 50 ms while the window jumps. A bar that only changes size never moves the window: `spot_for` places the bar and the panel separately, against the same side.
-- `useOpen.ts` decides when the panel opens: 60 ms after `dock:pointer` says the pointer is in, at once when pinned. It closes 220 ms after the pointer has left, or a second after when the panel got shorter less than 250 ms before: then the edge moved, not the pointer, which needs the time to come back. A search field that has the keyboard also keeps it open, until the field is left or Escape: the list it filters gets shorter, and the pointer would be outside in the middle of a word. So does the message of the feedback form, which takes a while to write.
+- `useOpen.ts` decides when the panel opens: 60 ms after `dock:pointer` says the pointer is in, at once when pinned. It closes 220 ms after the pointer has left, or a second after when the panel got shorter less than 250 ms before: then the edge moved, not the pointer, which needs the time to come back. A search field that has the keyboard also keeps it open, until the field is left or Escape: the list it filters gets shorter, and the pointer would be outside in the middle of a word. So do the message of the feedback form, which takes a while to write, and the key of Grok Build.
 - `src/ui/Tooltip.tsx` draws the tooltips of the header icons inside the panel, because the window cuts native ones and `.surface` cuts what crosses its edge. CSS shows them on hover and keyboard focus. The component drops the pill below the icon when the left is too narrow, and hides it on Escape, which still closes the dock.
 
 ### Position
@@ -231,7 +245,7 @@ Not built yet. This section is the contract for the live-agents issue; update it
 
 ## Tests of a click
 
-- Most tests draw a component to a string, without a page. `App.test.ts`, `FeedbackView.test.ts`, `Panel.test.ts`, `ProjectSection.test.ts` and `VersionRow.test.ts` need clicks, so their first line asks for `happy-dom`. It computes no layout: sizes and animations have to be checked in a real browser.
+- Most tests draw a component to a string, without a page. `App.test.ts`, `FeedbackView.test.ts`, `GrokBuildRow.test.ts`, `Panel.test.ts`, `ProjectSection.test.ts`, `useLive.test.ts` and `VersionRow.test.ts` need clicks, so their first line asks for `happy-dom`. It computes no layout: sizes and animations have to be checked in a real browser.
 
 ## Pitfalls
 

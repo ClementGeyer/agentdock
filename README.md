@@ -2,7 +2,7 @@
 
 A small dock for Windows and macOS that shows, live, what your AI team is doing on GitHub.
 
-A small bar floats at the bottom right of the screen, or in the corner chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads GitHub, and, once live agents ship, the session files of Claude and Codex on this computer and your Grok Build cloud agents. The one thing it can write is the feedback you choose to send from Settings.
+A small bar floats at the bottom right of the screen, or in the corner chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads GitHub, the session files of Claude and Codex on this computer and, with an API key, your Grok Build cloud agents. The one thing it can write is the feedback you choose to send from Settings.
 
 ## Install
 
@@ -100,12 +100,13 @@ The bar floats at the bottom right, above the Dock. agentdock has no icon in the
 ## Use
 
 - **Bar:** how many tasks are in each state, for all projects. Slanted amber bars: coding. Dotted blue ring: in review. Three grey lines: waiting in the queue, when nothing else happens. Green dot: finished in the last 30 minutes. Crescent: every project is asleep. Dotted line: GitHub does not answer.
-- **Panel:** the same counts, then every task on two rows: its title and number, then who, with which AI and what is happening. Amber dot: coding. Dotted blue ring: in review. Green check: finished. A dimmed mark means that the task is stuck, and its second row says why, like "merge conflict" or "no progress for 2h". Dependabot, Renovate and the temporary branches of the merge queue are never shown. Under the tasks, how many tasks wait in the queue (click to list them). On the right of each project name, how long ago something was last worked on, like "3h ago". Projects with nothing to show are asleep, one small card each at the bottom, with the same time.
+- **Panel:** the same counts, then every task on two rows: its title and number, then who, with which AI and what is happening. Amber dot: coding. Dotted blue ring: in review. Green check: finished. A dimmed mark means that the task is stuck, and its second row says why, like "merge conflict" or "no progress for 2h". An agent that works but did not push yet says "not pushed yet", and its mark is dimmed when it is idle or has gone quiet. Dependabot, Renovate and the temporary branches of the merge queue are never shown. Under the tasks, how many tasks wait in the queue (click to list them). On the right of each project name, how long ago something was last worked on, like "3h ago". Projects with nothing to show are asleep, one small card each at the bottom, with the same time.
 - **One repo alone:** click its colored band, next to its name. The name itself opens the repo on GitHub.
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
 - **Crayon:** appears when the pointer is on a project name. Changes its color or stops following it.
-- **Settings:** position, screen, start with Windows or at login, notifications, followed repos, feedback and updates.
+- **Settings:** position, screen, start with Windows or at login, notifications, followed repos, Grok Build agents, feedback and updates.
+- **Agents before they push:** the Claude Code and Codex sessions of this computer show by themselves, in the repos you follow. For the cloud agents of Grok Build, create a user API key in the Cursor dashboard and enter it in Settings, under **Grok Build agents**. Without a key, they are simply not read.
 - **Send feedback:** in Settings. Submit creates an issue on [ClementGeyer/agentdock](https://github.com/ClementGeyer/agentdock/issues), from your GitHub account, with your message, the version of the app and the name of the system. If that does not work, a button opens the same issue in your browser.
 
 Optionally, repos with the labels `ready`, `in-progress` and `blocked` are followed automatically. Any repo can be followed by hand in Settings, under Followed repos.
@@ -119,7 +120,7 @@ When it starts, then every 6 hours at most, the app checks [GitHub Releases](htt
 - **Where the token comes from:** the app uses the GitHub CLI login already on your computer. It reads its token by running `gh auth token`.
 - **Where it stays:** in the Rust side of the app, in memory. It is never sent to the page, logged or written to disk.
 - **What the app does with it:** it only reads GitHub. The one exception is the feedback form: when you press Submit, GitHub CLI creates the issue with your login.
-- **Live agents (planned):** to show agents before they push, the app will read the session files of Claude Code / Claude desktop and Codex on this computer, read-only, and list your Grok Build cloud agents with an API key you enter, kept in the OS keychain (Windows Credential Manager, macOS Keychain). It reads only metadata (status, repo, branch, last activity, title) and never sends transcript content anywhere.
+- **Live agents:** to show agents before they push, the app reads the session files of Claude Code / Claude desktop and Codex on this computer, read-only, and lists your Grok Build cloud agents with an API key you can enter, kept in the OS keychain (Windows Credential Manager, macOS Keychain). It keeps only metadata (status, repo, branch, last activity, title) and never sends transcript content anywhere. The key only goes to `api.cursor.com`, and Remove in Settings deletes it from the keychain.
 - **No server, no analytics.**
 - **What the token can do:** whatever your `gh` login can do. If you want less, sign `gh` in with a [fine-grained token](https://github.com/settings/personal-access-tokens) limited to reading the repos you follow: Actions, Commit statuses, Contents, Issues and Pull requests, all read-only. GitHub does not let these tokens read check results on private repos, and the app does not handle that yet: it can show an error instead of your projects.
 
