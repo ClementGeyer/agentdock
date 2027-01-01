@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ago, issue, NOW, pull, queuedRun, repo, run } from "../domain/fixtures";
+import { ago, branch, commit, issue, NOW, pull, queuedRun, repo, run } from "../domain/fixtures";
 import { buildProject } from "../domain/stage";
 import { ProjectSection } from "./ProjectSection";
 
@@ -218,4 +218,47 @@ test("without a queue, there is no empty drawer", () => {
   draw({ closedIssues: PROJECT.closedIssues });
   expect(page.querySelector(".finished")).not.toBeNull();
   expect(page.querySelector(".counter, .drawer")).toBeNull();
+});
+
+test("a direct-commit session has the commit mark, its two rows, and opens its commits", () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const sarah = { login: "sarahc", name: "Sarah Chen" };
+  const signed = (subject: string) => `${subject}\n\nCo-Authored-By: Claude Opus 5.6 <a@b>`;
+  const commits = [
+    commit("b", 4, sarah, signed("Jellyfin sync")),
+    commit("a", 9, sarah, signed("Subtitles")),
+  ];
+  draw({ branches: [branch("main", commits)], openIssues: [issue(1, ["in-progress"])] });
+  const [session, task] = [...page.querySelectorAll<HTMLElement>(".item")];
+  expect(session?.querySelector(".row1")?.textContent).toBe("Jellyfin syncmain");
+  expect(session?.querySelector(".row2")?.textContent).toBe(
+    "Sarah · Claude Code · 2 commits · pushed 4m ago",
+  );
+  expect(session?.dataset.stage).toBe("coding");
+  // A dot like any task being coded, with a line through it.
+  const shapes = (line?: HTMLElement) =>
+    [...(line?.querySelector(".glyph")?.children ?? [])].map((s) => s.tagName);
+  expect([shapes(session), shapes(task)]).toEqual([["circle", "path"], ["circle"]]);
+  act(() => session?.click());
+  expect(open).toHaveBeenCalledExactlyOnceWith(
+    "https://github.com/o/app/commits/main",
+    "_blank",
+    expect.anything(),
+  );
+  expect(page.querySelector(".quiet-footer")).toBeNull();
+});
+
+test("what was pushed by hand is one quiet line under everything else, with nothing to click", () => {
+  const sarah = { login: "sarahc", name: "Sarah Chen" };
+  const branches = [branch("main", [commit("b", 18, sarah), commit("a", 20, sarah)])];
+  draw({ ...PROJECT, branches });
+  const footer = find(".quiet-footer");
+  expect([...footer.children].map((part) => part.textContent)).toEqual([
+    "Sarah pushed 2 commits to main",
+    "18m ago",
+  ]);
+  expect(find(".project").lastElementChild).toBe(footer);
+  expect(footer.previousElementSibling).toBe(find(".finished"));
+  expect(footer.closest("button") ?? footer.querySelector("button, a, svg")).toBeNull();
+  expect(titles(page)).not.toContain("Commit b");
 });

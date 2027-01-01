@@ -8,6 +8,7 @@ import {
   elapsed,
   fullLine,
   fullTitle,
+  handCommitsLabel,
   lastWorkLabel,
   markLabel,
   workLabel,
@@ -99,6 +100,24 @@ test("the second row says who, with which AI, and what is happening", () => {
   expect(words("coding", { status: "Fixing the PR" })).toBe("fixing the PR");
   const merged = { person: you, agent: claude, status: "Merged", since: before(300) };
   expect(words("merged", merged)).toBe("You · Claude Code · merged 5m ago");
+});
+
+test("commits are counted, with the time of the last one and a plus when there can be more", () => {
+  const you = { login: "ClementGeyer", name: "You" };
+  const claude = { name: "Claude Code", model: null, effort: null };
+  const words = (count: number, more = false) =>
+    workLabel(
+      item("coding", { person: you, agent: claude, since: before(240), pushed: { count, more } }),
+      NOW,
+    );
+  expect(words(12)).toBe("You · Claude Code · 12 commits · pushed 4m ago");
+  expect(words(1)).toBe("You · Claude Code · 1 commit · pushed 4m ago");
+  expect(words(30, true)).toBe("You · Claude Code · 30+ commits · pushed 4m ago");
+
+  const byHand = { person: you, branch: "main", since: before(0), count: 2, more: false };
+  expect(handCommitsLabel(byHand)).toBe("You pushed 2 commits to main");
+  expect(handCommitsLabel({ ...byHand, person: sarah, count: 1 })).toBe("Sarah pushed 1 commit to main");
+  expect(handCommitsLabel({ ...byHand, person: null, branch: "debug" })).toBe("2 commits pushed to debug");
 });
 
 test("a stuck task says why instead, and nobody is invented", () => {

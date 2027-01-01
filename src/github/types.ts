@@ -14,7 +14,27 @@ export interface RawActor {
 export interface RawCommit {
   message: string;
   /** `user` is null when GitHub knows no account for the email. The committer is not asked: see `attribution.ts`. */
-  author?: { user: RawActor | null } | null;
+  author?: { user: RawActor | null; email?: string | null } | null;
+}
+
+/** A commit read on a branch, and not on a pull request. */
+export interface RawBranchCommit extends RawCommit {
+  oid: string;
+  url: string;
+  /** GitHub does not tell when it was pushed. A rebase moves this date, and not the one of its author. */
+  committedDate: string;
+  /** Merged ones on any branch, or open ones that have it. */
+  associatedPullRequests: {
+    nodes: { state: RawPull["state"]; baseRefName: string; headRefName: string }[];
+  } | null;
+}
+
+export interface RawBranch {
+  name: string;
+  /** The last ones, newest first. */
+  commits: RawBranchCommit[];
+  /** There are older ones, which were not asked. */
+  hasOlder: boolean;
 }
 
 export interface RawComment {
@@ -113,6 +133,9 @@ export interface RepoData {
   closedIssues: RawIssue[];
   openPulls: RawPull[];
   closedPulls: RawPull[];
+  defaultBranch: string | null;
+  /** Those of `workBranches` that GitHub answered, the default one first. */
+  branches: RawBranch[];
   runs: RawRun[];
   /** The repo's claude.yml, which says the model it starts. */
   workflow: string | null;

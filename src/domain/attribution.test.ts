@@ -11,7 +11,7 @@ import {
   pullCommits,
   toPerson,
 } from "./attribution";
-import { ago, issue, pull, repo } from "./fixtures";
+import { ago, branch, commit as branchCommit, issue, pull, repo } from "./fixtures";
 
 const user = (login: string, name: string | null = null): RawActor => ({ __typename: "User", login, name });
 const sarah = user("sarahc", "Sarah Chen");
@@ -198,10 +198,14 @@ describe("the name on screen", () => {
         ],
         openPulls: [pull(2, [], { author: tom })],
         closedPulls: [pull(3, [], { signatures: list(commit(ann), commit(null), commit(user("kim"))) })],
+        branches: [
+          branch("main", [branchCommit("a", 1, user("lee", "Lee Park")), branchCommit("b", 2, null)]),
+        ],
       }),
     );
     const shown = (login: string) => toPerson({ login }, null, names)?.name;
-    expect(["SarahC", "tomb", "ann-o", "kim"].map(shown)).toEqual(["Sarah", "Tom", "Ann", "kim"]);
+    const logins = ["SarahC", "tomb", "ann-o", "lee", "kim"];
+    expect(logins.map(shown)).toEqual(["Sarah", "Tom", "Ann", "Lee", "kim"]);
   });
 });
 

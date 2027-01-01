@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { liveQuery } from "./queries";
+import { commitsQuery, liveQuery } from "./queries";
 import { nextDelay } from "./schedule";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
@@ -26,6 +26,24 @@ test("asks when each comment last changed, and when the repo was last pushed to"
   const { query } = liveQuery(["o/app"]);
   expect(query).toContain("nodes { author { ...Who } body createdAt updatedAt }");
   expect(query).toMatch(/fragment Repo on Repository \{\s+nameWithOwner\s+url\s+pushedAt\n/);
+});
+
+test("commits are read apart from the rest, with the names of the repos and branches as variables", () => {
+  const { query, variables } = commitsQuery([
+    { repo: "o/app", branch: "main" },
+    { repo: "o/app", branch: "release/a" },
+  ]);
+  const both = { o0: "o", n0: "app", b0: "refs/heads/main", o1: "o", n1: "app", b1: "refs/heads/release/a" };
+  expect(variables).toEqual(both);
+  expect(query).not.toMatch(/app|release/);
+  expect(query.trimStart().startsWith("query")).toBe(true);
+  expect(query).toContain("oid url message committedDate");
+  expect(query).toContain("author { email user { login name } }");
+  expect(query).toContain("associatedPullRequests(first: 5) { nodes { state baseRefName headRefName } }");
+  // GitHub itself, after a merge on the web.
+  expect(query).not.toContain("committer");
+  expect(liveQuery(["o/app"]).query).toContain("defaultBranchRef { name }");
+  expect(liveQuery(["o/app"]).query).not.toContain("history(");
 });
 
 test("refreshes faster while something is running", () => {

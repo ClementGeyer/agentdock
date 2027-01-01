@@ -245,3 +245,22 @@ test("no page stretches the panel: settings end right under the version", () => 
   expect(rule(".setting-version")).not.toContain("margin");
   expect(rule(".settings-dock > .setting + .setting")).toContain("border-top: 1px solid var(--hairline);");
 });
+
+test("the line of the commits by hand is sunken and quiet, and its time is never cut", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  const footer = rule(".quiet-footer");
+  expect(footer).toContain("background: var(--sunken);");
+  expect(footer).toContain("border-top: 1px solid var(--line-dim);");
+  expect(footer).toContain("font-size: 11.5px;");
+  expect(footer).toContain("color: var(--faint);");
+  expect(rule(".quiet-footer span:first-child")).toMatch(/min-width: 0;[^}]*text-overflow: ellipsis;/);
+  expect(rule(".quiet-footer span:last-child")).toMatch(/flex: none;\s+font: [^;]*var\(--mono\);/);
+  // Only the last line of the block has round corners, the tray of finished work included.
+  expect(css).toContain("\n.project > :is(.item, .drawer, .finished, .quiet-footer):last-child,\n");
+  expect(rule(".finished")).not.toContain("border-radius");
+});
+
+test("the name of a branch never takes the place of the title", () => {
+  const rule = css.split("\n.item-right {")[1]?.split("\n}")[0];
+  expect(rule).toMatch(/max-width: 50%;[^}]*text-overflow: ellipsis;/);
+});

@@ -1,7 +1,7 @@
-import type { Item, Project } from "../domain/model";
+import type { HandCommits, Item, Project } from "../domain/model";
 import { openLink } from "../platform";
-import { Glyph } from "./Marks";
-import { fullLine, fullTitle, lastWorkLabel, workLabel } from "./words";
+import { Glyph, type GlyphKind } from "./Marks";
+import { fullLine, fullTitle, handCommitsLabel, lastWorkLabel, workLabel } from "./words";
 
 // A click opens the most useful page: the run of a stuck task, else the PR once it exists, the issue before.
 const open = (item: Item) => () => {
@@ -9,8 +9,9 @@ const open = (item: Item) => () => {
   return openLink(stuckRun ?? item.pull?.url ?? item.url);
 };
 
-const glyphOf = (item: Item) => {
+const glyphOf = (item: Item): GlyphKind => {
   if (item.stage === "merged") return "done";
+  if (item.pushed) return "commits";
   return item.stage === "review" ? "review" : "coding";
 };
 
@@ -44,6 +45,16 @@ export function QueuedLine({ item }: { item: Item }) {
         <span className="item-right">{item.ref}</span>
       </span>
     </button>
+  );
+}
+
+/** What a person pushed by hand, under all the tasks. It is no task: nothing to open, and no mark. */
+export function QuietFooter({ commits, now }: { commits: HandCommits; now: number }) {
+  return (
+    <p className="quiet-footer">
+      <span>{handCommitsLabel(commits)}</span>
+      <span>{lastWorkLabel(commits.since, now)}</span>
+    </p>
   );
 }
 

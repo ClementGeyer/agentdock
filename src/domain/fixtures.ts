@@ -1,4 +1,15 @@
-import type { RawCheck, RawIssue, RawJob, RawPull, RawRun, RawStep, RepoData } from "../github/types";
+import type {
+  RawActor,
+  RawBranch,
+  RawBranchCommit,
+  RawCheck,
+  RawIssue,
+  RawJob,
+  RawPull,
+  RawRun,
+  RawStep,
+  RepoData,
+} from "../github/types";
 
 /** Builders shared by the tests. */
 export const NOW = Date.parse("2026-12-23T12:00:00Z");
@@ -77,6 +88,30 @@ export const job = (conclusion: string, steps: RawStep[], more: Partial<RawJob> 
 export const queuedRun = (id: number, title: string, minutes: number, more: Partial<RawRun> = {}): RawRun =>
   run(id, title, { status: "queued", created_at: ago(minutes), run_started_at: ago(minutes), ...more });
 
+/** A commit on a branch, by someone GitHub knows, or by nobody it knows when `user` is null. */
+export const commit = (
+  oid: string,
+  minutes: number,
+  user: RawActor | null,
+  message = `Commit ${oid}`,
+  more: Partial<RawBranchCommit> = {},
+): RawBranchCommit => ({
+  oid,
+  url: `https://github.com/o/app/commit/${oid}`,
+  message,
+  committedDate: ago(minutes),
+  author: { user },
+  associatedPullRequests: { nodes: [] },
+  ...more,
+});
+
+/** Its commits are given newest first, like GitHub does. */
+export const branch = (name: string, commits: RawBranchCommit[], hasOlder = false): RawBranch => ({
+  name,
+  commits,
+  hasOlder,
+});
+
 export const repo = (more: Partial<RepoData> = {}): RepoData => ({
   repo: "o/app",
   url: "https://github.com/o/app",
@@ -85,6 +120,8 @@ export const repo = (more: Partial<RepoData> = {}): RepoData => ({
   closedIssues: [],
   openPulls: [],
   closedPulls: [],
+  defaultBranch: "main",
+  branches: [],
   runs: [],
   workflow: null,
   ...more,

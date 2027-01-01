@@ -37,6 +37,10 @@ export function withoutNoise(data: RepoData): RepoData {
         !isMergeQueueBranch(r.head_branch) &&
         !branches.has(r.head_branch ?? ""),
     ),
+    branches: data.branches.map((b) => ({
+      ...b,
+      commits: b.commits.filter((c) => !isNoiseBot(c.author?.user?.login)),
+    })),
   };
 }
 
@@ -120,7 +124,7 @@ export function knownNames(data: RepoData): Map<string, string> {
   const actors = [
     ...data.openIssues.flatMap((i) => i.comments?.nodes ?? []).map((c) => c.author),
     ...pulls.map((p) => p.author),
-    ...pulls.flatMap(pullCommits).map((c) => c.author?.user),
+    ...[...pulls.flatMap(pullCommits), ...data.branches.flatMap((b) => b.commits)].map((c) => c.author?.user),
   ];
   return new Map(actors.flatMap((a) => (a?.name ? [[accountKey(a.login), a.name]] : [])));
 }

@@ -29,11 +29,31 @@ export interface Person {
   name: string;
 }
 
-/** One line of the dock: an issue followed to its merge, or a pull request without an issue. */
+/** Commits pushed straight to a branch, without a pull request. */
+export interface Pushed {
+  count: number;
+  /** There can be older ones, out of what was read: `count` is then the least there is. */
+  more: boolean;
+}
+
+/** What a person pushed by hand, for the last line of a project. */
+export interface HandCommits extends Pushed {
+  /** Null when GitHub knows no account for the author. */
+  person: Person | null;
+  branch: string;
+  /** The latest one. */
+  since: string;
+}
+
+/**
+ * One line of the dock: an issue followed to its merge, a pull request without an issue, or the commits that an AI pushes
+ * straight to a branch.
+ */
 export interface Item {
   key: string;
   repo: string;
-  number: number;
+  /** Of the issue, or else of the pull request. Null for commits without either. */
+  number: number | null;
   title: string;
   url: string;
   stage: Stage;
@@ -52,12 +72,14 @@ export interface Item {
   agent: Agent | null;
   progress: Progress | null;
   pull: { number: number; url: string } | null;
-  /** Where the work is: the pull request once it exists, the issue before. E.g. "PR #208" or "#199". */
+  /** Where the work is: the pull request once it exists, the issue before, or a branch. E.g. "PR #208", "#199", "main". */
   ref: string;
   /** The run behind the state: Claude's while it codes or when it failed, the queued one when it waits for a runner. */
   runUrl: string | null;
   /** Who did it, or launched the AI on it. Null when GitHub names nobody. */
   person?: Person | null;
+  /** Only on a direct-commit session: what was pushed so far. Its `since` is the latest commit. */
+  pushed?: Pushed;
   /** The name of someone else whose run touches the same file. Nothing sets or draws it yet. */
   overlapWith?: string | null;
 }
@@ -68,6 +90,8 @@ export interface Project {
   url: string;
   items: Item[];
   backlog: number;
+  /** The latest work by hand, for an hour. It neither counts as a task nor keeps the project awake. */
+  handCommits: HandCommits | null;
   /** The last real work, however old. Null when there is none in what was fetched. */
   lastWorkAt: string | null;
   /** The last push to any branch. Null for an empty repo. */
