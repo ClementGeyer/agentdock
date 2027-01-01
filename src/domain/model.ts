@@ -45,6 +45,9 @@ export interface HandCommits extends Pushed {
   since: string;
 }
 
+/** How a live agent is doing. One that ended has no line. */
+export type LiveState = "working" | "idle" | "stale";
+
 /**
  * One line of the dock: an issue followed to its merge, a pull request without an issue, or the commits that an AI pushes
  * straight to a branch.
@@ -84,6 +87,12 @@ export interface Item {
   files?: ReadonlySet<string>;
   /** Someone else whose work under way touches one of the same files, as inside a sentence: "Sarah", "you". */
   overlapWith?: string | null;
+  /** The branch that the line is about. Absent when other work can be on it too, or when there is none. */
+  branch?: string;
+  /** The sessions that its commits name, as they are written there. */
+  sessions?: string[];
+  /** Only on an agent seen at work before GitHub shows it. `pushed` when its branch is there all the same. */
+  live?: { state: LiveState; pushed: boolean };
 }
 
 export interface Project {

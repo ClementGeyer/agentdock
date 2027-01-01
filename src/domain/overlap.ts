@@ -7,10 +7,13 @@ import { workBranches } from "./sessions";
 
 /** Two people whose work under way touches the same file of a repo. */
 
+/** Is a pull request the one of a branch where everybody pushes, like `debug` into `main`? */
+export const isSharedBranch = (pull: RawPull, data: RepoData) =>
+  pull.headRepository?.nameWithOwner === data.repo && workBranches(data).includes(pull.headRefName);
+
 /** The files of a pull request. None for a branch where everybody pushes, like `debug` into `main`: it has those of all. */
 export function pullFiles(pull: RawPull, data: RepoData): string[] {
-  const isHere = pull.headRepository?.nameWithOwner === data.repo;
-  if (isHere && workBranches(data).includes(pull.headRefName)) return [];
+  if (isSharedBranch(pull, data)) return [];
   return (pull.files?.nodes ?? []).map((f) => f.path);
 }
 

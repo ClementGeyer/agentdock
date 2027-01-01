@@ -6,6 +6,7 @@ import type { Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
 import { isFollowed, type useDock } from "../state/useDock";
+import type { GrokBuildKey } from "../state/useLive";
 import type { Updater } from "../state/useUpdater";
 import { Crayon } from "./controls";
 import { FeedbackView } from "./FeedbackView";
@@ -37,13 +38,15 @@ interface Props {
   /** Says so in the header, on every page. */
   dev: boolean;
   settings: Settings;
+  grokBuild: GrokBuildKey;
   updater: Updater;
   update: (change: Partial<Settings>) => void;
   view: View;
   setView: (view: View) => void;
 }
 
-export function Panel({ ref, dock, marks, open, now, dev, settings, updater, update, view, setView }: Props) {
+export function Panel(props: Props) {
+  const { ref, dock, marks, open, now, dev, settings, grokBuild, updater, update, view, setView } = props;
   const { projects, error } = dock;
   const { colors } = settings;
   // Falls back to the list when the project is gone.
@@ -179,6 +182,7 @@ export function Panel({ ref, dock, marks, open, now, dev, settings, updater, upd
             settings={settings}
             dev={dev}
             followed={dock.repos.filter((r) => isFollowed(r, settings.follow)).length}
+            grokBuild={grokBuild}
             updater={updater}
             update={update}
             onRepos={() => setView("repos")}

@@ -126,6 +126,8 @@ export function sessionItems(
     person: toPerson(launchedBy({ commits: [...commits].reverse() })),
     pushed: pushed(commits),
     files: new Set(commits.flatMap((c) => c.files ?? [])),
+    branch: latest.branch.name,
+    sessions: [...new Set(commits.flatMap((c) => commitSession(c.message) ?? []))],
   }));
 }
 

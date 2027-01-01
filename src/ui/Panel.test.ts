@@ -26,12 +26,13 @@ const panel = (
   const projects = repos?.map((r) => buildProject(repo(r), NOW)) ?? null;
   return createElement(Panel, {
     ref: null,
-    dock: { projects, repos: [], syncedAt: NOW, error: null, sample, refresh: () => {} },
+    dock: { projects, repos: [], syncedAt: NOW, error: null, viewer: null, sample, refresh: () => {} },
     marks: tally(projects ?? [], NOW),
     open: true,
     now: NOW,
     dev,
     settings: { ...DEFAULTS, pinned, colors: { "o/sample-portfolio": "teal" } },
+    grokBuild: { hasKey: false, problem: null, save: async () => null },
     updater,
     update: () => {},
     view,

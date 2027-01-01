@@ -33,6 +33,7 @@ const DOCK = {
   repos: [{ repo: "o/site", auto: true }],
   syncedAt: 0,
   error: null,
+  viewer: null,
   sample: true,
   refresh: () => {},
 };
@@ -155,6 +156,18 @@ test("the dock stays open while a feedback is written, and keeps it when it clos
   expect(find("textarea")).toBe(field);
   await go(BACK);
   expect(find("h1").textContent).toBe("Settings");
+});
+
+test("the dock stays open while a key is typed", async () => {
+  await go(SETTINGS);
+  await go(".setting-key button");
+  act(() => find(".setting-key input").focus());
+  pointer(false);
+  wait(5000);
+  expect(isOpen()).toBe(true);
+  act(() => find(".setting-key input").blur());
+  wait(220);
+  expect(isOpen()).toBe(false);
 });
 
 test("Escape closes the dock during a search, and the pointer opens it again", async () => {

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { availableMonitors } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Category } from "./domain/feedback";
+import type { LiveSession } from "./domain/live";
 import type { Position } from "./domain/position";
 
 /** False in a normal browser, where the dock runs on sample data for design work. */
@@ -45,6 +46,25 @@ export async function submitFeedback(category: Category, message: string): Promi
   if (!inApp) throw new Error("There is no gh in a browser");
   return invoke<string>("submit_feedback", { category, message });
 }
+
+/** The Claude and Codex sessions of this computer. */
+export const readLocalAgents = () => invoke<LiveSession[]>("live_sessions");
+
+/** Why Grok Build gives no fresh answer. `Problem` in `grok_build.rs` has the same ones. */
+export type KeyProblem = "notAKey" | "keychain" | "refused" | "limited" | "unreachable";
+
+export interface GrokBuildAnswer {
+  hasKey: boolean;
+  problem: KeyProblem | null;
+  sessions: LiveSession[];
+}
+
+/** The cloud agents of the user. Rust asks Grok Build every 30 seconds at most, and never without a key. */
+export const readGrokBuildAgents = () => invoke<GrokBuildAnswer>("grok_build_agents");
+
+/** Puts the API key in the keychain of the system, or takes it out with null. Nothing can read it back from here. */
+export const saveGrokBuildKey = (key: string | null) =>
+  key === null ? invoke<void>("grok_build_remove_key") : invoke<void>("grok_build_set_key", { key });
 
 /** Subscribes to an event sent by Rust. Returns the function that stops it. */
 export function onAppEvent<T>(name: string, handler: (payload: T) => void): () => void {

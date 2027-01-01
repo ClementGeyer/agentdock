@@ -1,11 +1,13 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isIdle } from "./domain/fold";
 import { colorNewProjects } from "./domain/identity";
+import { withLive } from "./domain/live";
 import { tally } from "./domain/tally";
 import { onAppEvent, setDockLayout } from "./platform";
 import { useSettings } from "./state/settings";
 import { useDevBuild } from "./state/useDevBuild";
 import { useDock } from "./state/useDock";
+import { useLive } from "./state/useLive";
 import { useNotifications } from "./state/useNotifications";
 import { useUpdater } from "./state/useUpdater";
 import { Bar } from "./ui/Bar";
@@ -30,6 +32,7 @@ export function App() {
   const [settings, update] = useSettings();
   const dev = useDevBuild();
   const dock = useDock(settings);
+  const live = useLive();
   const updater = useUpdater(!dock.sample);
   const unpin = useCallback(() => update({ pinned: false }), [update]);
   const { open, handlers, onShrink } = useOpen(settings.pinned, unpin);
@@ -76,7 +79,9 @@ export function App() {
     return () => observer.disconnect();
   }, [settings, open, onShrink]);
 
-  const projects = dock.projects ?? [];
+  const clock = Math.max(now, live.readAt, dock.syncedAt ?? 0);
+  const shownProjects = dock.projects && withLive(dock.projects, live.sessions, dock.viewer, clock);
+  const projects = shownProjects ?? [];
   const seenAt = open ? now : (dock.syncedAt ?? now);
   const marks = tally(projects, seenAt);
   const asleep = projects.filter((p) => isIdle(p, seenAt)).length;
@@ -97,12 +102,13 @@ export function App() {
       <div className="surface" ref={surface}>
         <Panel
           ref={panel}
-          dock={dock}
+          dock={{ ...dock, projects: shownProjects }}
           marks={marks}
           open={open}
           now={now}
           dev={dev}
           settings={settings}
+          grokBuild={live.grokBuild}
           updater={updater}
           update={update}
           view={view}

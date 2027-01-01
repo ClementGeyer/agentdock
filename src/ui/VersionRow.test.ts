@@ -20,6 +20,7 @@ const row = (state: UpdateState) => {
       settings: DEFAULTS,
       dev: false,
       followed: 0,
+      grokBuild: { hasKey: false, problem: null, save: async () => null },
       updater: { version: "1.0.0", state, check: () => {}, install: () => {} },
       update: () => {},
       onRepos: () => {},

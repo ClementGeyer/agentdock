@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { systemName } from "../domain/feedback";
 import { countScreens, inApp } from "../platform";
 import type { Settings } from "../state/settings";
+import type { GrokBuildKey } from "../state/useLive";
 import type { Updater } from "../state/useUpdater";
 import { Choice, Toggle } from "./controls";
+import { GrokBuildRow } from "./GrokBuildRow";
 import { NextIcon } from "./icons";
 import { PositionRow } from "./PositionRow";
 import { VersionRow } from "./VersionRow";
@@ -14,6 +16,7 @@ interface Props {
   settings: Settings;
   dev: boolean;
   followed: number;
+  grokBuild: GrokBuildKey;
   updater: Updater;
   update: (change: Partial<Settings>) => void;
   onRepos: () => void;
@@ -33,7 +36,8 @@ function useAutostart() {
 }
 
 /** Only what concerns the whole dock. A project has its own page. */
-export function SettingsView({ settings, dev, followed, updater, update, onRepos, onFeedback }: Props) {
+export function SettingsView(props: Props) {
+  const { settings, dev, followed, grokBuild, updater, update, onRepos, onFeedback } = props;
   const [autostart, setAutostart] = useAutostart();
   const [screens, setScreens] = useState(1);
   useEffect(() => void countScreens().then(setScreens), []);
@@ -69,6 +73,7 @@ export function SettingsView({ settings, dev, followed, updater, update, onRepos
           <NextIcon />
         </span>
       </button>
+      <GrokBuildRow grokBuild={grokBuild} />
       <button type="button" className="setting setting-link" onClick={onFeedback}>
         Send feedback
         <NextIcon />

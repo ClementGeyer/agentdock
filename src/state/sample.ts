@@ -1,3 +1,4 @@
+import type { LiveSession } from "../domain/live";
 import type {
   RawActor,
   RawBranch,
@@ -239,5 +240,31 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
     asleep("freelance-hub", 2),
     asleep("greffon", 5),
     repo("portfolio_2026"),
+  ];
+}
+
+/** Agents that did not push yet: one that works, one that waits and one that went quiet. */
+export function sampleLive(now: number): LiveSession[] {
+  const session = (minutes: number, more: Partial<LiveSession>): LiveSession => ({
+    source: "claude",
+    id: `sample-${minutes}`,
+    repo: "sample/agentdock-web",
+    branch: "main",
+    title: null,
+    busy: true,
+    lastActivityAt: now - minutes * 60_000,
+    pushed: false,
+    pullUrl: null,
+    url: null,
+    ...more,
+  });
+  return [
+    session(0, {
+      source: "grok-build",
+      title: "Rewrite the landing page",
+      url: "https://cursor.com/agents/sample",
+    }),
+    session(1, { source: "codex", branch: "pricing", title: "Compare the plans", busy: false }),
+    session(11, { title: "Compress the screenshots" }),
   ];
 }
