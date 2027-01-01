@@ -74,16 +74,19 @@ fn origin(config: &str) -> Option<&str> {
 /// "owner/name" for an address on GitHub, over https or ssh, with or without its scheme. It can hold a password, which
 /// is left out.
 pub fn repo_of(url: &str) -> Option<String> {
-    let address = url.trim().split_once("://").map_or(url.trim(), |(_, rest)| rest);
+    let (scheme, address) = match url.trim().split_once("://") {
+        Some((scheme, rest)) => (Some(scheme), rest),
+        None => (None, url.trim()),
+    };
     let slash = address.find('/').unwrap_or(address.len());
     let address = address[..slash]
         .rfind('@')
         .map_or(address, |at| &address[at + 1..]);
     let (host, path) = address.split_at(address.find([':', '/'])?);
     let host = host.to_ascii_lowercase();
-    // "github.com-work" is how people name a second account in the config of ssh.
+    let is_ssh = scheme.map_or(path.starts_with(':'), |scheme| scheme.eq_ignore_ascii_case("ssh"));
     if !["github.com", "www.github.com", "ssh.github.com"].contains(&host.as_str())
-        && !host.starts_with("github.com-")
+        && !(is_ssh && is_ssh_alias(&host))
     {
         return None;
     }
@@ -96,6 +99,16 @@ pub fn repo_of(url: &str) -> Option<String> {
     let path = path.trim_end_matches('/');
     let repo = path.strip_suffix(".git").unwrap_or(path);
     is_repo_name(repo).then(|| repo.to_string())
+}
+
+/// "github.com-work" is how people name a second account in the config of ssh. With a dot after it, it is another site.
+fn is_ssh_alias(host: &str) -> bool {
+    host.strip_prefix("github.com-").is_some_and(|account| {
+        !account.is_empty()
+            && account
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
+    })
 }
 
 #[cfg(test)]
@@ -160,6 +173,8 @@ mod tests {
             "https://GitHub.com/o/app",
             "git@github.com:o/app.git",
             "git@github.com-work:o/app.git",
+            "git@github.com-my_work-2:o/app.git",
+            "ssh://git@github.com-work/o/app.git",
             "ssh://git@github.com/o/app.git",
             "ssh://git@ssh.github.com:443/o/app.git",
             "github.com/o/app",
@@ -172,6 +187,12 @@ mod tests {
             "https://gitlab.com/o/app",
             "https://notgithub.com/o/app",
             "https://github.com.evil.dev/o/app",
+            "git@github.com-evil.com:o/app.git",
+            "ssh://git@github.com-evil.com/o/app.git",
+            "git@github.com-:o/app.git",
+            // Only ssh has such names.
+            "https://github.com-evil.com/o/app",
+            "https://github.com-work/o/app",
             "https://github.com/o",
             "https://github.com/o/app/tree/main",
             "https://evil.dev/@github.com/o/app",
