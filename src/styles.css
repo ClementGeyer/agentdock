@@ -1017,6 +1017,27 @@ label.setting > span {
   background: var(--raised);
 }
 
+/* While a key is typed, the field and its buttons go under the words. */
+.setting-key {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.setting-key > span:first-child {
+  flex: 1;
+}
+
+.setting-key .search {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.setting-buttons {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
 /* As tall with words as with a button and a hint, so that the panel stays still during a check. */
 .setting-version {
   min-height: 52px;

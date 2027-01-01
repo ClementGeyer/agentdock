@@ -1,5 +1,7 @@
 /** Every AI tool and maintenance bot that agentdock knows. To add or correct one, change this file and no other. */
 
+import type { LiveSource } from "./live";
+
 export interface AgentTool {
   id: string;
   name: string;
@@ -20,6 +22,8 @@ export interface AgentTool {
   mentions: string[];
   /** The Actions workflows that make it code, as opposed to its reviews. The case does not matter. */
   workflowNames?: string[];
+  /** Where its sessions are seen before they push, and what they are called there when that is not its `name`. */
+  live?: { source: LiveSource; name?: string };
 }
 
 /** The one that the `claude.yml` of a repo starts. */
@@ -33,6 +37,7 @@ export const CLAUDE_CODE: AgentTool = {
   sessionPattern: /^claude-session:\s*(\S+)/i,
   mentions: ["@claude"],
   workflowNames: ["Claude", "Claude Code"],
+  live: { source: "claude" },
 };
 
 export const AGENT_TOOLS: AgentTool[] = [
@@ -46,6 +51,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     branchPrefixes: ["codex/"],
     trailerPatterns: [/^co-authored-by:\s*codex\b/i],
     mentions: ["@codex"],
+    live: { source: "codex" },
   },
   {
     id: "copilot",
@@ -64,6 +70,8 @@ export const AGENT_TOOLS: AgentTool[] = [
     branchPrefixes: ["cursor/"],
     trailerPatterns: [/^co-authored-by:\s*cursor\b/i],
     mentions: ["@cursor", "@cursoragent"],
+    // The cloud agents of Grok Build still push as Cursor.
+    live: { source: "grok-build", name: "Grok Build" },
   },
   {
     id: "devin",

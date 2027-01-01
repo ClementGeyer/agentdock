@@ -1,15 +1,18 @@
 import type { HandCommits, Item, Project } from "../domain/model";
 import { openLink } from "../platform";
+import { LIVE_LOOK } from "./liveLook";
 import { Glyph, type GlyphKind } from "./Marks";
 import { fullLine, fullTitle, handCommitsLabel, lastWorkLabel, overlapLabel, workLabel } from "./words";
 
-// A click opens the most useful page: the run of a stuck task, else the PR once it exists, the issue before.
+// A click opens the most useful page: the run of a stuck task, else the PR once it exists, the issue before. For a live
+// agent, it is its own page in the cloud, or the repo.
 const open = (item: Item) => () => {
   const stuckRun = item.stuck ? item.runUrl : null;
   return openLink(stuckRun ?? item.pull?.url ?? item.url);
 };
 
 const glyphOf = (item: Item): GlyphKind => {
+  if (item.live) return LIVE_LOOK[item.live.state].mark;
   if (item.stage === "merged") return "done";
   if (item.pushed) return "commits";
   return item.stage === "review" ? "review" : "coding";
@@ -27,7 +30,7 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
       title={fullLine(item, now)}
       onClick={open(item)}
     >
-      <Glyph kind={glyphOf(item)} dim={item.stuck} />
+      <Glyph kind={glyphOf(item)} dim={item.live ? LIVE_LOOK[item.live.state].dim : item.stuck} />
       <span className="row1">
         <span className="item-title">{item.title}</span>
         <span className="item-right">{item.ref}</span>

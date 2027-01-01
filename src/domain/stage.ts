@@ -1,5 +1,5 @@
 import type { RawActor, RawCheck, RawIssue, RawPull, RawRun, RawStep, RepoData } from "../github/types";
-import { commentAgent, isClaude, isCodingWorkflow, pullAgent, workflowAgent } from "./agent";
+import { commentAgent, commitSession, isClaude, isCodingWorkflow, pullAgent, workflowAgent } from "./agent";
 import {
   branchIssue,
   isOnHead,
@@ -7,13 +7,14 @@ import {
   knownNames,
   launchedBy,
   nameInside,
+  pullCommits,
   queuedBy,
   toPerson,
   withoutNoise,
 } from "./attribution";
 import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
-import { canOverlap, pullFiles, withOverlaps } from "./overlap";
+import { canOverlap, isSharedBranch, pullFiles, withOverlaps } from "./overlap";
 import { handCommits, sessionCommits, sessionItems } from "./sessions";
 
 const HOUR = 60 * 60_000;
@@ -254,6 +255,17 @@ function isReopened(issue: RawIssue, run: RawRun | undefined, mergedAt: string):
   return hasLabel(issue, "blocked") && (issue.comments?.nodes ?? []).some((c) => afterMerge(c.createdAt));
 }
 
+/** The queue takes the lowest issue number first. */
+const byNumber = (a: Item, b: Item) => (a.number ?? 0) - (b.number ?? 0);
+
+/** The order of the lines of a project: by stage, then the latest first. */
+export function byStage(a: Item, b: Item): number {
+  const stages = STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage);
+  if (stages !== 0) return stages;
+  if (a.stage === "queued") return byNumber(a, b);
+  return Date.parse(b.since) - Date.parse(a.since);
+}
+
 /** `viewer` is the login of who uses the app, and null until GitHub told it. */
 export function buildProject(fetched: RepoData, now: number, viewer: string | null = null): Project {
   const data = withoutNoise(fetched);
@@ -327,7 +339,13 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     pull: pull ? { number: pull.number, url: pull.url } : null,
     ref: pull ? `PR #${pull.number}` : `#${source.number}`,
     runUrl: null as string | null,
-    ...(pull && { files: new Set(pullFiles(pull, data)) }),
+    ...(pull && {
+      files: new Set(pullFiles(pull, data)),
+      sessions: pullCommits(pull).flatMap((c) => commitSession(c.message) ?? []),
+      // A branch of a fork is not the one with the same name here.
+      ...(pull.headRepository?.nameWithOwner === data.repo &&
+        !isSharedBranch(pull, data) && { branch: pull.headRefName }),
+    }),
   });
 
   /** What the state of a task puts on its line, once the time had its say. `moves` are the last signs of work. */
@@ -422,19 +440,12 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     }
   }
 
-  // The queue takes the lowest issue number first.
-  const byNumber = (a: Item, b: Item) => (a.number ?? 0) - (b.number ?? 0);
   const queued = items.filter((i) => i.stage === "queued").sort(byNumber);
   queued.forEach((item, index) => {
     item.status = index === 0 ? "Next" : `Queued, ${index + 1} in line`;
   });
 
-  items.sort((a, b) => {
-    const byStage = STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage);
-    if (byStage !== 0) return byStage;
-    if (a.stage === "queued") return byNumber(a, b);
-    return Date.parse(b.since) - Date.parse(a.since);
-  });
+  items.sort(byStage);
 
   return {
     repo: data.repo,

@@ -20,9 +20,11 @@ export interface DockState {
   repos: RepoChoice[];
   syncedAt: number | null;
   error: GitHubError | null;
+  /** The login of who uses the app, once GitHub told it. */
+  viewer: string | null;
 }
 
-const EMPTY: DockState = { projects: null, repos: [], syncedAt: null, error: null };
+const EMPTY: DockState = { projects: null, repos: [], syncedAt: null, error: null, viewer: null };
 
 export const isFollowed = (choice: RepoChoice, follow: Settings["follow"]) =>
   follow[choice.repo] ?? choice.auto;
@@ -56,7 +58,7 @@ export function useDock(settings: Settings) {
         const projects = sortProjects(
           sampleData(now, startedAt).map((d) => buildProject(d, now, SAMPLE_VIEWER)),
         );
-        setState((old) => ({ ...old, projects, syncedAt: now, error: null }));
+        setState((old) => ({ ...old, projects, syncedAt: now, error: null, viewer: SAMPLE_VIEWER }));
         timer = setTimeout(tick, SAMPLE_EVERY);
       };
       tick();
@@ -105,6 +107,7 @@ export function useDock(settings: Settings) {
           repos,
           syncedAt: live.error ? old.syncedAt : now,
           error: live.error,
+          viewer,
         }));
       } catch (e) {
         if (stopped) return;

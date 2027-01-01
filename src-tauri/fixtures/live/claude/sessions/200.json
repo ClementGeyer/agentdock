@@ -1,0 +1,1 @@
+{"pid": 200, "sessionId": "22222222-2222-4222-8222-222222222222", "cwd": "{{WORK}}", "startedAt": 1798801200000, "procStart": "1798801200", "version": "2.1.293", "kind": "interactive", "entrypoint": "claude-desktop", "messagingSocketPath": "/tmp/SECRET.sock", "status": "idle", "statusUpdatedAt": "2027-01-01T11:50:00.000Z", "updatedAt": 1798804800000, "name": "Poster sizes"}}

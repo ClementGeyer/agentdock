@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 const read = (path: string) => JSON.parse(readFileSync(path, "utf8"));
@@ -8,10 +8,24 @@ test("the dock window floats above other windows without a frame", () => {
   expect(win).toMatchObject({ alwaysOnTop: true, decorations: false, skipTaskbar: true });
 });
 
-test("the page may only open github.com links", () => {
+test("the page may only open github.com links and the page of a cloud agent", () => {
   const { permissions } = read("src-tauri/capabilities/default.json");
   const opener = permissions.find((p: { identifier?: string }) => p.identifier === "opener:allow-open-url");
-  expect(opener.allow).toEqual([{ url: "https://github.com/*" }]);
+  expect(opener.allow).toEqual([{ url: "https://github.com/*" }, { url: "https://cursor.com/agents/*" }]);
+});
+
+test("the readers of live agents never hold a whole answer or a whole line, which has what was said in it", () => {
+  const dir = "src-tauri/src/live/";
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".rs"));
+  expect(files).toContain("grok_build.rs");
+  const holdsAll = /serde_json::(Value\b|\*|value\b|\{[^}]*\bValue\b)|use serde_json( as |;)/;
+  for (const use of [
+    "serde_json::Value",
+    "use serde_json::{json, Value};",
+    "use serde_json::{\n  json,\n  Value,\n};",
+  ])
+    expect(use).toMatch(holdsAll);
+  expect(files.filter((file) => holdsAll.test(readFileSync(dir + file, "utf8")))).toEqual([]);
 });
 
 test("the page may only do what the dock needs", () => {

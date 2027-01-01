@@ -1,7 +1,10 @@
 mod dock;
 mod feedback;
 mod github;
+mod live;
 mod tray;
+
+use tauri::Manager;
 
 /// Whether this is `agentdock Dev`, the build of `tauri.dev.conf.json`. `isDevBuild` in `platform.ts` does the same.
 fn is_dev(identifier: &str) -> bool {
@@ -36,6 +39,8 @@ pub fn run() {
             // Like on Windows: only the icon in the menu bar, nothing in the Dock nor in the app switcher.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            // The stable app and the dev build each have their own key.
+            app.manage(live::grok_build::GrokBuild::new(&app.config().identifier));
             tray::create(app)?;
             dock::watch(app.handle().clone());
             Ok(())
@@ -46,6 +51,10 @@ pub fn run() {
             github::github_run_jobs,
             github::github_commit_files,
             feedback::submit_feedback,
+            live::live_sessions,
+            live::grok_build::grok_build_agents,
+            live::grok_build::grok_build_set_key,
+            live::grok_build::grok_build_remove_key,
             dock::dock_layout,
             restart_app
         ])

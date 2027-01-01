@@ -1,5 +1,6 @@
 import type { RawComment, RawCommit, RawPull } from "../github/types";
 import { AGENT_TOOLS, type AgentTool, CLAUDE_CODE } from "./agents.config";
+import type { LiveSource } from "./live";
 import type { Agent } from "./model";
 
 /** An account, the same way for both APIs: GraphQL says "claude" where REST says "claude[bot]". */
@@ -60,6 +61,18 @@ function claudeEffort(workflow: string | null): string | null {
   const level = found?.[1]?.toLowerCase() ?? "";
   return EFFORTS.includes(level) ? level : null;
 }
+
+/** The AI tool whose sessions a live source shows. */
+export const liveTool = (source: LiveSource) => AGENT_TOOLS.find((t) => t.live?.source === source);
+
+/** What a live session is called, before GitHub knows about it. */
+export const liveAgent = (source: LiveSource): Agent => {
+  const tool = liveTool(source);
+  return { name: tool?.live?.name ?? tool?.name ?? source, model: null, effort: null };
+};
+
+/** The AI tool behind the name on a line. */
+export const toolByName = (name: string) => AGENT_TOOLS.find((t) => t.name === name);
 
 /** The AI that the repo's own Claude workflow starts. */
 export function workflowAgent(workflow: string | null): Agent {

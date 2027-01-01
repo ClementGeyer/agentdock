@@ -17,9 +17,10 @@ export function delay(wanted: boolean, pinned: boolean, sinceShrink = Number.POS
 }
 
 const isTextField = (target: EventTarget | null) =>
-  target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && target.type === "search");
+  target instanceof HTMLTextAreaElement ||
+  (target instanceof HTMLInputElement && ["search", "password"].includes(target.type));
 
-/** The dock is open while the pointer is on it, while Clément types in a search field or a message, or while it is
+/** The dock is open while the pointer is on it, while Clément types in a search field, a message or a key, or while it is
     pinned. Call `onShrink` when the panel gets shorter. */
 export function useOpen(pinned: boolean, unpin: () => void) {
   const [inside, setInside] = useState(false);

@@ -6,9 +6,17 @@
 
 A precise, calm instrument, not a dashboard. Quiet when nothing happens; the only movement on screen means real activity. A deep-black dock with a silver outline, dark graphite blocks inside, hairline borders, no gradients on text, no cards inside cards: the project is the only block. Monitoring only: no action buttons, no tabs, no "waiting on you" section, and no red waiting counter.
 
-## Live agents before push (planned)
+## Live agents before push
 
-Agents seen before they push (local Claude and Codex sessions, Grok Build cloud agents) join the same unified list, in the same uniform 2-line row, inside their repo's block. They add a **live/working (pre-push)** state, and can be idle or stale. How that state looks (mark, words, source, idle and stale) is not decided yet and waits for Max's design intent. Until then, nothing new is drawn: no new color, badge, animation or section.
+Agents seen before they push (local Claude and Codex sessions, Grok Build cloud agents) join the same unified list, in the same uniform 2-line row, inside their repo's block. How they look is not decided yet and waits for Max's design intent. Until then, nothing new is drawn: no new color, badge, animation or section. They borrow what other runs have, and `src/ui/liveLook.ts` is the only place to change:
+
+| State | Mark | End of line 2 |
+| --- | --- | --- |
+| Working | Amber coding dot | `working · not pushed yet` |
+| Idle, its last turn finished | The same dot, dimmed like a stuck run | `idle · not pushed yet` |
+| Stale, in a turn but quiet for 10 minutes | The same dimmed dot | `no recent activity · not pushed yet` |
+
+The ref is the branch. A cloud agent whose branch is already on GitHub leaves out "not pushed yet". They count as coding on the bar, whose icon stays still when none of them works. A click opens the repo, or the page of a cloud agent.
 
 ## Colors & fonts
 
@@ -126,7 +134,8 @@ The header has Back, "Settings" and Pin, at the same 52 px. Then one row per set
 
 - Position: the name of the chosen corner under the title, in 12 px `--muted`. On the right, level with the switches, a flat miniature of the screen: 108 × 66 px, 7 px corners, `--block` fill, outline `#6E7785` at 0.45. No wallpaper, taskbar or icon. Each quarter of it selects its corner, with a 20 × 6 px pill in it: solid `--text` for the chosen one, a quiet outline (`#6E7785` at 0.35) for the others, brighter under the pointer. The arrow keys go to the corner on their side.
 - Screen, only with more than one.
-- Start with Windows ("Start at login" on a Mac), Notifications, Followed repos, Send feedback.
+- Start with Windows ("Start at login" on a Mac), Notifications, Followed repos, Grok Build agents, Send feedback.
+- Grok Build agents has "Add key", or "Replace" and "Remove" once there is a key. While a key is typed, a hidden field with Save and Cancel goes under the words. A problem takes the place of the hint.
 - The version, the last row of Settings, directly under the settings rows, with no empty gap above it.
 
 Followed repos lists every repo as `owner/repo`, the followed ones first. Workflow labels are optional: any repo can be followed regardless of whether it uses issue labels.
@@ -140,8 +149,8 @@ Feedback, which only opens from Settings, is one short form: the category (Bug, 
 - Only opacity and transform move. Nothing changes size during the animation, and the words arrive with the panel.
 - The bar stays until the panel covers it, and is back as soon as the panel leaves: never a moment with nothing on screen.
 - When the panel gets shorter and leaves the pointer outside, it waits a second for the pointer to come back.
-- It stays open during a search in Followed repos, or while a feedback is written, even with the pointer outside, until the field is left.
-- On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s), unless every run they count is stuck. Review, queued, done, asleep, and dimmed stuck icons are still.
+- It stays open during a search in Followed repos, or while a feedback or a key is written, even with the pointer outside, until the field is left.
+- On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s), unless every run they count is stuck, or a live agent that does not work. Review, queued, done, asleep, and dimmed stuck icons are still.
 - With reduced motion, everything happens at once and nothing loops.
 
 ## Components to reuse
@@ -155,6 +164,7 @@ Feedback, which only opens from Settings, is one short form: the category (Bug, 
 - `.asleep-row`: a compact single-row tinted project-colored card (no colored dot) for an asleep repo, with the relative time since the last real work or "No agent runs yet" on the right
 - `ProjectView`: the expanded repo view (header with Back + repo name + Pin, `.repo-meta-line` with active run count and last push time, full list of runs) and per-project settings behind the crayon
 - `PositionRow`: the miniature screen of the settings, where a click on a corner puts the bar there
+- `GrokBuildRow`: the API key of Grok Build in the settings
 - `FeedbackView`: the feedback form. Its categories are real buttons that look like a `Choice`
 - `Crayon`, `Toggle`, `Choice` in `src/ui/controls.tsx`. A choice too long for one row wraps onto two, still at 12 px. The crayon sits right after the name of the project, and only shows while the pointer is on its band or row, or when the keyboard is on it
 - `Tooltip`: the words of a header icon, in a pill inside the panel that opens to the left of the icon. Never a native `title` there: the edge of the window cuts it

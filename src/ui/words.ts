@@ -1,5 +1,6 @@
 import type { HandCommits, Item, Pushed } from "../domain/model";
 import type { MarkKind } from "../domain/tally";
+import { liveWords } from "./liveLook";
 
 /** 45s, 12m, 3h, 2d. Without `seconds`, less than a minute is "now". */
 export function elapsed(since: string, now: number, seconds = false): string {
@@ -61,6 +62,7 @@ export const overlapLabel = (item: Item) => (item.stuck ? null : alsoEdited(item
 
 /** What is happening on a task, or why nothing is. */
 function happening(item: Item, now: number): string {
+  if (item.live) return liveWords(item.live);
   const status = item.status.charAt(0).toLowerCase() + item.status.slice(1);
   if (item.stage === "merged") return `${status} ${lastWorkLabel(item.since, now)}`;
   if (item.pushed) {

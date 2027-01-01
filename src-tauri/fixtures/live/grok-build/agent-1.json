@@ -1,0 +1,18 @@
+{
+  "id": "bc-00000000-0000-0000-0000-000000000001",
+  "name": "Show sessions before a push",
+  "status": "ACTIVE",
+  "env": {
+    "type": "cloud"
+  },
+  "url": "https://cursor.com/agents/bc-00000000-0000-0000-0000-000000000001",
+  "createdAt": "2027-01-01T09:00:00.000Z",
+  "updatedAt": "2027-01-01T11:10:00.000Z",
+  "latestRunId": "run-1",
+  "repos": [
+    {
+      "url": "https://github.com/o/app",
+      "startingRef": "debug"
+    }
+  ]
+}
