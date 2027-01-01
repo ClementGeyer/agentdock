@@ -3,7 +3,7 @@
 //! `session_index.jsonl`. Codex compresses old ones to `.jsonl.zst`, which are never under way and are skipped.
 
 use std::collections::HashMap;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
@@ -11,7 +11,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{
-    clean_title, git, is_id, lenient, modified_at, without_twins, Session, Source, Tail, RECENT_MS, TAIL,
+    clean_title, entries, git, is_id, lenient, modified_at, without_twins, Session, Source, Tail, RECENT_MS,
+    TAIL,
 };
 
 /// A session that is resumed goes on in the file of the day it started, so more than today is looked at.
@@ -81,7 +82,7 @@ struct Title {
 pub fn read(home: &Path, now: i64) -> Vec<Session> {
     let mut sessions: Vec<Session> = recent_days(&home.join("sessions"))
         .iter()
-        .flat_map(|day| fs::read_dir(day).into_iter().flatten().flatten())
+        .flat_map(|day| entries(day))
         .filter_map(|file| from_rollout(&file.path(), now))
         .collect();
     if !sessions.is_empty() {
@@ -96,10 +97,7 @@ pub fn read(home: &Path, now: i64) -> Vec<Session> {
 /// The last folders of days, from `YYYY/MM/DD`.
 fn recent_days(sessions: &Path) -> Vec<PathBuf> {
     let latest_first = |dir: PathBuf| {
-        let mut folders: Vec<PathBuf> = fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .flatten()
+        let mut folders: Vec<PathBuf> = entries(&dir)
             .filter(|f| {
                 f.file_name()
                     .to_str()
@@ -176,6 +174,7 @@ fn titles(home: &Path) -> HashMap<String, String> {
 mod tests {
     use super::super::fixtures::{Fixture, MINUTE, NOW};
     use super::*;
+    use std::fs;
 
     const DAY: &str = "home/sessions/2027/01/01";
     const CLI: &str = "0199aaaa-0000-7000-8000-000000000001";
@@ -252,6 +251,16 @@ mod tests {
         assert_eq!(read(&fixture.home(), NOW).len(), 2);
         fixture.age(&file(1), 60);
         assert_eq!(read(&fixture.home(), NOW).len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_session_or_to_a_day_is_not_followed() {
+        for (link, left) in [(file(1), 1), (DAY.to_string(), 0)] {
+            let fixture = fixture();
+            fixture.link(&link);
+            assert_eq!(read(&fixture.home(), NOW).len(), left, "{link}");
+        }
     }
 
     #[test]

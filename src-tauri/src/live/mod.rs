@@ -8,7 +8,7 @@ mod codex;
 mod git;
 pub mod grok_build;
 
-use std::fs::{self, File};
+use std::fs::{self, DirEntry, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -62,6 +62,12 @@ fn tool_home(os: &str, variable: &str, name: &str, env: impl Fn(&str) -> Option<
         "windows" => format!("{}\\{name}", set("USERPROFILE")?).into(),
         _ => format!("{}/{name}", set("HOME")?).into(),
     })
+}
+
+/// What is in a folder, without the links: one could lead to a key, or anywhere else.
+fn entries(dir: &Path) -> impl Iterator<Item = DirEntry> {
+    let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+    entries.filter(|entry| entry.file_type().is_ok_and(|t| !t.is_symlink()))
 }
 
 fn to_millis(at: SystemTime) -> i64 {
@@ -221,6 +227,14 @@ mod fixtures {
 
         pub fn home(&self) -> PathBuf {
             self.path("home")
+        }
+
+        /// Moves a file or a folder away, and leaves a link to it in its place.
+        #[cfg(unix)]
+        pub fn link(&self, path: &str) {
+            let (from, to) = (self.path(path), self.path("elsewhere"));
+            fs::rename(&from, &to).unwrap();
+            std::os::unix::fs::symlink(to, from).unwrap();
         }
 
         pub fn write(&self, path: &str, text: &str) {

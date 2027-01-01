@@ -14,7 +14,7 @@ use serde_json::Value;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use super::{
-    clean_title, git, is_id, lenient, modified_at, read_time, without_twins, Session, Source, Tail,
+    clean_title, entries, git, is_id, lenient, modified_at, read_time, without_twins, Session, Source, Tail,
     RECENT_MS, TAIL,
 };
 
@@ -170,22 +170,18 @@ fn branch_in(transcript: Option<String>) -> Option<String> {
 }
 
 fn projects(home: &Path) -> impl Iterator<Item = PathBuf> {
-    let folders = fs::read_dir(home.join("projects"))
-        .into_iter()
-        .flatten()
-        .flatten();
-    folders.map(|folder| folder.path())
+    entries(&home.join("projects")).map(|folder| folder.path())
 }
 
 /// The name of a project folder is made from its path, in a way that can change: all of them are looked in.
 fn transcript_of(home: &Path, id: &str) -> Option<PathBuf> {
     projects(home)
         .map(|project| project.join(format!("{id}.jsonl")))
-        .find(|path| path.is_file())
+        .find(|path| fs::symlink_metadata(path).is_ok_and(|file| file.is_file()))
 }
 
 fn from_transcripts(home: &Path, now: i64) -> Vec<Session> {
-    let files = projects(home).flat_map(|project| fs::read_dir(project).into_iter().flatten().flatten());
+    let files = projects(home).flat_map(|project| entries(&project));
     let read = |path: PathBuf| {
         let id = path.file_name()?.to_str()?.strip_suffix(".jsonl")?.to_string();
         let last_activity_at = modified_at(&path).filter(|at| now - at < RECENT_MS)?;
@@ -301,6 +297,25 @@ mod tests {
         std::os::unix::fs::symlink(sessions.join("900.key"), sessions.join("900.json")).unwrap();
         let sessions = read(&fixture.home(), NOW, running);
         assert_eq!(sessions.iter().map(|s| &s.id).collect::<Vec<_>>(), [IDLE]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_project_or_a_transcript_is_not_followed() {
+        for link in ["home/projects/-work", TRANSCRIPT] {
+            let fixture = fixture();
+            fixture.link(link);
+            let sessions = read(&fixture.home(), NOW, running);
+            let busy = sessions.iter().find(|s| s.id == BUSY).unwrap();
+            // Only its own file in `sessions/` tells, and not the transcript, which moved a minute ago.
+            assert_eq!(
+                (busy.title.as_deref(), busy.last_activity_at),
+                (None, NOW - 2 * MINUTE),
+                "{link}"
+            );
+            fs::remove_dir_all(fixture.path("home/sessions")).unwrap();
+            assert_eq!(read(&fixture.home(), NOW, running), [], "{link}");
+        }
     }
 
     #[test]
