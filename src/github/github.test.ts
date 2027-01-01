@@ -14,6 +14,14 @@ test("repo names travel as variables", () => {
   expect(query.trimStart().startsWith("query")).toBe(true);
 });
 
+test("asks for the accounts behind comments, pull requests and commits, but never for the committer", () => {
+  const { query } = liveQuery(["o/app"]);
+  expect(query).toContain("fragment Who on Actor { __typename login ... on User { name } }");
+  expect(query.match(/author \{ \.\.\.Who \}/g)).toHaveLength(2);
+  expect(query).toContain("commit { message author { user { login name } } }");
+  expect(query).not.toContain("committer");
+});
+
 test("refreshes faster while something is running", () => {
   expect(delay({ active: true })).toBe(10_000);
   expect(delay({ active: false })).toBe(30_000);

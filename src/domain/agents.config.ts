@@ -1,0 +1,103 @@
+/** Every AI tool and maintenance bot that agentdock knows. To add or correct one, change this file and no other. */
+
+export interface AgentTool {
+  id: string;
+  name: string;
+  /** What goes in front of a model, when it is not `name`: "Claude Opus 5.6". */
+  shortName?: string;
+  /**
+   * UNVERIFIED: the accounts it uses on GitHub, as seen or documented at some point. Vendors rename them, so correct
+   * them here. The case and a final "[bot]", which only the REST API adds, do not matter.
+   */
+  botLogins: string[];
+  /** UNVERIFIED, like `botLogins`: its GitHub Apps. The account of an app is its slug. */
+  appSlugs: string[];
+  /** How the branches it makes start. */
+  branchPrefixes: string[];
+  /** The lines it leaves in a commit message. Each one is tested against a single line. */
+  trailerPatterns: RegExp[];
+  /** What people write in a comment to call it. */
+  mentions: string[];
+  /** The Actions workflows that make it code, as opposed to its reviews. The case does not matter. */
+  workflowNames?: string[];
+}
+
+/** The one that the `claude.yml` of a repo starts. */
+export const CLAUDE_CODE: AgentTool = {
+  id: "claude-code",
+  name: "Claude Code",
+  shortName: "Claude",
+  botLogins: ["claude"],
+  appSlugs: ["claude"],
+  branchPrefixes: ["claude/"],
+  trailerPatterns: [/^co-authored-by:\s*claude\b/i, /^claude-session:\s*\S/i],
+  mentions: ["@claude"],
+  workflowNames: ["Claude", "Claude Code"],
+};
+
+export const AGENT_TOOLS: AgentTool[] = [
+  CLAUDE_CODE,
+  {
+    id: "codex",
+    name: "Codex",
+    botLogins: ["openai-codex"],
+    appSlugs: ["chatgpt-codex-connector"],
+    branchPrefixes: ["codex/"],
+    trailerPatterns: [/^co-authored-by:\s*codex\b/i],
+    mentions: ["@codex"],
+  },
+  {
+    id: "copilot",
+    name: "Copilot",
+    botLogins: ["copilot"],
+    appSlugs: ["copilot-swe-agent"],
+    branchPrefixes: ["copilot/"],
+    trailerPatterns: [/^co-authored-by:\s*copilot\b/i],
+    mentions: ["@copilot"],
+  },
+  {
+    id: "cursor",
+    name: "Cursor",
+    botLogins: ["cursoragent"],
+    appSlugs: ["cursor"],
+    branchPrefixes: ["cursor/"],
+    trailerPatterns: [/^co-authored-by:\s*cursor\b/i],
+    mentions: ["@cursor", "@cursoragent"],
+  },
+  {
+    id: "devin",
+    name: "Devin",
+    botLogins: [],
+    appSlugs: ["devin-ai-integration"],
+    branchPrefixes: ["devin/"],
+    trailerPatterns: [/^co-authored-by:\s*devin\b/i],
+    mentions: ["@devin-ai-integration"],
+  },
+  {
+    id: "jules",
+    name: "Jules",
+    botLogins: [],
+    appSlugs: ["google-labs-jules"],
+    branchPrefixes: ["jules/"],
+    trailerPatterns: [/^co-authored-by:\s*google-labs-jules\b/i],
+    mentions: ["@jules"],
+  },
+  {
+    id: "grok",
+    name: "Grok",
+    botLogins: ["grok"],
+    appSlugs: [],
+    branchPrefixes: ["grok/"],
+    trailerPatterns: [/^co-authored-by:\s*grok\b/i],
+    mentions: ["@grok"],
+  },
+];
+
+/** UNVERIFIED, like `botLogins`: accounts that only keep a repo up to date. */
+export const NOISE_BOTS = ["dependabot", "renovate"];
+
+/** The temporary branches of GitHub's merge queue start like this. */
+export const MERGE_QUEUE_PREFIX = "gh-readonly-queue/";
+
+/** The labels that hand an issue to an AI. */
+export const TRIGGER_LABELS = ["ready"];

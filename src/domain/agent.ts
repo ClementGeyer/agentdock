@@ -1,21 +1,40 @@
 import type { RawPull } from "../github/types";
+import { AGENT_TOOLS, type AgentTool, CLAUDE_CODE } from "./agents.config";
 import type { Agent } from "./model";
 
-/** How each AI signs: its account on GitHub, its branch prefix, and its name in "Co-authored-by" lines. */
-const AGENTS: { name: string; account: RegExp; branch: RegExp; signature: RegExp }[] = [
-  { name: "Claude", account: /^claude$/, branch: /^claude\//, signature: /^claude\b/i },
-  {
-    name: "Codex",
-    account: /^(chatgpt-codex-connector|openai-codex)$/,
-    branch: /^codex\//,
-    signature: /^codex\b/i,
-  },
-  { name: "Copilot", account: /^copilot(-swe-agent)?$/i, branch: /^copilot\//, signature: /^copilot\b/i },
-  { name: "Cursor", account: /^cursor$/, branch: /^cursor\//, signature: /^cursor\b/i },
-  { name: "Devin", account: /^devin-ai-integration$/, branch: /^devin\//, signature: /^devin\b/i },
-  { name: "Jules", account: /^google-labs-jules$/, branch: /^jules\//, signature: /^google-labs-jules\b/i },
-  { name: "Grok", account: /^grok$/, branch: /^grok\//, signature: /^grok\b/i },
-];
+/** An account, the same way for both APIs: GraphQL says "claude" where REST says "claude[bot]". */
+export const accountKey = (login: string) => login.toLowerCase().replace(/\[bot\]$/, "");
+
+/** The AI tool behind an account, or undefined. */
+export function toolByLogin(login: string | null | undefined): AgentTool | undefined {
+  if (!login) return undefined;
+  const key = accountKey(login);
+  return AGENT_TOOLS.find((t) => [...t.botLogins, ...t.appSlugs].some((known) => accountKey(known) === key));
+}
+
+/** Reads a branch like "claude/issue-12-x": whose it is, and the number of the issue when it names one. */
+export function agentBranch(ref: string): { tool: AgentTool; issue: number | null } | null {
+  for (const tool of AGENT_TOOLS) {
+    const prefix = tool.branchPrefixes.find((p) => ref.startsWith(p));
+    if (!prefix) continue;
+    const issue = /^issue-(\d+)-/.exec(ref.slice(prefix.length))?.[1];
+    return { tool, issue: issue ? Number(issue) : null };
+  }
+  return null;
+}
+
+/** Claude's own account. Its comments carry the progress of a task. */
+export const isClaude = (login: string | null | undefined) => toolByLogin(login) === CLAUDE_CODE;
+
+/** Does this Actions workflow make an AI code? */
+export const isCodingWorkflow = (name: string) =>
+  AGENT_TOOLS.some((t) => t.workflowNames?.some((known) => known.toLowerCase() === name.toLowerCase()));
+
+const agentOf = (tool: AgentTool, model: string | null = null): Agent => ({
+  name: tool.shortName ?? tool.name,
+  model,
+  effort: null,
+});
 
 /** "claude-opus-5-6" gives "Opus 5.6". Null for anything that is not clearly a model. */
 function claudeModel(id: string): string | null {
@@ -45,22 +64,18 @@ function claudeEffort(workflow: string | null): string | null {
 /** The AI that the repo's own Claude workflow starts. */
 export function workflowAgent(workflow: string | null): Agent {
   const id = /--model[ =]+["']?([\w.:-]+)|^\s*model:\s*["']?([\w.:-]+)/m.exec(workflow ?? "");
-  return {
-    name: "Claude",
-    model: claudeModel(id?.[1] ?? id?.[2] ?? ""),
-    effort: claudeEffort(workflow),
-  };
+  return { ...agentOf(CLAUDE_CODE, claudeModel(id?.[1] ?? id?.[2] ?? "")), effort: claudeEffort(workflow) };
 }
 
 function signedBy(message: string): Agent | null {
   let found: Agent | null = null;
-  for (const line of message.matchAll(/^co-authored-by:\s*([^<\n]+)/gim)) {
-    const signature = (line[1] ?? "").trim();
-    const agent = AGENTS.find((a) => a.signature.test(signature));
-    if (!agent) continue;
+  for (const line of message.split("\n")) {
+    const tool = AGENT_TOOLS.find((t) => t.trailerPatterns.some((pattern) => pattern.test(line)));
+    if (!tool) continue;
     // "Claude Opus 5.5" names the model, "Claude Code" and "claude[bot]" do not.
+    const signature = line.replace(/^co-authored-by:\s*/i, "");
     const model = /^Claude ([A-Z][a-z]+ \d+(?:\.\d+)?)\b/.exec(signature)?.[1] ?? null;
-    if (!found || (!found.model && model)) found = { name: agent.name, model, effort: null };
+    if (!found || (!found.model && model)) found = agentOf(tool, model);
   }
   return found;
 }
@@ -73,8 +88,6 @@ export function pullAgent(pull: RawPull): Agent | null {
     .reverse();
   const known = signed.find((a) => a.model) ?? signed[0];
   if (known) return known;
-  const agent =
-    AGENTS.find((a) => a.account.test(pull.author?.login ?? "")) ??
-    AGENTS.find((a) => a.branch.test(pull.headRefName));
-  return agent ? { name: agent.name, model: null, effort: null } : null;
+  const tool = toolByLogin(pull.author?.login) ?? agentBranch(pull.headRefName)?.tool;
+  return tool ? agentOf(tool) : null;
 }

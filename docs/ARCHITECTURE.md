@@ -44,17 +44,22 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
 
 ## Attribution & config table
 
-- **Config table** (`src/domain/agent.ts` and its data table): every AI tool entry defines its display name (e.g. `Claude Code`, `Copilot`, `Cursor`, `Codex`, `Devin`, `Jules`, `Grok`), bot logins, branch prefixes, commit trailer patterns, and GitHub App slugs. A separate noise-bot list in the same config holds maintenance bots (`dependabot[bot]`, `renovate[bot]`, etc.). Treat bot login names as **unverified config entries** so they can be updated without changing detection code.
+- **Config table** (`src/domain/agents.config.ts`, data only): every AI tool entry defines its display name (e.g. `Claude Code`, `Copilot`, `Cursor`, `Codex`, `Devin`, `Jules`, `Grok`), bot logins, branch prefixes, commit trailer patterns, GitHub App slugs, and what people write to call it (`@claude`). Claude's entry also names its Actions workflows. The same file holds the maintenance bots (`NOISE_BOTS`), the start of the merge-queue branches, and the labels that hand an issue to an AI (`TRIGGER_LABELS`). Treat bot login names as **unverified config entries** so they can be updated without changing detection code.
+- `src/domain/agent.ts` reads the table: which AI is behind an account, a branch or a commit. `src/domain/attribution.ts` finds the person. Neither `stage.ts` nor the UI knows the login or the branch of a tool.
+- An account is compared without its case and its `[bot]`: GraphQL says `claude` where REST says `claude[bot]`. Its type is not enough to tell an AI from a person: `claude` is a `User` on GitHub, and so the author of its commits. `isPerson` therefore asks the table too.
+- The lines still say "Claude" in front of the model (`shortName`), not "Claude Code" (`name`), until they have the two rows of `docs/DESIGN.md`.
 - **Ignore committer**: on GitHub web merges, rebases, and squash merges, `committer` is GitHub (`web-flow`). Never attribute human ownership from `committer`.
-- **Author email**: trust an author email only when GitHub maps it to a GitHub user account (`author.user.login`). Unlinked raw git emails are not treated as verified identities.
+- **Author email**: trust an author email only when GitHub maps it to a GitHub user account (`author.user.login`). Unlinked raw git emails are not treated as verified identities. A `Co-Authored-By` trailer is raw text too: it only counts with the `@users.noreply.github.com` address that GitHub made for an account.
 - **Squash merges**: attribute squash-merged PRs from the PR's own commit list, not from the single squashed commit on the base branch, which can lose or flatten trailers.
-- **"Who launched it" fallback chain** (first match wins):
+- **"Who launched it" fallback chain** (`launchedBy`, first match wins, and a bot is never a match):
   1. Actions `triggering_actor` (for workflow-triggered runs)
-  2. Issue timeline actor who added the trigger label or mention
-  3. PR assignee or requester (or PR author when human)
+  2. Issue timeline actor who added the trigger label or mention (the latest one)
+  3. PR author when human, otherwise the PR assignee, then whose review it asks for: cloud agents put the person who called them there
   4. Human `Co-Authored-By` trailer on the commit(s)
   5. The person who pushed the branch / commits
-- When the resolved login matches `viewer.login`, display `"You"`; otherwise display the collaborator's short name or login.
+- When the resolved login matches `viewer.login`, display `"You"`; otherwise display the collaborator's short name (the first word of the profile name) or login. Actions and trailers only give the login, so `knownNames` takes the name from the comments, pull requests and commits of the same repo.
+- `stage.ts` puts the result in `Item.person`, which no line draws yet. `stuck`, `stuckReason`, `overlapWith` and `ref` are in the model, and nothing sets them yet.
+- What the chain gets today costs no more than before: the actor of the run, the mentions in the last comments of an issue, the author of the PR and its last 5 commits. `launchedBy` also takes labels, assignees and reviewers, which are not fetched yet: each is one more connection per issue or PR. With 5 repos, assignees and reviewers take a refresh from 8 to 9 points, and the label events to 10.
 
 ## Session grouping, overlap, stuck runs & noise filtering
 

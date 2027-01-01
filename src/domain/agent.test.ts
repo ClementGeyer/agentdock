@@ -1,9 +1,72 @@
 import { describe, expect, test } from "vitest";
-import { pullAgent, workflowAgent } from "./agent";
+import { agentBranch, isClaude, isCodingWorkflow, pullAgent, toolByLogin, workflowAgent } from "./agent";
+import { AGENT_TOOLS, CLAUDE_CODE } from "./agents.config";
 import { pull } from "./fixtures";
 
 const signed = (...messages: string[]) => ({ nodes: messages.map((message) => ({ commit: { message } })) });
 const of = (...messages: string[]) => pullAgent(pull(1, [], { signatures: signed(...messages) }));
+
+describe("the table of the AI tools", () => {
+  test("has each tool once, and no account or branch that two of them share", () => {
+    const names = "Claude Code, Codex, Copilot, Cursor, Devin, Jules, Grok".split(", ");
+    expect(AGENT_TOOLS.map((t) => t.name)).toEqual(names);
+    const marks = AGENT_TOOLS.flatMap((t) => [
+      t.id,
+      ...new Set([...t.botLogins, ...t.appSlugs].map((login) => `@${login}`)),
+      ...t.branchPrefixes,
+    ]);
+    expect(new Set(marks).size).toBe(marks.length);
+  });
+
+  test.each(AGENT_TOOLS.map((t) => [t.name, t] as const))(
+    "is all it takes to recognize %s",
+    (_name, tool) => {
+      const name = tool.shortName ?? tool.name;
+      for (const login of [...tool.botLogins, ...tool.appSlugs]) {
+        for (const form of [login, `${login}[bot]`, login.toUpperCase()]) {
+          expect(toolByLogin(form), form).toBe(tool);
+        }
+        expect(pullAgent(pull(1, [], { author: { login } }))?.name).toBe(name);
+      }
+      for (const prefix of tool.branchPrefixes) {
+        expect(agentBranch(`${prefix}issue-12-x`)).toEqual({ tool, issue: 12 });
+        expect(agentBranch(`${prefix}fix-12-x`)).toEqual({ tool, issue: null });
+        expect(pullAgent(pull(1, [], { headRefName: `${prefix}x` }))?.name).toBe(name);
+      }
+    },
+  );
+
+  test("does not take a person, a maintenance bot or their branches for one", () => {
+    for (const login of ["ClementGeyer", "claude-fan", "dependabot[bot]", "", null, undefined]) {
+      expect(toolByLogin(login), String(login)).toBeUndefined();
+    }
+    for (const ref of ["main", "my-claude/issue-3-x", "claude-issue-3-x", "issue-3-x"]) {
+      expect(agentBranch(ref), ref).toBeNull();
+    }
+  });
+
+  test("says which comments and which workflows are Claude's", () => {
+    expect(["claude", "claude[bot]", "copilot-swe-agent", "ClementGeyer", null].map(isClaude)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(CLAUDE_CODE.workflowNames?.every(isCodingWorkflow)).toBe(true);
+    expect(isCodingWorkflow("claude code")).toBe(true);
+    for (const name of ["Claude Code Review", "CI", "Next issue"]) expect(isCodingWorkflow(name)).toBe(false);
+  });
+});
+
+test("a Claude-Session line is a signature too, without a model", () => {
+  const session = "Claude-Session: https://claude.ai/code/session_01";
+  const claude = (model: string | null) => ({ name: "Claude", model, effort: null });
+  expect(of(`x\n\n${session}`)).toEqual(claude(null));
+  expect(of(`x\n\n${session}\nCo-Authored-By: Claude Opus 5.6 <a@b>`)).toEqual(claude("Opus 5.6"));
+  expect(of("x\n\nClaude-Session:")).toBeNull();
+  expect(of("Document the Claude-Session: line")).toBeNull();
+});
 
 test("the commit signature names the AI and its model", () => {
   const message =

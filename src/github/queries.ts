@@ -21,7 +21,7 @@ const REPO = `fragment Repo on Repository {
   url
   workflow: object(expression: "HEAD:.github/workflows/claude.yml") { ... on Blob { text } }
   openIssues: issues(first: 30, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
-    nodes { ...IssueLine comments(last: 4) { nodes { author { login } body createdAt } } }
+    nodes { ...IssueLine comments(last: 4) { nodes { author { ...Who } body createdAt } } }
   }
   closedIssues: issues(first: 15, states: CLOSED, orderBy: { field: UPDATED_AT, direction: DESC }) {
     nodes { ...IssueLine }
@@ -42,14 +42,15 @@ const REPO = `fragment Repo on Repository {
     nodes { ...PullLine }
   }
 }
+fragment Who on Actor { __typename login ... on User { name } }
 fragment IssueLine on Issue {
   number title url createdAt updatedAt closedAt
   labels(first: 10) { nodes { name } }
 }
 fragment PullLine on PullRequest {
-  number title url author { login } state isDraft createdAt updatedAt mergedAt headRefName baseRefName body
+  number title url author { ...Who } state isDraft createdAt updatedAt mergedAt headRefName baseRefName body
   closingIssuesReferences(first: 5) { nodes { number } }
-  signatures: commits(last: 5) { nodes { commit { message } } }
+  signatures: commits(last: 5) { nodes { commit { message author { user { login name } } } } }
 }`;
 
 /** One request for every followed repo. Names are passed as variables, never pasted into the query. */
