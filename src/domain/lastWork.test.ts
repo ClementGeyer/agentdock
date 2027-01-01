@@ -100,7 +100,7 @@ describe("work", () => {
     const at = (...commits: Parameters<typeof branch>[1]) => last({ branches: [branch("main", commits)] });
     expect(at(commit("b", 3 * DAY, sarah), commit("a", 4 * DAY, sarah))).toBe(ago(3 * DAY));
     expect(at(commit("a", 5, sarah, "x\n\nCo-Authored-By: Claude <a@b>"))).toBe(ago(5));
-    const squash = { state: "MERGED" as const, baseRefName: "main", headRefName: "feature" };
+    const squash = { state: "MERGED" as const, headRefName: "feature", isCrossRepository: false };
     const merged = commit("b", 1, sarah, "x (#2)", { associatedPullRequests: { nodes: [squash] } });
     expect(at(merged, commit("a", 2 * DAY, sarah))).toBe(ago(2 * DAY));
     expect(at(commit("b", 1, { login: "dependabot[bot]" }), commit("a", DAY, sarah))).toBe(ago(DAY));

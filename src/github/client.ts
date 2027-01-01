@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { workBranches } from "../domain/sessions";
 import { failedRuns } from "../domain/stage";
-import { commitsQuery, DISCOVER, liveQuery } from "./queries";
-import type { RateLimit } from "./schedule";
+import { commitsQuery, DISCOVER, liveQuery, requestsFor } from "./queries";
+import type { Budget, RateLimit } from "./schedule";
 import type { RawBranchCommit, RawIssue, RawJob, RawPull, RawRun, RepoData } from "./types";
 
 export type ErrorKind = "ghMissing" | "signedOut" | "offline" | "rateLimited" | "github";
@@ -16,6 +16,19 @@ export const asGitHubError = (e: unknown): GitHubError =>
   typeof e === "object" && e !== null && "kind" in e
     ? (e as GitHubError)
     : { kind: "github", message: e instanceof Error ? e.message : String(e) };
+
+/**
+ * GitHub puts a null in a list for each thing that the token may not read, like the checks of a private repo with a
+ * fine-grained token. The rest of the answer is still good.
+ */
+export function withoutNulls<T>(value: T): T {
+  if (Array.isArray(value)) return value.filter((v) => v !== null).map(withoutNulls) as T;
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, withoutNulls(v)])) as T;
+}
+
+const query = async <T>(request: { query: string; variables: object }) =>
+  withoutNulls(await invoke<T>("github_query", request));
 
 export interface RepoChoice {
   repo: string;
@@ -39,7 +52,7 @@ interface DiscoverAnswer {
 }
 
 export async function discover(): Promise<{ login: string; repos: RepoChoice[] }> {
-  const { viewer } = await invoke<DiscoverAnswer>("github_query", { query: DISCOVER, variables: {} });
+  const { viewer } = await query<DiscoverAnswer>({ query: DISCOVER, variables: {} });
   const repos = viewer.repositories.nodes.map((r) => ({
     repo: r.nameWithOwner,
     auto: Boolean(r.ready && r.progress && r.blocked) && !r.isTemplate,
@@ -81,8 +94,7 @@ interface CommitsRepo {
 async function addCommits(data: RepoData[]): Promise<RateLimit | null> {
   const asked = data.flatMap((d) => workBranches(d).map((branch) => ({ data: d, repo: d.repo, branch })));
   if (asked.length === 0) return null;
-  const answer = await invoke<{ rateLimit: RateLimit } & Record<string, CommitsRepo | null>>(
-    "github_query",
+  const answer = await query<{ rateLimit: RateLimit } & Record<string, CommitsRepo | null>>(
     commitsQuery(asked),
   ).catch(() => null);
   asked.forEach(({ data: { branches } }, i) => {
@@ -95,10 +107,10 @@ async function addCommits(data: RepoData[]): Promise<RateLimit | null> {
   return answer?.rateLimit ?? null;
 }
 
-export async function fetchLive(repos: string[]): Promise<{ data: RepoData[]; rate: RateLimit | null }> {
-  if (repos.length === 0) return { data: [], rate: null };
+/** Everything about the repos of one request, and the limit after each answer. */
+async function readRepos(repos: string[]): Promise<{ data: RepoData[]; rates: RateLimit[] }> {
   const [answer, runs] = await Promise.all([
-    invoke<{ rateLimit: RateLimit } & Record<string, LiveRepo | null>>("github_query", liveQuery(repos)),
+    query<{ rateLimit: RateLimit | null } & Record<string, LiveRepo | null>>(liveQuery(repos)),
     // Actions can be disabled on a repo: its issues and pull requests are still worth showing.
     Promise.all(repos.map((repo) => invoke<RawRun[] | null>("github_runs", { repo }).catch(() => null))),
   ]);
@@ -122,9 +134,38 @@ export async function fetchLive(repos: string[]): Promise<{ data: RepoData[]; ra
     ];
   });
   const [commitsRate] = await Promise.all([addCommits(data), ...data.map(addJobs)]);
-  // The next refresh asks for both again, so its cost is the sum.
-  const rate = commitsRate
-    ? { ...commitsRate, cost: commitsRate.cost + answer.rateLimit.cost }
-    : answer.rateLimit;
-  return { data, rate };
+  return { data, rates: [answer.rateLimit, commitsRate].filter((r) => r !== null) };
+}
+
+export interface Live {
+  /** Without the repos that GitHub does not show to this account. */
+  data: RepoData[];
+  /** The repos of the requests that failed: nothing new is known about them. */
+  failed: string[];
+  /** Why the first of these requests failed. Null when all of them worked. */
+  error: GitHubError | null;
+  /** Null when GitHub did not tell. */
+  budget: Budget | null;
+}
+
+/** Reads some repos, in as many requests as it takes. One that fails takes nothing away from the others. */
+export async function fetchLive(repos: string[]): Promise<Live> {
+  const requests = requestsFor(repos);
+  const answers = await Promise.all(
+    requests.map((asked) => readRepos(asked).catch((e) => ({ asked, error: asGitHubError(e) }))),
+  );
+  const read = answers.filter((a) => "data" in a);
+  const refused = answers.filter((a) => "error" in a);
+  const rates = read.flatMap((a) => a.rates);
+  const [last] = [...rates].sort((a, b) => a.remaining - b.remaining);
+  const cost = rates.reduce((sum, r) => sum + r.cost, 0);
+  const failed = refused.flatMap((a) => a.asked);
+  return {
+    data: read.flatMap((a) => a.data),
+    failed,
+    error: refused[0]?.error ?? null,
+    budget: last
+      ? { remaining: last.remaining, resetAt: last.resetAt, perRepo: cost / (repos.length - failed.length) }
+      : null,
+  };
 }

@@ -27,7 +27,7 @@ export const CLAUDE_CODE: AgentTool = {
   id: "claude-code",
   name: "Claude Code",
   botLogins: ["claude"],
-  appSlugs: ["claude"],
+  appSlugs: ["claude", "anthropic-code-agent"],
   branchPrefixes: ["claude/"],
   trailerPatterns: [/^co-authored-by:\s*claude\b/i, /^claude-session:\s*\S/i],
   sessionPattern: /^claude-session:\s*(\S+)/i,
@@ -40,8 +40,9 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     id: "codex",
     name: "Codex",
-    botLogins: ["openai-codex"],
-    appSlugs: ["chatgpt-codex-connector"],
+    // GitHub signs the commits of "openai-code-agent" as "Codex".
+    botLogins: ["openai-codex", "codex"],
+    appSlugs: ["chatgpt-codex-connector", "openai-code-agent"],
     branchPrefixes: ["codex/"],
     trailerPatterns: [/^co-authored-by:\s*codex\b/i],
     mentions: ["@codex"],
@@ -70,7 +71,8 @@ export const AGENT_TOOLS: AgentTool[] = [
     botLogins: [],
     appSlugs: ["devin-ai-integration"],
     branchPrefixes: ["devin/"],
-    trailerPatterns: [/^co-authored-by:\s*devin\b/i],
+    // Devin alone is the first name of many people.
+    trailerPatterns: [/^co-authored-by:\s*devin(?: ai|-ai-integration)\b/i],
     mentions: ["@devin-ai-integration"],
   },
   {
@@ -85,7 +87,8 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     id: "grok",
     name: "Grok",
-    botLogins: ["grok"],
+    // The account "grok" is a person.
+    botLogins: [],
     appSlugs: [],
     branchPrefixes: ["grok/"],
     trailerPatterns: [/^co-authored-by:\s*grok\b/i],

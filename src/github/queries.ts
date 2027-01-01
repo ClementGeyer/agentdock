@@ -23,7 +23,11 @@ const REPO = `fragment Repo on Repository {
   defaultBranchRef { name }
   workflow: object(expression: "HEAD:.github/workflows/claude.yml") { ... on Blob { text } }
   openIssues: issues(first: 30, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
-    nodes { ...IssueLine comments(last: 4) { nodes { author { ...Who } body createdAt updatedAt } } }
+    nodes {
+      ...IssueLine
+      labels(first: 10) { nodes { name } }
+      comments(last: 4) { nodes { author { ...Who } body createdAt updatedAt } }
+    }
   }
   closedIssues: issues(first: 15, states: CLOSED, orderBy: { field: UPDATED_AT, direction: DESC }) {
     nodes { ...IssueLine }
@@ -32,6 +36,8 @@ const REPO = `fragment Repo on Repository {
     nodes {
       ...PullLine
       mergeable
+      mergeQueueEntry { enqueuer { ...Who } enqueuedAt }
+      reviewRequests(first: 5) { nodes { requestedReviewer { ...Who } } }
       reviewThreads(first: 30) { nodes { isResolved isOutdated } }
       commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 30) { nodes {
         __typename
@@ -47,15 +53,31 @@ const REPO = `fragment Repo on Repository {
 fragment Who on Actor { __typename login ... on User { name } }
 fragment IssueLine on Issue {
   number title url author { ...Who } createdAt updatedAt closedAt
-  labels(first: 10) { nodes { name } }
+  labelEvents: timelineItems(last: 10, itemTypes: [LABELED_EVENT]) {
+    nodes { ... on LabeledEvent { actor { ...Who } createdAt label { name } } }
+  }
 }
 fragment PullLine on PullRequest {
   number title url author { ...Who } state isDraft createdAt updatedAt mergedAt headRefName baseRefName body
-  closingIssuesReferences(first: 5) { nodes { number } }
-  signatures: commits(last: 5) { nodes { commit { message author { user { login name } } } } }
+  headRepository { nameWithOwner }
+  closingIssuesReferences(first: 5) { nodes { number repository { nameWithOwner } } }
+  assignees(first: 5) { nodes { ...Who } }
+  signatures: commits(last: 20) { nodes { commit { message author { user { login name } } } } }
 }`;
 
-/** One request for every followed repo. Names are passed as variables, never pasted into the query. */
+/**
+ * How many repos a request reads. GitHub gives up after 10 seconds or so, and two of the largest public repos take up to
+ * 7. With three, some requests failed. The points are the same either way: about 2 for each repo.
+ */
+const REPOS_PER_REQUEST = 2;
+
+/** The repos of each request, in order. */
+export const requestsFor = (repos: string[]): string[][] =>
+  Array.from({ length: Math.ceil(repos.length / REPOS_PER_REQUEST) }, (_, i) =>
+    repos.slice(i * REPOS_PER_REQUEST, (i + 1) * REPOS_PER_REQUEST),
+  );
+
+/** One request for some repos. Names are passed as variables, never pasted into the query. */
 export function liveQuery(repos: string[]) {
   const variables: Record<string, string> = {};
   const parameters: string[] = [];
@@ -84,7 +106,7 @@ const BRANCH = `fragment Branch on Ref {
     nodes {
       oid url message committedDate
       author { email user { login name } }
-      associatedPullRequests(first: 5) { nodes { state baseRefName headRefName } }
+      associatedPullRequests(first: 5) { nodes { state headRefName isCrossRepository } }
     }
   } } }
 }`;

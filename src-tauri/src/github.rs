@@ -210,6 +210,28 @@ fn is_read_only(query: &str) -> bool {
     query.starts_with("query") || query.starts_with('{')
 }
 
+/// The data of a GraphQL answer. One unreadable repo, or check, must not hide the others, so most errors only matter when
+/// there is no data. But when a query is too heavy, GitHub leaves out parts of everything: a pull request would then look
+/// fine without its failed check.
+fn read_answer(mut answer: Value) -> Result<Value, Error> {
+    let errors = answer["errors"].as_array().map_or(&[][..], Vec::as_slice);
+    let cut_short = errors.iter().find(|e| e["type"] == "RESOURCE_LIMITS_EXCEEDED");
+    let blank = answer["data"].is_null();
+    if let Some(error) = cut_short.or(errors.first().filter(|_| blank)) {
+        let kind = if error["type"] == "RATE_LIMITED" || error["type"] == "RATE_LIMIT" {
+            ErrorKind::RateLimited
+        } else {
+            ErrorKind::Github
+        };
+        let message = error["message"].as_str().unwrap_or("Unknown error");
+        return Err(Error::new(kind, message.trim_end_matches('.')));
+    }
+    if blank {
+        return Err(Error::new(ErrorKind::Github, "Empty answer from GitHub"));
+    }
+    Ok(answer["data"].take())
+}
+
 fn is_repo_name(repo: &str) -> bool {
     let valid = |part: &str| {
         !part.is_empty()
@@ -234,19 +256,7 @@ pub async fn github_query(
     let response = github
         .send(|c| c.post(format!("{API}/graphql")).json(&body))
         .await?;
-    let answer: Value = response.json().await?;
-    // One unreadable repo must not hide the others, so errors only matter when there is no data.
-    if answer["data"].is_null() {
-        let first = &answer["errors"][0];
-        let kind = if first["type"] == "RATE_LIMITED" || first["type"] == "RATE_LIMIT" {
-            ErrorKind::RateLimited
-        } else {
-            ErrorKind::Github
-        };
-        let message = first["message"].as_str().unwrap_or("Empty answer from GitHub");
-        return Err(Error::new(kind, message));
-    }
-    Ok(answer["data"].clone())
+    read_answer(response.json().await?)
 }
 
 #[tauri::command]
@@ -381,6 +391,35 @@ mod tests {
         ));
         assert!(!is_read_only("subscription { x }"));
         assert!(!is_read_only("fragment F on User { id } mutation { x }"));
+    }
+
+    #[test]
+    fn an_answer_is_good_without_what_the_token_may_not_read() {
+        let check =
+            json!({ "type": "FORBIDDEN", "message": "Resource not accessible by personal access token" });
+        let data = json!({ "r0": { "checks": [null] }, "r1": null });
+        let answer = json!({ "data": data, "errors": [check] });
+        assert_eq!(read_answer(answer).unwrap(), data);
+        assert_eq!(read_answer(json!({ "data": data })).unwrap(), data);
+    }
+
+    #[test]
+    fn an_answer_that_github_cut_short_is_an_error() {
+        let limits = json!({ "type": "RESOURCE_LIMITS_EXCEEDED", "message": "Resource limits for this query exceeded." });
+        let other = json!({ "type": "FORBIDDEN", "message": "No" });
+        let refusal = |answer: Value| read_answer(answer).map_err(|e| (e.kind, e.message)).unwrap_err();
+        // Most of the data is there, and nothing tells what is not.
+        let answer = json!({ "data": { "r0": {} }, "errors": [other, limits] });
+        let too_heavy = "Resource limits for this query exceeded".to_string();
+        assert_eq!(refusal(answer), (ErrorKind::Github, too_heavy));
+
+        let none = |kind: &str| json!({ "data": null, "errors": [{ "type": kind, "message": "Why" }] });
+        assert_eq!(
+            refusal(none("RATE_LIMITED")),
+            (ErrorKind::RateLimited, "Why".into())
+        );
+        assert_eq!(refusal(none("FORBIDDEN")), (ErrorKind::Github, "Why".into()));
+        assert_eq!(refusal(json!({})).1, "Empty answer from GitHub");
     }
 
     #[test]
