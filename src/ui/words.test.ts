@@ -11,6 +11,7 @@ import {
   handCommitsLabel,
   lastWorkLabel,
   markLabel,
+  overlapLabel,
   workLabel,
 } from "./words";
 
@@ -128,6 +129,27 @@ test("a stuck task says why instead, and nobody is invented", () => {
   expect(words({ person: sarah })).toBe("Sarah · merge conflict");
   expect(words({ person: null, agent: copilot })).toBe("Copilot · merge conflict");
   expect(words({})).toBe("merge conflict");
+});
+
+test("someone else on the same file ends the row, and what has no room is in the tooltip", () => {
+  const you = { login: "ClementGeyer", name: "You" };
+  const claude = { name: "Claude Code", model: null, effort: null };
+  const pushed = { count: 6, more: false };
+  const session = { person: you, agent: claude, since: before(660), pushed, overlapWith: "Sarah" };
+  const words = (line: Item) => [workLabel(line, NOW), overlapLabel(line), fullLine(line, NOW).split("\n")];
+  expect(words(item("coding", session))).toEqual([
+    "You · Claude Code · 6 commits",
+    "also edited by Sarah",
+    ["Issue", "You · Claude Code · 6 commits · also edited by Sarah", "pushed 11m ago"],
+  ]);
+  // A stuck line only says why it is stuck.
+  const stuck = { stuck: true, stuckReason: "merge conflict", person: sarah, overlapWith: "you" };
+  expect(words(item("review", stuck))).toEqual([
+    "Sarah · merge conflict",
+    null,
+    ["Issue", "Sarah · merge conflict", "also edited by you"],
+  ]);
+  expect(overlapLabel(item("review", { status: "In review" }))).toBeNull();
 });
 
 test("the tooltip has both rows in full, then what they leave out", () => {

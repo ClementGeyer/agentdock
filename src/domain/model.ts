@@ -80,7 +80,9 @@ export interface Item {
   person?: Person | null;
   /** Only on a direct-commit session: what was pushed so far. Its `since` is the latest commit. */
   pushed?: Pushed;
-  /** The name of someone else whose run touches the same file. Nothing sets or draws it yet. */
+  /** The paths it touches, for a pull request or a session. Absent when they are not known. */
+  files?: ReadonlySet<string>;
+  /** Someone else whose work under way touches one of the same files, as inside a sentence: "Sarah", "you". */
   overlapWith?: string | null;
 }
 

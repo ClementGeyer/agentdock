@@ -908,6 +908,17 @@ describe("the effort of the workflow", () => {
   });
 });
 
+test("an issue names the cloud agent that commented on it, unless it is in the queue or Claude is on it", () => {
+  const devin = { author: { login: "devin-ai-integration" }, body: "On it.", createdAt: ago(20) };
+  const on = (label: string, more: Partial<RepoData> = {}) =>
+    only({ openIssues: [issue(1, [label], { comments: { nodes: [devin] } })], ...more }).agent?.name;
+  expect(on("in-progress")).toBe("Devin");
+  expect(on("ready")).toBeUndefined();
+  expect(on("in-progress", { runs: [run(5, "Issue 1")] })).toBe("Claude Code");
+  // A pull request says by itself who made it.
+  expect(on("in-progress", { openPulls: [pull(2, [], { body: "Closes #1" })] })).toBeUndefined();
+});
+
 test("names no AI for queued work, or when nobody signed", () => {
   const done = run(1, "Issue 1", { status: "completed", conclusion: "success" });
   expect(only({ openIssues: [issue(1, ["ready"])], runs: [done] }).agent).toBeNull();

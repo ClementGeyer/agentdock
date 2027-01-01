@@ -59,6 +59,8 @@ pub struct GitHub {
     runs: Mutex<HashMap<String, (String, Value)>>,
     /// Jobs of the runs that are over, by run id. They do not change anymore, so GitHub is asked once.
     jobs: Mutex<HashMap<u64, Value>>,
+    /// The paths that a commit changed, by commit id. They never change, so GitHub is asked once.
+    files: Mutex<HashMap<String, Vec<String>>>,
 }
 
 impl GitHub {
@@ -74,6 +76,7 @@ impl GitHub {
             token: Mutex::default(),
             runs: Mutex::default(),
             jobs: Mutex::default(),
+            files: Mutex::default(),
         }
     }
 
@@ -145,6 +148,44 @@ impl GitHub {
         }
         Ok(jobs)
     }
+
+    /// The paths that a commit changed, from memory or else from `ask`, like `run_jobs`. An error is not kept.
+    async fn commit_files<A>(
+        &self,
+        repo: &str,
+        oid: &str,
+        ask: impl FnOnce(String) -> A,
+    ) -> Result<Vec<String>, Error>
+    where
+        A: Future<Output = Result<Value, Error>>,
+    {
+        if !is_repo_name(repo) || !is_commit_id(oid) {
+            return Err(Error::new(ErrorKind::Github, "Not a commit"));
+        }
+        if let Some(files) = self.files.lock().await.get(oid) {
+            return Ok(files.clone());
+        }
+        let commit = ask(format!("{API}/repos/{repo}/commits/{oid}")).await?;
+        let files =
+            changed_files(&commit).ok_or_else(|| Error::new(ErrorKind::Github, "No files in the answer"))?;
+        self.files.lock().await.insert(oid.to_string(), files.clone());
+        Ok(files)
+    }
+}
+
+/// A merge brings the work of others, which its author did not edit: it has no files of its own.
+fn changed_files(commit: &Value) -> Option<Vec<String>> {
+    let files = commit["files"].as_array()?;
+    if commit["parents"].as_array().is_some_and(|p| p.len() > 1) {
+        return Some(Vec::new());
+    }
+    let path = |file: &Value| file["filename"].as_str().map(String::from);
+    Some(files.iter().filter_map(path).collect())
+}
+
+/// A full id, SHA-1 or SHA-256. A short one or a branch name could change meaning later.
+fn is_commit_id(oid: &str) -> bool {
+    matches!(oid.len(), 40 | 64) && oid.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// A run that never started has no job at all, and is over too.
@@ -295,9 +336,71 @@ pub async fn github_run_jobs(github: State<'_, GitHub>, repo: String, run_id: u6
     github.run_jobs(&repo, run_id, ask).await
 }
 
+#[tauri::command]
+pub async fn github_commit_files(
+    github: State<'_, GitHub>,
+    repo: String,
+    oid: String,
+) -> Result<Vec<String>, Error> {
+    let github = github.inner();
+    let ask = |url: String| async move { Ok(github.send(|c| c.get(&url)).await?.json().await?) };
+    github.commit_files(&repo, &oid, ask).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Like `ask_jobs`, for the files of a commit.
+    fn ask_files(
+        github: &GitHub,
+        repo: &str,
+        oid: &str,
+        answer: Result<Value, Error>,
+    ) -> (Option<Vec<String>>, Option<String>) {
+        let mut asked = None;
+        let files = tauri::async_runtime::block_on(github.commit_files(repo, oid, |url| {
+            asked = Some(url);
+            async { answer }
+        }));
+        (files.ok(), asked)
+    }
+
+    #[test]
+    fn the_files_of_a_commit_are_asked_once_and_an_error_is_not_kept() {
+        let github = GitHub::new();
+        let oid = "a1".repeat(20);
+        let url = Some(format!("https://api.github.com/repos/o/r/commits/{oid}"));
+        let offline = || Err(Error::new(ErrorKind::Offline, "No network"));
+        assert_eq!(ask_files(&github, "o/r", &oid, offline()), (None, url.clone()));
+        assert_eq!(
+            ask_files(&github, "o/r", &oid, Ok(json!({}))),
+            (None, url.clone())
+        );
+        let answer =
+            json!({ "parents": [{}], "files": [{ "filename": "src/a.ts" }, { "filename": "b.md" }] });
+        let files = Some(vec!["src/a.ts".to_string(), "b.md".to_string()]);
+        assert_eq!(ask_files(&github, "o/r", &oid, Ok(answer)), (files.clone(), url));
+        assert_eq!(ask_files(&github, "o/r", &oid, offline()), (files, None));
+    }
+
+    #[test]
+    fn a_merge_commit_has_no_files_of_its_own() {
+        let merge = json!({ "parents": [{}, {}], "files": [{ "filename": "src/a.ts" }] });
+        assert_eq!(changed_files(&merge), Some(vec![]));
+    }
+
+    #[test]
+    fn the_files_of_a_bad_name_are_never_asked() {
+        let github = GitHub::new();
+        let oid = "a1".repeat(20);
+        let answer = || Ok(json!({ "files": [] }));
+        assert_eq!(ask_files(&github, "o/..", &oid, answer()), (None, None));
+        for bad in ["", "main", "a1b2c3d", "../../../user", &"g1".repeat(20)] {
+            assert_eq!(ask_files(&github, "o/r", bad, answer()), (None, None), "{bad}");
+        }
+        assert!(is_commit_id(&"a1".repeat(32)));
+    }
 
     /// Asks for the jobs of a run, with `answer` in place of GitHub. Also gives the address, when GitHub was asked.
     fn ask_jobs(

@@ -38,6 +38,7 @@ const REPO = `fragment Repo on Repository {
       mergeable
       mergeQueueEntry { enqueuer { ...Who } enqueuedAt }
       reviewRequests(first: 5) { nodes { requestedReviewer { ...Who } } }
+      files(first: 50) { nodes { path } }
       reviewThreads(first: 30) { nodes { isResolved isOutdated } }
       commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 30) { nodes {
         __typename

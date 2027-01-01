@@ -587,7 +587,7 @@ header > .icon:first-child {
   min-width: 0;
 }
 
-:is(.item-title, .row2) {
+:is(.item-title, .row2-work) {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -615,8 +615,19 @@ header > .icon:first-child {
 }
 
 .row2 {
+  display: flex;
+  min-width: 0;
   font-size: 12px;
   color: var(--muted);
+}
+
+/* Who else edits the same file is cut last. It starts with a space, which `pre` keeps. */
+.row2-overlap {
+  flex: none;
+  max-width: 60%;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .item-queued {

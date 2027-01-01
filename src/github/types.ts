@@ -27,6 +27,8 @@ export interface RawBranchCommit extends RawCommit {
   associatedPullRequests: {
     nodes: { state: RawPull["state"]; headRefName: string; isCrossRepository: boolean }[];
   } | null;
+  /** The paths it changed. Added by `fetchLive` to those of `sharedCommits`. Null when GitHub did not answer. */
+  files?: string[] | null;
 }
 
 export interface RawBranch {
@@ -99,6 +101,8 @@ export interface RawPull {
   reviewRequests?: { nodes: { requestedReviewer: Partial<RawActor> | null }[] } | null;
   /** Its own last commits, for who made them and the AI that signed them. */
   signatures?: { nodes: { commit: RawCommit }[] };
+  /** The first files it changes. Only asked while it is open. */
+  files?: { nodes: { path: string }[] } | null;
   /** They can be in another repo. */
   closingIssuesReferences: { nodes: { number: number; repository: { nameWithOwner: string } }[] } | null;
   reviewThreads?: { nodes: { isResolved: boolean; isOutdated: boolean }[] };

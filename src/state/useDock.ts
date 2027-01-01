@@ -6,7 +6,7 @@ import { asGitHubError, discover, fetchLive, type GitHubError, type RepoChoice }
 import { type Budget, dueRepos, nextDelay, type Watched } from "../github/schedule";
 import type { RepoData } from "../github/types";
 import { inApp } from "../platform";
-import { sampleData } from "./sample";
+import { SAMPLE_VIEWER, sampleData } from "./sample";
 import type { Settings } from "./settings";
 
 const DISCOVER_EVERY = 5 * 60_000;
@@ -53,7 +53,9 @@ export function useDock(settings: Settings) {
       const startedAt = Date.now();
       const tick = () => {
         const now = Date.now();
-        const projects = sortProjects(sampleData(now, startedAt).map((d) => buildProject(d, now)));
+        const projects = sortProjects(
+          sampleData(now, startedAt).map((d) => buildProject(d, now, SAMPLE_VIEWER)),
+        );
         setState((old) => ({ ...old, projects, syncedAt: now, error: null }));
         timer = setTimeout(tick, SAMPLE_EVERY);
       };

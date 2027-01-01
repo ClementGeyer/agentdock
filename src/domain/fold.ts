@@ -9,7 +9,8 @@ const JUST_PUSHED = 5 * 60_000;
 export const isJustDone = (item: Item, now: number) =>
   item.stage === "merged" && now - Date.parse(item.since) < JUST_DONE;
 
-const isActive = (item: Item) => item.stage !== "queued" && item.stage !== "merged";
+/** Under way, stuck or not. */
+export const isActive = (item: Item) => item.stage !== "queued" && item.stage !== "merged";
 
 export interface Folded {
   /** Always in full. */
