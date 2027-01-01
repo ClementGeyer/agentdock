@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import postcss from "postcss";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
@@ -6,6 +7,24 @@ import { PANEL_MAX_HEIGHT } from "./ui/measure";
 import { QueuedIcon, ReviewIcon } from "./ui/StatusIcons";
 
 const css = readFileSync("src/styles.css", "utf8");
+const root = postcss.parse(css);
+const normalize = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** Collects all declarations across top-level CSS rules (or @keyframes) matching selector, immune to formatting and split blocks. */
+function rule(selector: string): string | undefined {
+  const target = normalize(selector);
+  const decls: string[] = [];
+  root.each((node) => {
+    if (node.type === "rule" && normalize(node.selector) === target) {
+      node.walkDecls((d) => {
+        decls.push(`${d.prop}: ${normalize(d.value)};`);
+      });
+    } else if (node.type === "atrule" && normalize(`@${node.name} ${node.params}`) === target) {
+      decls.push(node.toString());
+    }
+  });
+  return decls.length ? decls.join("\n") : undefined;
+}
 const color = (token: string) => {
   const hex = new RegExp(`--${token}: #([0-9a-f]{6});`).exec(css)?.[1];
   if (!hex) throw new Error(`No color for --${token}`);
@@ -73,7 +92,6 @@ test("the outlines are bright silver", () => {
 });
 
 test("the working bars breathe without getting dim, and not when every task is stuck", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule("@keyframes breathe")).toContain("opacity: 0.8;");
   expect(rule("@keyframes wait")).toContain("opacity: 0.45;");
   expect(rule(".segment:not([data-still]) .status-breathe")).toContain("animation: breathe 800ms");
@@ -85,14 +103,12 @@ test("no rule changes the lines drawn in the marks, since CSS beats the attribut
 });
 
 test("a stuck task has the usual mark at 0.42, grey instead of amber while nothing is coded", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(".glyph-dim")).toContain("opacity: 0.42;");
   expect(rule('.item[data-stage="coding"] > .glyph-dim')).toContain("color: var(--faint);");
   expect(color("faint")).toBe("8a909c");
 });
 
 test("every line has the same two rows: the title shrinks, never where the work is", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(":is(.item-title, .row2-work)")).toMatch(
     /min-width: 0;\s+white-space: nowrap;\s+overflow: hidden;\s+text-overflow: ellipsis;/,
   );
@@ -107,7 +123,6 @@ test("nothing is red, and no line has a track", () => {
 });
 
 test("the band opens the page of its project without looking like a button", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(".band-open")).toMatch(/position: absolute;\s+inset: 0;/);
   expect(rule(".band-open")).not.toMatch(/background|border(-color)?:/);
   expect(css).not.toContain(".band-open:hover");
@@ -128,7 +143,6 @@ test("the closed bar is as wide as its content", () => {
 });
 
 test("the panel opens like a flyout: only opacity and transform move, in 150 ms, without a delay", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(css).toContain("--flyout: 150ms;");
   expect(css).toContain("--flyout-ease: cubic-bezier(0.2, 0, 0, 1);");
   // The last rule for the surface alone. The first one is shared with the capsule.
@@ -147,7 +161,6 @@ test("the panel opens like a flyout: only opacity and transform move, in 150 ms,
 });
 
 test("drawers slide open with their arrow, and are the only thing that animates the layout", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(".drawer")).toMatch(
     /display: grid;\s+grid-template-rows: 0fr;\s+overflow: hidden;\s+opacity: 0;/,
   );
@@ -165,7 +178,6 @@ test("drawers slide open with their arrow, and are the only thing that animates 
 });
 
 test("an asleep project has the outline and the band of a busy one", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(".project,\n.asleep-row")).toMatch(/border: 1px solid oklch\([^;]*var\(--hue\)\);/);
   expect(rule(".project-band")).toMatch(/background: oklch\([^;]*var\(--hue\)\);/);
   expect(rule(".project-name")).toMatch(/color: oklch\([^;]*var\(--hue\)\);/);
@@ -178,7 +190,6 @@ test("an asleep project has the outline and the band of a busy one", () => {
 });
 
 test("the band of an asleep project is its whole card, round at all four corners like it", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(".project,\n.asleep-row")).toContain("border-radius: 10px;");
   expect(rule(".project-band")).toContain("border-radius: 9px 9px 0 0;");
   expect(rule(".asleep-row .project-band")).toContain("border-radius: 9px;");
@@ -186,7 +197,6 @@ test("the band of an asleep project is its whole card, round at all four corners
 });
 
 test("on the band, only the name gets shorter, and the crayon keeps its place next to it while hidden", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   // A name that grows would push the crayon away from its words.
   expect(rule(".project-name")).toMatch(
     /flex: 0 1 auto;\s+min-width: 0;\s+overflow: hidden;\s+text-overflow: ellipsis;/,
@@ -198,7 +208,6 @@ test("on the band, only the name gets shorter, and the crayon keeps its place ne
 });
 
 test("the time ends the band, as far from its right edge as the name is from the left one", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule(".done-today")).toContain("margin-inline-start: auto;");
   const right = /padding-inline: \w+ (\w+);/.exec(rule(".done-today") ?? "")?.[1];
   const left = /padding: \w+ \w+ \w+ (\w+);/.exec(rule(".project-name") ?? "")?.[1];
@@ -207,7 +216,6 @@ test("the time ends the band, as far from its right edge as the name is from the
 });
 
 test("the time on the band can be read on every project color", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   const token = /color: var\(--(\w+)\);/.exec(rule(".done-today") ?? "")?.[1] ?? "";
   const [, lightness, chroma] =
     /background: oklch\(([\d.]+) calc\(([\d.]+) \* var\(--chroma, 1\)\) var\(--hue\)\);/.exec(
@@ -229,15 +237,14 @@ test("reduced motion stops every animation and transition, drawers and arrows in
 });
 
 test("the panel stops growing where the surface does, in any window, and its list scrolls", () => {
-  const limit = css.split("\n.surface,\n.panel {")[1]?.split("\n}")[0];
-  expect(limit).toContain(`max-height: calc(min(${PANEL_MAX_HEIGHT}px, 100vh - var(--gap)) - 2px);`);
-  const list = css.split("\n.scroll {")[1]?.split("\n}")[0];
-  expect(list).toContain("overflow-y: auto;");
-  expect(list).toContain("scrollbar-width: thin;");
+  expect(rule(".surface, .panel")).toContain(
+    `max-height: calc(min(${PANEL_MAX_HEIGHT}px, 100vh - var(--gap)) - 2px);`,
+  );
+  expect(rule(".scroll")).toContain("overflow-y: auto;");
+  expect(rule(".scroll")).toContain("scrollbar-width: thin;");
 });
 
 test("no page stretches the panel: settings end right under the version", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(css).not.toContain("locked");
   // Its only height is a limit, which it shares with the surface. The other rule is its own.
   const panel = [...css.matchAll(/^\.panel \{([^}]*)\}/gm)].map(([, body]) => body);
@@ -249,7 +256,6 @@ test("no page stretches the panel: settings end right under the version", () => 
 });
 
 test("the line of the commits by hand is sunken and quiet, and its time is never cut", () => {
-  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   const footer = rule(".quiet-footer");
   expect(footer).toContain("background: var(--sunken);");
   expect(footer).toContain("border-top: 1px solid var(--line-dim);");
@@ -263,6 +269,5 @@ test("the line of the commits by hand is sunken and quiet, and its time is never
 });
 
 test("the name of a branch never takes the place of the title", () => {
-  const rule = css.split("\n.item-right {")[1]?.split("\n}")[0];
-  expect(rule).toMatch(/max-width: 50%;[^}]*text-overflow: ellipsis;/);
+  expect(rule(".item-right")).toMatch(/max-width: 50%;[^}]*text-overflow: ellipsis;/);
 });
