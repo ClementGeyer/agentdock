@@ -57,7 +57,7 @@ describe("a direct-commit session", () => {
     const branches = [branch("main", [commit("a", 0, you, signed("x"))])];
     const state = (ms: number) => {
       const project = build(branches, NOW + ms);
-      return [project.items.length, isMoving(project), isIdle(project, NOW + ms)];
+      return [project.items.length, isMoving(project, NOW + ms), isIdle(project, NOW + ms)];
     };
     expect(state(0)).toEqual([1, true, false]);
     expect(state(SESSION_QUIET_MS - 1)).toEqual([1, true, false]);
@@ -167,8 +167,8 @@ describe("a direct-commit session", () => {
 });
 
 describe("what came by a pull request", () => {
-  const via = (baseRefName: string, headRefName: string, state: RawPull["state"] = "MERGED") => ({
-    associatedPullRequests: { nodes: [{ state, baseRefName, headRefName }] },
+  const via = (headRefName: string, state: RawPull["state"] = "MERGED", isCrossRepository = false) => ({
+    associatedPullRequests: { nodes: [{ state, headRefName, isCrossRepository }] },
   });
   const seen = (branches: RawBranch[]) => {
     const { items, handCommits } = build(branches);
@@ -177,18 +177,19 @@ describe("what came by a pull request", () => {
 
   test("is neither a session nor a push by hand, signed or not", () => {
     for (const message of [signed("x (#2)"), "x (#2)"]) {
-      expect(seen([branch("main", [commit("a", 1, you, message, via("main", "feature"))])])).toEqual([null]);
-      // The `main` of a fork.
-      expect(seen([branch("main", [commit("a", 1, you, message, via("main", "main"))])])).toEqual([null]);
-      // Merged into debug, then brought to main with it.
-      const squash = commit("a", 1, you, message, via("debug", "feature"));
-      expect(seen([branch("main", [squash]), branch("debug", [squash])])).toEqual([null]);
+      expect(seen([branch("main", [commit("a", 1, you, message, via("feature"))])])).toEqual([null]);
+      // Merged into debug, then brought to main with it. Also from the `main` of a fork, which is not the one here.
+      for (const from of [via("feature"), via("main", "MERGED", true)]) {
+        const merged = commit("a", 1, you, message, from);
+        expect(seen([branch("main", [merged])])).toEqual([null]);
+        expect(seen([branch("main", [merged]), branch("debug", [merged])])).toEqual([null]);
+      }
     }
   });
 
   test("is not what was pushed to a branch that a pull request then takes elsewhere", () => {
     for (const state of ["OPEN", "MERGED"] as const) {
-      const direct = commit("a", 1, you, signed("x"), via("main", "debug", state));
+      const direct = commit("a", 1, you, signed("x"), via("debug", state));
       const promoted = state === "MERGED" ? [direct] : [];
       expect(seen([branch("main", promoted), branch("debug", [direct])])).toEqual(["debug", null]);
     }

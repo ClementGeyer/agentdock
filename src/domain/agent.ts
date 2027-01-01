@@ -97,14 +97,20 @@ export function commitSession(message: string): string | null {
   return null;
 }
 
-/** The AI behind a pull request, or null for a person. The latest signed commit knows best, but never the effort. */
+/**
+ * The AI behind a pull request, or null for a person. A cloud agent opens its own, and others can then sign a commit on
+ * it, like the fixes of Copilot. For the local agent of a person, the latest signed commit knows best, and then the
+ * branch. The effort is never there.
+ */
 export function pullAgent(pull: RawPull): Agent | null {
+  const opener = toolByLogin(pull.author?.login);
   const signed = (pull.signatures?.nodes ?? [])
-    .map((n) => signedBy(n.commit.message))
+    .map((n) => commitAgent(n.commit))
     .filter((a) => a !== null)
+    .filter((a) => !opener || a.name === opener.name)
     .reverse();
   const known = signed.find((a) => a.model) ?? signed[0];
   if (known) return known;
-  const tool = toolByLogin(pull.author?.login) ?? agentBranch(pull.headRefName)?.tool;
+  const tool = opener ?? agentBranch(pull.headRefName)?.tool;
   return tool ? agentOf(tool) : null;
 }

@@ -1,7 +1,20 @@
 import { describe, expect, test } from "vitest";
 import type { RawJob, RawPull, RawRun, RepoData } from "../github/types";
 import { AGENT_TOOLS } from "./agents.config";
-import { ago, check, issue, job, NOW, pull, queuedRun, repo, run, step } from "./fixtures";
+import {
+  ago,
+  check,
+  commit,
+  branch as gitBranch,
+  issue,
+  job,
+  NOW,
+  pull,
+  queuedRun,
+  repo,
+  run,
+  step,
+} from "./fixtures";
 import { buildProject, failedRuns, linkedIssues, projectLabels, readProgress, sortProjects } from "./stage";
 
 const build = (more: Partial<RepoData>) => buildProject(repo(more), NOW);
@@ -12,6 +25,9 @@ const only = (more: Partial<RepoData>) => {
   return item;
 };
 const branch = { headRefName: "claude/issue-1-20261223-1100" };
+const references = (number: number, nameWithOwner = "o/app") => ({
+  nodes: [{ number, repository: { nameWithOwner } }],
+});
 
 describe("an issue without a pull request", () => {
   test("ready issues queue by number", () => {
@@ -595,6 +611,118 @@ describe("the noise of a repo", () => {
   });
 });
 
+describe("the five workflows", () => {
+  const you = { __typename: "User", login: "ClementGeyer", name: "Clément Geyer" };
+  const tom = { __typename: "User", login: "tomb", name: "Tom Berg" };
+  const CLAUDE = "x\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>";
+  const signatures = (message: string) => ({ nodes: [{ commit: { message, author: { user: tom } } }] });
+  /** "stage / ref / person / AI" of each line, then what was pushed by hand. */
+  const lines = (more: Partial<RepoData>) => {
+    const { items, handCommits } = buildProject(repo(more), NOW, "clementgeyer");
+    const line = items.map((i) => [i.stage, i.ref, i.person?.name, i.agent?.name].join(" / "));
+    return [...line, ...(handCommits ? [`${handCommits.person?.name} by hand`] : [])];
+  };
+
+  test("1. an issue given to an Actions agent, up to its pull request", () => {
+    const openIssues = [issue(1, ["in-progress"])];
+    const mine = run(5, "Issue 1", { triggering_actor: { login: "ClementGeyer", type: "User" } });
+    expect(lines({ openIssues, runs: [mine] })).toEqual(["coding / #1 / You / Claude Code"]);
+    const openPulls = [pull(2, [], { ...branch, author: { __typename: "User", login: "claude" } })];
+    const runs = [{ ...mine, status: "completed", conclusion: "success" }];
+    expect(lines({ openIssues, openPulls, runs })).toEqual(["review / PR #2 / You / Claude Code"]);
+  });
+
+  test("2. commits that a local agent pushes to a branch, and 5. those of a person", () => {
+    const commits = [commit("b", 5, you, CLAUDE), commit("a", 9, tom)];
+    expect(lines({ branches: [gitBranch("main", commits)] })).toEqual([
+      "coding / main / You / Claude Code",
+      "Tom by hand",
+    ]);
+  });
+
+  test("3. a pull request that a person opens with a local agent, told by its commits or its branch", () => {
+    for (const more of [{ signatures: signatures(CLAUDE) }, { headRefName: "claude/fix-login" }]) {
+      const opened = pull(2, [], { author: tom, ...more });
+      expect(lines({ openPulls: [opened] })).toEqual(["review / PR #2 / Tom / Claude Code"]);
+      const merged = { ...opened, state: "MERGED" as const, mergedAt: ago(5) };
+      expect(lines({ closedPulls: [merged] })).toEqual(["merged / PR #2 / Tom / Claude Code"]);
+    }
+  });
+
+  test.each(AGENT_TOOLS.flatMap((t) => t.appSlugs.map((slug) => [slug, t.name])))(
+    "4. a pull request that the cloud agent %s opens, whatever its branch",
+    (login, name) => {
+      const opened = pull(2, [], {
+        author: { __typename: "Bot", login },
+        assignees: { nodes: [tom] },
+        headRefName: "feat/x",
+      });
+      expect(lines({ openPulls: [opened] })).toEqual([`review / PR #2 / Tom / ${name}`]);
+    },
+  );
+
+  test("a pull request without any AI is still the line of who opened it", () => {
+    expect(lines({ openPulls: [pull(2, [], { author: tom })] })).toEqual(["review / PR #2 / Tom / "]);
+  });
+});
+
+describe("the merge queue", () => {
+  const sarah = { __typename: "User", login: "sarahc", name: "Sarah Chen" };
+  const tom = { __typename: "User", login: "tomb", name: "Tom Berg" };
+  const copilot = { __typename: "Bot", login: "copilot-swe-agent" };
+  const mergeQueueEntry = { enqueuer: tom, enqueuedAt: ago(3) };
+  const checks = run(5, "ci.yml", {
+    name: "CI",
+    head_branch: "gh-readonly-queue/main/pr-2-3f2a",
+    triggering_actor: { login: "tomb", type: "User" },
+  });
+
+  test("is where a pull request waits, and its tooltip says who put it there", () => {
+    const waiting = pull(2, [check("optional", "FAILURE")], { author: sarah, mergeQueueEntry });
+    expect(only({ openPulls: [waiting], runs: [checks] })).toMatchObject({
+      stage: "review",
+      status: "In merge queue",
+      detail: "queued by Tom",
+      since: ago(3),
+      stuck: false,
+      person: { name: "Sarah" },
+    });
+    const [item] = buildProject(repo({ openPulls: [waiting] }), NOW, "tomb").items;
+    expect(item?.detail).toBe("queued by you");
+  });
+
+  test("names the person of a cloud agent when nothing else does, until after the merge", () => {
+    const byBot = { author: copilot };
+    const merged = pull(2, [], { ...byBot, state: "MERGED", mergedAt: ago(1) });
+    for (const more of [
+      { openPulls: [pull(2, [], { ...byBot, mergeQueueEntry })] },
+      { closedPulls: [merged], runs: [checks] },
+    ]) {
+      // Its temporary branch never has a line.
+      expect(only(more)).toMatchObject({
+        ref: "PR #2",
+        person: { login: "tomb" },
+        agent: { name: "Copilot" },
+      });
+    }
+  });
+});
+
+test("a pull request from the main branch of a fork has nothing to do with the runs of main", () => {
+  const openPulls = [
+    pull(2, [], {
+      headRefName: "main",
+      headRepository: { nameWithOwner: "ann-o/app" },
+      author: { login: "ann-o" },
+    }),
+  ];
+  const waiting = queuedRun(5, "Deploy", 9, { name: "CI", event: "push", head_branch: "main" });
+  const line = { key: "o/app#2", repo: "o/app", ref: "PR #2", person: { login: "ann-o" } };
+  expect(only({ openPulls, runs: [waiting] })).toMatchObject({ ...line, status: "In review", stuck: false });
+  const own = { ...waiting, head_repository: { full_name: "ann-o/app" } };
+  expect(only({ openPulls, runs: [own] })).toMatchObject({ ...line, stuckReason: "waiting for runner" });
+});
+
 test("a pull request without an issue gets its own line", () => {
   const item = only({ openPulls: [pull(4, [], { title: "Promote debug to main", baseRefName: "main" })] });
   expect(item).toMatchObject({ number: 4, status: "In review", detail: "into main", ref: "PR #4" });
@@ -619,7 +747,7 @@ describe("an open issue whose pull request is merged", () => {
   test.each([
     ["its branch", branch],
     ["the words of its body", { headRefName: "feature", body: "Closes #1" }],
-    ["GitHub", { headRefName: "feature", closingIssuesReferences: { nodes: [{ number: 1 }] } }],
+    ["GitHub", { headRefName: "feature", closingIssuesReferences: references(1) }],
   ])("is one merged line before a workflow closes it, linked by %s", (_name, link) => {
     const signatures = { nodes: [{ commit: { message: "x\n\nCo-Authored-By: Claude Sonnet 5.5 <a@b>" } }] };
     const item = only({
@@ -844,6 +972,40 @@ describe("the person on a line", () => {
     });
   });
 
+  test("is who put the trigger label when a bot started the run, also once the issue is closed", () => {
+    const tom = { __typename: "User", login: "tomb", name: "Tom Berg" };
+    const labelEvents = {
+      nodes: [
+        { actor: sarah, createdAt: ago(9), label: { name: "ready" } },
+        { actor: tom, createdAt: ago(8), label: { name: "design" } },
+      ],
+    };
+    const runs = [by("github-actions[bot]")];
+    expect(personOf({ openIssues: [issue(1, ["in-progress"], { labelEvents })], runs })?.name).toBe("Sarah");
+    const closedIssues = [issue(1, [], { labelEvents, closedAt: ago(5) })];
+    const merged = pull(2, [], { ...branch, author: claude, state: "MERGED", mergedAt: ago(5) });
+    expect(personOf({ closedIssues, closedPulls: [merged] })?.name).toBe("Sarah");
+  });
+
+  test("is who opened a pull request from their own branch, even for an issue that someone else labelled", () => {
+    const tom = { __typename: "User", login: "tomb", name: "Tom Berg" };
+    const labelEvents = { nodes: [{ actor: sarah, createdAt: ago(9), label: { name: "ready" } }] };
+    const openIssues = [issue(1, ["in-progress"], { labelEvents })];
+    const given = run(5, "Issue 1", {
+      ...{ status: "completed", conclusion: "failure", created_at: ago(90) },
+      triggering_actor: { login: "sarahc", type: "User" },
+    });
+    const person = (more: Partial<RawPull>, runs: RawRun[] = []) =>
+      personOf({ openIssues, openPulls: [pull(2, [], { author: tom, body: "Closes #1", ...more })], runs })
+        ?.name;
+    for (const headRefName of ["fix-login", "claude/fix-login"]) {
+      expect(person({ headRefName }, [given]), headRefName).toBe("Tom");
+    }
+    // Claude worked on the issue, and Tom only clicked "Create PR".
+    expect(person(branch)).toBe("Sarah");
+    expect(person(branch, [given])).toBe("Sarah");
+  });
+
   test("is the author of a pull request by hand, and nobody when GitHub names nobody", () => {
     expect(personOf({ openPulls: [pull(3, [], { author: sarah })] })?.name).toBe("Sarah");
     expect(personOf({ openPulls: [pull(3, [], branch)] })).toBeNull();
@@ -855,16 +1017,23 @@ test("links issues from the branch, the body and GitHub", () => {
   const p = pull(9, [], {
     headRefName: "claude/issue-3-x",
     body: "Closes #4, fixes: #5. See #6.",
-    closingIssuesReferences: { nodes: [{ number: 7 }] },
+    closingIssuesReferences: references(7),
   });
-  expect(linkedIssues(p).sort()).toEqual([3, 4, 5, 7]);
+  expect(linkedIssues(p, "o/app").sort()).toEqual([3, 4, 5, 7]);
+  // An issue of another repo has the number of one here, and so does one that the branch of a fork names.
+  const elsewhere = { ...p, body: "", closingIssuesReferences: references(7, "o/tracker") };
+  expect(linkedIssues(elsewhere, "o/app")).toEqual([3]);
+  const fork = { headRepository: { nameWithOwner: "ann-o/app" } };
+  expect(linkedIssues({ ...elsewhere, ...fork }, "o/app")).toEqual([]);
+  expect(linkedIssues({ ...p, ...fork }, "o/app").sort()).toEqual([4, 5, 7]);
+  expect(linkedIssues({ ...elsewhere, ...fork, closingIssuesReferences: null }, "o/app")).toEqual([]);
 });
 
 describe("the branch of an AI agent", () => {
   const AGENTS = AGENT_TOOLS.flatMap((t) => t.branchPrefixes).map((prefix) => prefix.replace(/\/$/, ""));
   const OTHERS = ["feature/issue-3-x", "my-claude/issue-3-x", "claude-issue-3-x", "issue-3-x"];
   const linked = (headRefName: string, more: Partial<RawPull> = {}) =>
-    linkedIssues(pull(9, [], { headRefName, ...more }));
+    linkedIssues(pull(9, [], { headRefName, ...more }), "o/app");
   const draft = (headRefName: string) => {
     const { stage, status } = only({ openPulls: [pull(9, [], { headRefName, isDraft: true })] });
     return [stage, status];
@@ -876,7 +1045,7 @@ describe("the branch of an AI agent", () => {
       expect(linked(`${agent}/${rest}`), rest).toEqual([]);
     }
     // Without a number in the branch, the words of the pull request and GitHub still link.
-    const more = { body: "Closes #4", closingIssuesReferences: { nodes: [{ number: 7 }] } };
+    const more = { body: "Closes #4", closingIssuesReferences: references(7) };
     expect(linked(`${agent}/fix-x`, more).sort()).toEqual([4, 7]);
   });
 

@@ -1,5 +1,5 @@
-import type { RawActor, RawCommit, RawIssue, RawPull, RepoData } from "../github/types";
-import { accountKey, toolByLogin } from "./agent";
+import type { RawActor, RawCommit, RawIssue, RawPull, RawRun, RepoData } from "../github/types";
+import { accountKey, agentBranch, toolByLogin } from "./agent";
 import { AGENT_TOOLS, MERGE_QUEUE_PREFIX, NOISE_BOTS, TRIGGER_LABELS } from "./agents.config";
 import type { Person } from "./model";
 
@@ -17,14 +17,16 @@ export const isNoiseBot = (login: string | null | undefined) =>
 export const isMergeQueueBranch = (ref: string | null | undefined) =>
   (ref ?? "").replace(/^refs\/heads\//, "").startsWith(MERGE_QUEUE_PREFIX);
 
+/** Is a run on the branch of a pull request? A fork often has one with the name of a branch here, such as `main`. */
+export const isOnHead = (run: RawRun, pull: RawPull) =>
+  run.head_branch === pull.headRefName &&
+  run.head_repository?.full_name === pull.headRepository?.nameWithOwner;
+
 /** What is left of a repo without its maintenance bots and its merge queue. Nothing on screen says that it was there. */
 export function withoutNoise(data: RepoData): RepoData {
   const isNoisy = (pull: RawPull) => isNoiseBot(pull.author?.login) || isMergeQueueBranch(pull.headRefName);
   const byPerson = (issue: RawIssue) => !isNoiseBot(issue.author?.login);
-  // A rerun of their checks is triggered by someone else, so the branch tells too.
-  const branches = new Set(
-    [...data.openPulls, ...data.closedPulls].filter(isNoisy).map((p) => p.headRefName),
-  );
+  const noisy = [...data.openPulls, ...data.closedPulls].filter(isNoisy);
   return {
     ...data,
     openIssues: data.openIssues.filter(byPerson),
@@ -35,7 +37,8 @@ export function withoutNoise(data: RepoData): RepoData {
       (r) =>
         !isNoiseBot(r.triggering_actor?.login) &&
         !isMergeQueueBranch(r.head_branch) &&
-        !branches.has(r.head_branch ?? ""),
+        // A rerun of their checks is triggered by someone else, so the branch tells too.
+        !noisy.some((p) => isOnHead(r, p)),
     ),
     branches: data.branches.map((b) => ({
       ...b,
@@ -44,13 +47,14 @@ export function withoutNoise(data: RepoData): RepoData {
   };
 }
 
-function isPerson(actor: RawActor | null | undefined): actor is RawActor {
+function isPerson(actor: Partial<RawActor> | null | undefined): actor is RawActor {
   if (!actor?.login || actor.login.endsWith("[bot]")) return false;
   if (actor.__typename === "Bot" || actor.type === "Bot") return false;
   return !toolByLogin(actor.login) && !isNoiseBot(actor.login);
 }
 
-const personIn = (actors: (RawActor | null | undefined)[]) => actors.find(isPerson) ?? null;
+const personIn = (actors: (Partial<RawActor> | null | undefined)[]): RawActor | null =>
+  actors.find(isPerson) ?? null;
 const latestFirst = (commits: RawCommit[]) => [...commits].reverse();
 
 /** The person who wrote a commit, when GitHub links its email to their account. */
@@ -62,6 +66,27 @@ export const commitAuthor = (commit: RawCommit): RawActor | null => personIn([co
  */
 export const pullCommits = (pull: RawPull): RawCommit[] =>
   (pull.signatures?.nodes ?? []).map((n) => n.commit);
+
+/** The issue that the branch of a pull request names, like "claude/issue-12-x". In a fork, it is one of the fork. */
+export const branchIssue = (pull: RawPull, repo: string): number | null =>
+  pull.headRepository?.nameWithOwner === repo ? (agentBranch(pull.headRefName)?.issue ?? null) : null;
+
+/**
+ * A pull request that a person opened from a branch of their own, with a local agent or by hand. It is theirs, even when
+ * someone else gave its issue to an AI. The branch of an Actions agent is not: a person only clicked "Create PR".
+ */
+export const isOwnWork = (pull: RawPull, repo: string) =>
+  isPerson(pull.author) && branchIssue(pull, repo) === null;
+
+/**
+ * Who put a pull request in the merge queue. GitHub tells while it waits there, and then only by the runs on its
+ * temporary branch, "gh-readonly-queue/main/pr-12-3f2a". So it has to be asked before `withoutNoise`.
+ */
+export function queuedBy(pull: RawPull, runs: RawRun[]): RawActor | null {
+  const own = new RegExp(`/pr-${pull.number}-\\w+$`);
+  const queued = runs.filter((r) => isMergeQueueBranch(r.head_branch) && own.test(r.head_branch ?? ""));
+  return personIn([pull.mergeQueueEntry?.enqueuer, ...queued.map((r) => r.triggering_actor)]);
+}
 
 /** "Co-authored-by: Ann <12+ann@users.noreply.github.com>". GitHub made this address for an account. */
 const CO_AUTHOR = /^co-authored-by:[^<\n]*<(?:\d+\+)?([^\s@<>]+)@users\.noreply\.github\.com>/gim;
@@ -92,17 +117,19 @@ export interface LaunchSignals {
   triggeringActor?: RawActor | null;
   /** The labels and comments of the issue, in any order. */
   events?: IssueEvent[];
+  /** With who it is assigned to, and whose review it asks for: a cloud agent names who called it there. */
   pull?: RawPull;
-  /** Who the pull request is assigned to, and whose review it asks for: a cloud agent names who called it there. */
-  assignees?: RawActor[];
-  reviewers?: RawActor[];
   /** The commits of a branch, oldest first. Ignored with a `pull`, which has its own. */
   commits?: RawCommit[];
+  /** Who put the pull request in the merge queue. */
+  queuedBy?: RawActor | null;
 }
 
 /** Who launched the work. Bots never count, and the first answer wins. */
 export function launchedBy(signals: LaunchSignals): RawActor | null {
-  const { triggeringActor, events = [], pull, assignees = [], reviewers = [] } = signals;
+  const { triggeringActor, events = [], pull } = signals;
+  const assignees = pull?.assignees?.nodes ?? [];
+  const reviewers = (pull?.reviewRequests?.nodes ?? []).map((r) => r.requestedReviewer);
   const commits = latestFirst(pull ? pullCommits(pull) : (signals.commits ?? []));
   const calls = events
     .filter(callsAnAgent)
@@ -114,16 +141,20 @@ export function launchedBy(signals: LaunchSignals): RawActor | null {
     // Someone who opens a pull request did the work, whoever it is assigned to.
     personIn([pull?.author, ...assignees, ...reviewers]) ??
     personIn(commits.flatMap(coAuthors)) ??
-    personIn(commits.map(commitAuthor))
+    personIn(commits.map(commitAuthor)) ??
+    // Someone else may have launched it, but they wanted it.
+    personIn([signals.queuedBy])
   );
 }
 
 /** The names of the accounts seen in a repo. Actions and trailers only give the login. */
 export function knownNames(data: RepoData): Map<string, string> {
   const pulls = [...data.openPulls, ...data.closedPulls];
+  const issues = [...data.openIssues, ...data.closedIssues];
   const actors = [
-    ...data.openIssues.flatMap((i) => i.comments?.nodes ?? []).map((c) => c.author),
-    ...pulls.map((p) => p.author),
+    ...issues.flatMap((i) => i.comments?.nodes ?? []).map((c) => c.author),
+    ...issues.flatMap((i) => i.labelEvents?.nodes ?? []).map((e) => e.actor),
+    ...pulls.flatMap((p) => [p.author, p.mergeQueueEntry?.enqueuer, ...(p.assignees?.nodes ?? [])]),
     ...[...pulls.flatMap(pullCommits), ...data.branches.flatMap((b) => b.commits)].map((c) => c.author?.user),
   ];
   return new Map(actors.flatMap((a) => (a?.name ? [[accountKey(a.login), a.name]] : [])));

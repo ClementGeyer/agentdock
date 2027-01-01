@@ -94,6 +94,17 @@ test("a commit names its AI by its signature, else by its account, and its sessi
   ]);
 });
 
+test.each([
+  ["Codex", "Codex (GPT-6) <199175422+chatgpt-codex-connector[bot]@users.noreply.github.com>"],
+  ["Copilot", "copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>"],
+  ["Cursor", "Cursor <cursoragent@cursor.com>"],
+  ["Devin", "Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>"],
+  ["Jules", "google-labs-jules[bot] <1+google-labs-jules[bot]@users.noreply.github.com>"],
+  ["Grok", "Grok Build <cursoragent@cursor.com>"],
+])("%s is told by the signature that it leaves on GitHub", (name, signature) => {
+  expect(of(`x\n\nCo-authored-by: ${signature}`)?.name).toBe(name);
+});
+
 test("the commit signature names the AI and its model", () => {
   const message =
     "feat: x\n\nCo-authored-by: Clément GEYER <c@x.y>\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
@@ -119,8 +130,36 @@ test("without a signature, the account or the branch tells", () => {
   expect(pullAgent(pull(1, [], { headRefName: "claude/issue-1-x" }))?.name).toBe("Claude Code");
 });
 
+describe("a pull request that several AI tools worked on", () => {
+  const commits = (...list: [login: string, message: string][]) => ({
+    nodes: list.map(([login, message]) => ({ commit: { message, author: { user: { login } } } })),
+  });
+  const by = (name: string) => `x\n\nCo-authored-by: ${name} <a@b>`;
+  const agentOn = (login: string, signatures: ReturnType<typeof commits>, headRefName = "feature") =>
+    pullAgent(pull(1, [], { author: { login }, signatures, headRefName }));
+
+  test("is of the cloud agent that opened it, whoever signed a commit later", () => {
+    const fixed = commits(["Claude", by("Claude Opus 5.6")], ["sarahc", by("Copilot Autofix powered by AI")]);
+    const claude = { name: "Claude Code", model: "Opus 5.6", effort: null };
+    expect(agentOn("anthropic-code-agent", fixed)).toEqual(claude);
+    expect(agentOn("google-labs-jules", fixed)?.name).toBe("Jules");
+    expect(agentOn("cursor", commits(["sarahc", "by hand"]))?.name).toBe("Cursor");
+  });
+
+  test("is of the last one that committed, when a person opened it", () => {
+    const signed = commits(["sarahc", by("Codex")], ["sarahc", by("Cursor")], ["sarahc", "by hand"]);
+    expect(agentOn("sarahc", signed)?.name).toBe("Cursor");
+    expect(agentOn("sarahc", signed, "claude/fix-x")?.name).toBe("Cursor");
+    // The account of an AI does not have to sign.
+    expect(agentOn("sarahc", commits(["cursoragent", "x"], ["sarahc", "by hand"]))?.name).toBe("Cursor");
+  });
+});
+
 test("a person is not an AI", () => {
-  expect(of("fix typo\n\nCo-authored-by: Claudette Martin <c@x.y>")).toBeNull();
+  for (const name of ["Claudette Martin", "Devin Park", "Jules Roy"]) {
+    expect(of(`fix typo\n\nCo-authored-by: ${name} <c@x.y>`), name).toBeNull();
+  }
+  expect(toolByLogin("grok")).toBeUndefined();
   expect(pullAgent(pull(1, [], { author: { login: "ClementGeyer" }, headRefName: "patch-3" }))).toBeNull();
 });
 

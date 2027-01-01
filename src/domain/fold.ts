@@ -2,6 +2,8 @@ import type { Item, Project } from "./model";
 
 const JUST_DONE = 30 * 60_000;
 const DONE_SHOWN = 3;
+/** After a merge, the queue often starts the next task within minutes. */
+const JUST_PUSHED = 5 * 60_000;
 
 /** Finished work stays readable for half an hour before it leaves the panel. */
 export const isJustDone = (item: Item, now: number) =>
@@ -26,8 +28,10 @@ export function fold(project: Project, now: number): Folded {
   };
 }
 
-/** Something is being coded or reviewed, and is not stuck: worth a quick refresh. */
-export const isMoving = (project: Project) => project.items.some((i) => isActive(i) && !i.stuck);
+/** Something is being coded or reviewed, and is not stuck, or was just pushed: worth a quick refresh. */
+export const isMoving = (project: Project, now: number) =>
+  project.items.some((i) => isActive(i) && !i.stuck) ||
+  (project.pushedAt !== null && now - Date.parse(project.pushedAt) < JUST_PUSHED);
 
 /** Nothing active, queued or just finished: one row is enough. */
 export const isIdle = (project: Project, now: number) =>

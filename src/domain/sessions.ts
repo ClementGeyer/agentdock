@@ -30,10 +30,13 @@ interface DirectCommit extends RawBranchCommit {
 
 const time = (commit: RawBranchCommit) => Date.parse(commit.committedDate);
 
-/** A merged pull request of the branch itself, like `debug` into `main`, only takes elsewhere what was pushed there. */
+/**
+ * A merged pull request of the branch itself, like `debug` into `main`, only takes elsewhere what was pushed there. The
+ * `main` of a fork is another branch.
+ */
 const cameByPull = (commit: RawBranchCommit, branch: string) =>
   (commit.associatedPullRequests?.nodes ?? []).some(
-    (p) => p.state === "MERGED" && (p.baseRefName === branch || p.headRefName !== branch),
+    (p) => p.state === "MERGED" && (p.isCrossRepository || p.headRefName !== branch),
   );
 
 /** What people and their AI pushed without a pull request, newest first. The other bots are left out. */

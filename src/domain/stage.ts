@@ -1,6 +1,15 @@
 import type { RawActor, RawCheck, RawIssue, RawPull, RawRun, RawStep, RepoData } from "../github/types";
-import { agentBranch, isClaude, isCodingWorkflow, pullAgent, workflowAgent } from "./agent";
-import { knownNames, launchedBy, toPerson, withoutNoise } from "./attribution";
+import { isClaude, isCodingWorkflow, pullAgent, workflowAgent } from "./agent";
+import {
+  branchIssue,
+  isOnHead,
+  isOwnWork,
+  knownNames,
+  launchedBy,
+  queuedBy,
+  toPerson,
+  withoutNoise,
+} from "./attribution";
 import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
 import { handCommits, sessionItems } from "./sessions";
@@ -15,7 +24,7 @@ const STUCK_NO_PROGRESS_MS = 2 * HOUR;
 const STUCK_DRAFT_MS = 3 * DAY;
 const STAGE_ORDER: Stage[] = ["coding", "review", "queued", "merged", "backlog"];
 
-const hasLabel = (issue: RawIssue, name: string) => issue.labels.nodes.some((l) => l.name === name);
+const hasLabel = (issue: RawIssue, name: string) => (issue.labels?.nodes ?? []).some((l) => l.name === name);
 const isRecent = (at: string | null, now: number) => at !== null && now - Date.parse(at) < DAY;
 
 /** Claude's coding workflow, not its review or auto-merge ones. Skipped runs are comments that did not call Claude. */
@@ -36,10 +45,11 @@ export function failedRuns(data: RepoData): RawRun[] {
   return [...new Set(last)].filter(isFailed);
 }
 
-/** Issues a pull request belongs to. GitHub only links them when the PR targets the default branch. */
-export function linkedIssues(pull: RawPull): number[] {
-  const numbers = new Set(pull.closingIssuesReferences.nodes.map((n) => n.number));
-  const named = agentBranch(pull.headRefName)?.issue;
+/** The issues of its `repo` that a pull request closes. GitHub only links them when it targets the default branch. */
+export function linkedIssues(pull: RawPull, repo: string): number[] {
+  const references = pull.closingIssuesReferences?.nodes ?? [];
+  const numbers = new Set(references.filter((n) => n.repository.nameWithOwner === repo).map((n) => n.number));
+  const named = branchIssue(pull, repo);
   if (named) numbers.add(named);
   for (const match of pull.body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi)) {
     numbers.add(Number(match[1]));
@@ -120,7 +130,13 @@ function staleReason(stage: Stage, pull: RawPull | undefined, movedAt: number, n
 
 const names = (checks: Check[]) => checks.map((c) => c.name).join(", ");
 
-function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): State {
+/** `queuer` is who put it in the merge queue, when GitHub names someone. */
+function pullState(
+  pull: RawPull,
+  checks: Check[],
+  run: RawRun | undefined,
+  queuer: string | undefined,
+): State {
   const at = (stage: Stage, status: string, detail: string | null = null, since = pull.updatedAt): State => ({
     stage,
     status,
@@ -131,6 +147,11 @@ function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): Sta
     return at("coding", "Fixing the PR", null, run.run_started_at ?? run.created_at);
   }
   if (pull.isDraft) return at("review", "Draft");
+  // GitHub only takes it there once it can be merged, so a check that failed is not one that it waits for.
+  if (pull.mergeQueueEntry) {
+    const detail = queuer ? `queued by ${queuer}` : null;
+    return at("review", "In merge queue", detail, pull.mergeQueueEntry.enqueuedAt);
+  }
   const failed = checks.filter((c) => c.state === "failed");
   if (failed.length > 0) {
     // A line cuts a long list, and with it the word that matters. Its tooltip has all the names.
@@ -238,8 +259,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
   const runsOf = (pull: RawPull | undefined, issue?: RawIssue) => {
     // Runs started by a comment carry the title of the issue or pull request, not its number.
     const onIssue = (r: RawRun) => r.display_title === issue?.title;
-    const onPull = (r: RawRun) =>
-      pull !== undefined && (r.display_title === pull.title || r.head_branch === pull.headRefName);
+    const onPull = (r: RawRun) => pull !== undefined && (r.display_title === pull.title || isOnHead(r, pull));
     const onTask = (r: RawRun) => onPull(r) || onIssue(r);
     const issueRun = codingRuns.find(onIssue);
     const working = codingRuns.find((r) => onTask(r) && r.status === "in_progress");
@@ -259,20 +279,26 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
 
   const names = knownNames(data);
   const named = (actor: RawActor | null) => toPerson(actor, viewer, names);
-  /** Who launched a task: with its live run, or else with the last one on the issue. */
+  const queuer = (pull: RawPull) => queuedBy(pull, fetched.runs);
+  const stateOf = (pull: RawPull, run: RawRun | undefined) =>
+    pullState(pull, checksOf(pull), run, named(queuer(pull))?.name.replace(/^You$/, "you"));
+  /** Who launched a task: with its live run, or else with what last happened on the issue. */
   const personOn = (pull: RawPull | undefined, issue?: RawIssue) => {
     const { live, issueRun } = runsOf(pull, issue);
-    const triggeringActor = (live ?? issueRun)?.triggering_actor;
-    const events = (issue?.comments?.nodes ?? []).map(({ author, ...comment }) => ({
-      actor: author,
-      ...comment,
-    }));
-    return named(launchedBy({ triggeringActor, events, pull }));
+    const source = pull && isOwnWork(pull, data.repo) ? undefined : issue;
+    const triggeringActor = (live ?? (source && issueRun))?.triggering_actor;
+    const events = [
+      ...(source?.labelEvents?.nodes ?? []).map((e) => ({ ...e, label: e.label.name })),
+      ...(source?.comments?.nodes ?? []).map(({ author, ...comment }) => ({ actor: author, ...comment })),
+    ];
+    return named(launchedBy({ triggeringActor, events, pull, queuedBy: pull && queuer(pull) }));
   };
 
   const claimed = new Set<number>();
   const linkedTo = (issue: RawIssue, pulls: RawPull[]) =>
-    pulls.filter((p) => linkedIssues(p).includes(issue.number)).sort((a, b) => b.number - a.number);
+    pulls
+      .filter((p) => linkedIssues(p, data.repo).includes(issue.number))
+      .sort((a, b) => b.number - a.number);
   const pullFor = (issue: RawIssue, pulls: RawPull[]) => {
     const linked = linkedTo(issue, pulls);
     for (const p of linked) claimed.add(p.number);
@@ -330,7 +356,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
       continue;
     }
     const running = stuck ? undefined : live;
-    let usual = pull ? pullState(pull, checksOf(pull), running) : issueState(issue, lastRun);
+    let usual = pull ? stateOf(pull, running) : issueState(issue, lastRun);
     const blocked = hasLabel(issue, "blocked") && !live;
     if (blocked) {
       usual = {
@@ -373,7 +399,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     if (pull.state === "OPEN") {
       const { live, stuck } = runsOf(pull);
       const running = stuck ? undefined : live;
-      const usual = pullState(pull, checksOf(pull), running);
+      const usual = stateOf(pull, running);
       const state = stuck && !usual.stuckReason ? waitingState(stuck, pull) : usual;
       items.push({
         ...base(pull, pull),

@@ -25,7 +25,7 @@ export interface RawBranchCommit extends RawCommit {
   committedDate: string;
   /** Merged ones on any branch, or open ones that have it. */
   associatedPullRequests: {
-    nodes: { state: RawPull["state"]; baseRefName: string; headRefName: string }[];
+    nodes: { state: RawPull["state"]; headRefName: string; isCrossRepository: boolean }[];
   } | null;
 }
 
@@ -45,6 +45,13 @@ export interface RawComment {
   updatedAt?: string;
 }
 
+/** A label that was added to an issue. */
+export interface RawLabelEvent {
+  actor: RawActor | null;
+  createdAt: string;
+  label: { name: string };
+}
+
 export interface RawIssue {
   number: number;
   title: string;
@@ -53,7 +60,9 @@ export interface RawIssue {
   createdAt: string;
   updatedAt: string;
   closedAt: string | null;
-  labels: { nodes: { name: string }[] };
+  /** Only asked for open issues, like the comments. */
+  labels?: { nodes: { name: string }[] } | null;
+  labelEvents?: { nodes: RawLabelEvent[] };
   comments?: { nodes: RawComment[] };
 }
 
@@ -78,12 +87,20 @@ export interface RawPull {
   updatedAt: string;
   mergedAt: string | null;
   headRefName: string;
+  /** Where its branch is: this repo or a fork. Null once the fork is deleted. */
+  headRepository: { nameWithOwner: string } | null;
   baseRefName: string;
   body: string;
   mergeable?: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  /** Only while it waits in the merge queue. */
+  mergeQueueEntry?: { enqueuer: RawActor | null; enqueuedAt: string } | null;
+  assignees?: { nodes: RawActor[] };
+  /** Those that still wait for an answer. A team has no login. */
+  reviewRequests?: { nodes: { requestedReviewer: Partial<RawActor> | null }[] } | null;
   /** Its own last commits, for who made them and the AI that signed them. */
   signatures?: { nodes: { commit: RawCommit }[] };
-  closingIssuesReferences: { nodes: { number: number }[] };
+  /** They can be in another repo. */
+  closingIssuesReferences: { nodes: { number: number; repository: { nameWithOwner: string } }[] } | null;
   reviewThreads?: { nodes: { isResolved: boolean; isOutdated: boolean }[] };
   commits?: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: RawCheck[] } } | null } }[] };
 }
@@ -110,6 +127,8 @@ export interface RawRun {
   name: string;
   display_title: string;
   head_branch: string | null;
+  /** Where that branch is, like the `headRepository` of a pull request. */
+  head_repository: { full_name: string } | null;
   /** What started it, e.g. "issue_comment" or "schedule". */
   event: string;
   /** Who started it, or its last rerun. */

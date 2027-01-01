@@ -1,11 +1,26 @@
 import { expect, test } from "vitest";
-import { commitsQuery, liveQuery } from "./queries";
-import { nextDelay } from "./schedule";
+import { commitsQuery, liveQuery, requestsFor } from "./queries";
 
-const NOW = Date.parse("2026-12-23T12:00:00Z");
-const inMinutes = (m: number) => new Date(NOW + m * 60_000).toISOString();
-const delay = (o: Partial<Parameters<typeof nextDelay>[0]>) =>
-  nextDelay({ active: true, failures: 0, rate: null, now: NOW, ...o });
+test("a request reads two repos at most, and each one is asked once", () => {
+  const repos = ["o/a", "o/b", "o/c", "o/d", "o/e"];
+  expect(requestsFor(repos)).toEqual([["o/a", "o/b"], ["o/c", "o/d"], ["o/e"]]);
+  expect(requestsFor(["o/a"])).toEqual([["o/a"]]);
+  expect(requestsFor([])).toEqual([]);
+});
+
+test("asks what tells who launched an AI, and where the branch of a pull request is", () => {
+  const { query } = liveQuery(["o/app"]);
+  const line = query.slice(query.indexOf("fragment PullLine"));
+  // Open or merged: the person of a line must not change with the merge.
+  expect(line).toContain("assignees(first: 5) { nodes { ...Who } }");
+  expect(line).toContain("headRepository { nameWithOwner }");
+  expect(line).toContain(
+    "closingIssuesReferences(first: 5) { nodes { number repository { nameWithOwner } } }",
+  );
+  expect(query).toContain("... on LabeledEvent { actor { ...Who } createdAt label { name } }");
+  expect(query).toContain("reviewRequests(first: 5) { nodes { requestedReviewer { ...Who } } }");
+  expect(query).toContain("mergeQueueEntry { enqueuer { ...Who } enqueuedAt }");
+});
 
 test("repo names travel as variables", () => {
   const { query, variables } = liveQuery(["o/app", "o/site"]);
@@ -39,25 +54,11 @@ test("commits are read apart from the rest, with the names of the repos and bran
   expect(query.trimStart().startsWith("query")).toBe(true);
   expect(query).toContain("oid url message committedDate");
   expect(query).toContain("author { email user { login name } }");
-  expect(query).toContain("associatedPullRequests(first: 5) { nodes { state baseRefName headRefName } }");
+  expect(query).toContain(
+    "associatedPullRequests(first: 5) { nodes { state headRefName isCrossRepository } }",
+  );
   // GitHub itself, after a merge on the web.
   expect(query).not.toContain("committer");
   expect(liveQuery(["o/app"]).query).toContain("defaultBranchRef { name }");
   expect(liveQuery(["o/app"]).query).not.toContain("history(");
-});
-
-test("refreshes faster while something is running", () => {
-  expect(delay({ active: true })).toBe(10_000);
-  expect(delay({ active: false })).toBe(30_000);
-});
-
-test("backs off after failures, up to five minutes", () => {
-  expect([1, 2, 3, 20].map((failures) => delay({ failures }))).toEqual([10_000, 20_000, 40_000, 300_000]);
-});
-
-test("slows down to keep part of the rate limit for other tools", () => {
-  const rate = (remaining: number) => ({ cost: 5, remaining, resetAt: inMinutes(60) });
-  expect(delay({ rate: rate(4900) })).toBe(10_000);
-  expect(delay({ rate: rate(1500) })).toBe(36_000);
-  expect(delay({ rate: rate(900) })).toBe(300_000);
 });

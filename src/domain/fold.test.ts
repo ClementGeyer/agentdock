@@ -35,7 +35,7 @@ test("a project is idle once its last finished task folds", () => {
 });
 
 test("a project moves while something is coded or reviewed, not when all of it is stuck, queued or finished", () => {
-  const moving = (more: Parameters<typeof repo>[0]) => isMoving(buildProject(repo(more), NOW));
+  const moving = (more: Parameters<typeof repo>[0]) => isMoving(buildProject(repo(more), NOW), NOW);
   expect(moving({ openIssues: [issue(1, ["in-progress"])] })).toBe(true);
   expect(moving({ openPulls: [pull(1)] })).toBe(true);
   const stuck = {
@@ -45,4 +45,11 @@ test("a project moves while something is coded or reviewed, not when all of it i
   expect(moving(stuck)).toBe(false);
   expect(moving({ ...stuck, openPulls: [...stuck.openPulls, pull(3)] })).toBe(true);
   expect(moving({ openIssues: [issue(1, ["ready"])], closedIssues: [done(5, 3)] })).toBe(false);
+  // The next task often starts after a push, such as a merge.
+  expect([0, 4.9, 5, 60].map((minutes) => moving({ ...stuck, pushedAt: ago(minutes) }))).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
 });

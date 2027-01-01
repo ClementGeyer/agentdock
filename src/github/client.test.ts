@@ -1,17 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { commit, issue, job, pull, repo, run, step } from "../domain/fixtures";
+import { check, commit, issue, job, NOW, pull, repo, run, step } from "../domain/fixtures";
+import { buildProject } from "../domain/stage";
 import { discover, fetchLive } from "./client";
 import type { RawRun } from "./types";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
+const RESET = "2026-12-23T13:00:00Z";
+const rate = (cost: number, remaining: number) => ({ cost, remaining, resetAt: RESET });
+const nodes = <T>(list: T[]) => ({ nodes: list });
 const JOBS = [job("failure", [step("Run Claude Code", "failure")])];
 const failed = run(5, "Issue 1", { status: "completed", conclusion: "failure" });
 
 /** Plays Rust, for a repo with one issue in progress. */
 function answer(runs: RawRun[], jobs: () => Promise<unknown> = async () => JOBS) {
-  const nodes = <T>(list: T[]) => ({ nodes: list });
   const { url } = repo();
   const live = { url, workflow: null, closedIssues: nodes([]), openPulls: nodes([]), closedPulls: nodes([]) };
   const r0 = { ...live, openIssues: nodes([issue(1, ["in-progress"])]) };
@@ -60,7 +63,6 @@ test("the refresh goes on without the jobs when GitHub refuses them", async () =
 });
 
 describe("the commits of the branches", () => {
-  const nodes = <T>(list: T[]) => ({ nodes: list });
   const { url } = repo();
   const merged = pull(2, [], { state: "MERGED", mergedAt: "2026-12-23T11:00:00Z", baseRefName: "debug" });
   const live = {
@@ -71,7 +73,6 @@ describe("the commits of the branches", () => {
     openPulls: nodes([]),
     closedPulls: nodes([merged]),
   };
-  const rate = (cost: number, remaining: number) => ({ cost, remaining, resetAt: "2026-12-23T13:00:00Z" });
   const ref = (name: string, hasNextPage: boolean) => ({
     ref: { name, target: { history: { pageInfo: { hasNextPage }, ...nodes([commit(name, 1, null)]) } } },
   });
@@ -101,16 +102,93 @@ describe("the commits of the branches", () => {
       ],
       [],
     ]);
-    expect(answer.rate).toEqual(rate(9, 3999));
+    expect(answer.budget).toEqual({ remaining: 3999, resetAt: RESET, perRepo: 4.5 });
+    expect([answer.failed, answer.error]).toEqual([[], null]);
   });
 
   test("can be missing without hiding the rest, like a branch that was deleted", async () => {
     play(() => Promise.reject({ kind: "github", message: "GitHub answered 502 Bad Gateway" }));
     const failed = await fetchLive(["o/app"]);
     expect(failed.data[0]).toMatchObject({ closedPulls: [merged], branches: [] });
-    expect(failed.rate).toEqual(rate(8, 4000));
+    expect(failed).toMatchObject({ failed: [], error: null, budget: { remaining: 4000, perRepo: 8 } });
     play(async () => ({ rateLimit: rate(1, 3999), b0: ref("main", false), b1: { ref: null } }));
     const deleted = await fetchLive(["o/app"]);
     expect(deleted.data[0]?.branches.map((b) => b.name)).toEqual(["main"]);
+  });
+});
+
+describe("many repos", () => {
+  const empty = {
+    url: "https://github.com/o/x",
+    workflow: null,
+    defaultBranchRef: null,
+    ...{ openIssues: nodes([]), closedIssues: nodes([]), openPulls: nodes([]), closedPulls: nodes([]) },
+  };
+  const tooHeavy = { kind: "github", message: "Resource limits for this query exceeded" };
+  /** Plays Rust, and gives the repos of each live request to `reply`. */
+  const play = (reply: (repos: string[]) => object) =>
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command !== "github_query") return [];
+      const { o0, n0, o1, n1 } = (args as { variables: Record<string, string> }).variables;
+      return reply([`${o0}/${n0}`, ...(o1 ? [`${o1}/${n1}`] : [])]);
+    });
+
+  test("are read in several requests, whose points add up", async () => {
+    let remaining = 4000;
+    play((repos) => {
+      remaining -= 4;
+      return { rateLimit: rate(2 * repos.length, remaining), r0: empty, r1: repos[1] ? empty : undefined };
+    });
+    const repos = ["o/a", "o/b", "o/c", "o/d", "o/e"];
+    const live = await fetchLive(repos);
+    expect(live.data.map((d) => d.repo)).toEqual(repos);
+    expect(live).toMatchObject({ failed: [], error: null });
+    expect(live.budget).toEqual({ remaining: 3988, resetAt: RESET, perRepo: 2 });
+  });
+
+  test("do not all fail with the request of one of them", async () => {
+    play((repos) => {
+      if (repos.includes("o/c")) throw tooHeavy;
+      return { rateLimit: rate(4, 4000), r0: empty, r1: empty };
+    });
+    const live = await fetchLive(["o/a", "o/b", "o/c", "o/d"]);
+    expect(live.data.map((d) => d.repo)).toEqual(["o/a", "o/b"]);
+    expect(live).toMatchObject({ failed: ["o/c", "o/d"], error: tooHeavy, budget: { perRepo: 2 } });
+  });
+
+  test("that all fail say why, and nothing about the limit", async () => {
+    play(() => {
+      throw tooHeavy;
+    });
+    expect(await fetchLive(["o/a"])).toEqual({ data: [], failed: ["o/a"], error: tooHeavy, budget: null });
+    expect(await fetchLive([])).toEqual({ data: [], failed: [], error: null, budget: null });
+  });
+
+  test("one that the account cannot see is left out, and has not failed", async () => {
+    play(() => ({ rateLimit: rate(1, 4000), r0: null, r1: empty }));
+    const live = await fetchLive(["o/gone", "o/b"]);
+    expect(live.data.map((d) => d.repo)).toEqual(["o/b"]);
+    expect(live.failed).toEqual([]);
+  });
+
+  test("a private one shows its pull requests when the token may not read the checks", async () => {
+    // GitHub answers null for each check, to a fine-grained token.
+    const hidden = (...checks: unknown[]) => ({
+      commits: nodes([{ commit: { statusCheckRollup: { contexts: nodes(checks) } } }]),
+    });
+    const openPulls = nodes([
+      { ...pull(1), ...hidden(null, null) },
+      { ...pull(2), ...hidden(null, check("ci", "FAILURE")) },
+      { ...pull(3), commits: nodes([null]), signatures: nodes([null]), closingIssuesReferences: null },
+      null,
+    ]);
+    play(() => ({ rateLimit: rate(2, 4000), r0: { ...empty, openPulls } }));
+    const { data } = await fetchLive(["o/private"]);
+    const items = data.flatMap((d) => buildProject(d, NOW).items);
+    expect(Object.fromEntries(items.map((i) => [i.number, i.status]))).toEqual({
+      1: "In review",
+      2: "Checks failed",
+      3: "In review",
+    });
   });
 });

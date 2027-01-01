@@ -2,16 +2,20 @@ import { describe, expect, test } from "vitest";
 import type { RawActor, RawCommit } from "../github/types";
 import { AGENT_TOOLS, NOISE_BOTS } from "./agents.config";
 import {
+  branchIssue,
   commitAuthor,
   type IssueEvent,
   isMergeQueueBranch,
   isNoiseBot,
+  isOnHead,
   knownNames,
   launchedBy,
   pullCommits,
+  queuedBy,
   toPerson,
+  withoutNoise,
 } from "./attribution";
-import { ago, branch, commit as branchCommit, issue, pull, repo } from "./fixtures";
+import { ago, branch, commit as branchCommit, issue, pull, repo, run } from "./fixtures";
 
 const user = (login: string, name: string | null = null): RawActor => ({ __typename: "User", login, name });
 const sarah = user("sarahc", "Sarah Chen");
@@ -48,7 +52,7 @@ describe("the author of a commit", () => {
   });
 
   test("is not an AI nor another bot", () => {
-    for (const login of ["claude", "Copilot", "cursoragent", "renovate", "github-actions[bot]"]) {
+    for (const login of ["claude", "Copilot", "Codex", "cursoragent", "renovate", "github-actions[bot]"]) {
       expect(commitAuthor(commit(user(login))), login).toBeNull();
     }
   });
@@ -88,18 +92,21 @@ describe("who launched it", () => {
     "Co-authored-by: Copilot <198982749+Copilot@users.noreply.github.com>",
     "Co-authored-by: Ann Otter <12+ann-o@users.noreply.github.com>",
   );
+  const nodes = <T>(...list: T[]) => ({ nodes: list });
+  const reviewBy = (...actors: Partial<RawActor>[]) =>
+    nodes(...actors.map((requestedReviewer) => ({ requestedReviewer })));
   const cloud = pull(2, [], { author: copilot, signatures: list(commit(lee, coAuthored)) });
 
   test("takes the first of the five answers that GitHub has", () => {
     const all = {
       triggeringActor: sarah,
       events: [label(tom, "ready", 9)],
-      pull: cloud,
-      assignees: [kim],
+      pull: { ...cloud, assignees: nodes(kim) },
+      queuedBy: ann,
     };
     expect(launchedBy(all)).toEqual(sarah);
     expect(launchedBy({ ...all, triggeringActor: null })).toEqual(tom);
-    expect(launchedBy({ pull: cloud, assignees: [kim] })).toEqual(kim);
+    expect(launchedBy({ ...all, triggeringActor: null, events: [] })).toEqual(kim);
     expect(launchedBy({ pull: cloud })).toEqual({ login: "ann-o" });
     expect(launchedBy({ pull: { ...cloud, signatures: list(commit(lee)) } })).toEqual(lee);
     expect(launchedBy({ pull: { ...cloud, signatures: list() } })).toBeNull();
@@ -147,10 +154,20 @@ describe("who launched it", () => {
   });
 
   test("3. a person who opens a pull request comes before its assignee, an AI does not", () => {
-    const by = (author: RawActor) => pull(2, [], { author });
-    expect(launchedBy({ pull: by(sarah), assignees: [tom], reviewers: [ann] })).toEqual(sarah);
-    expect(launchedBy({ pull: by(copilot), assignees: [copilot, tom], reviewers: [ann] })).toEqual(tom);
-    expect(launchedBy({ pull: by(copilot), reviewers: [ann] })).toEqual(ann);
+    const by = (author: RawActor, ...assignees: RawActor[]) =>
+      launchedBy({
+        pull: pull(2, [], { author, assignees: nodes(...assignees), reviewRequests: reviewBy(ann) }),
+      });
+    expect(by(sarah, tom)).toEqual(sarah);
+    expect(by(copilot, copilot, tom)).toEqual(tom);
+    expect(by(copilot)).toEqual(ann);
+  });
+
+  test("3. a review asked of a team or of a bot names nobody", () => {
+    const reviewer: RawActor = { __typename: "Bot", login: "copilot-pull-request-reviewer" };
+    const reviewRequests = reviewBy({ __typename: "Team" }, {}, reviewer);
+    expect(launchedBy({ pull: pull(2, [], { author: copilot, reviewRequests }) })).toBeNull();
+    expect(launchedBy({ pull: pull(2, [], { author: copilot, reviewRequests: null }) })).toBeNull();
   });
 
   test("4. a co-author only counts with the address that GitHub made for the account", () => {
@@ -168,6 +185,70 @@ describe("who launched it", () => {
     const commits = [commit(claude, trailer("old")), commit(claude, trailer("new")), commit(claude)];
     expect(launchedBy({ commits })).toEqual({ login: "new" });
     expect(launchedBy({ commits: [commit(sarah), commit(tom), commit(claude)] })).toEqual(tom);
+  });
+});
+
+describe("the merge queue", () => {
+  const entry = (enqueuer: RawActor | null) => ({ mergeQueueEntry: { enqueuer, enqueuedAt: ago(3) } });
+  const checks = (number: number, login: string, base = "main") =>
+    run(number, "ci.yml", {
+      event: "merge_group",
+      head_branch: `gh-readonly-queue/${base}/pr-${number}-3f2a9c`,
+      triggering_actor: { login, type: login.endsWith("[bot]") ? "Bot" : "User" },
+    });
+
+  test("names who put a pull request in it, while it waits and once it is merged", () => {
+    expect(queuedBy(pull(12, [], entry(sarah)), [])).toEqual(sarah);
+    for (const base of ["main", "release/1.x"]) {
+      expect(queuedBy(pull(12), [checks(12, "tomb", base)])?.login, base).toBe("tomb");
+    }
+  });
+
+  test("does not mix up two pull requests, nor take a bot or another branch for someone", () => {
+    expect(queuedBy(pull(12), [checks(112, "tomb"), checks(1, "tomb"), checks(2, "tomb")])).toBeNull();
+    expect(queuedBy(pull(12), [run(12, "PR 12", { head_branch: "fix/pr-12-3f2a" })])).toBeNull();
+    const bot: RawActor = { __typename: "Bot", login: "ci-app" };
+    expect(queuedBy(pull(12, [], entry(bot)), [checks(12, "ci-app[bot]")])).toBeNull();
+    expect(queuedBy(pull(12, [], entry(bot)), [checks(12, "sarahc")])?.login).toBe("sarahc");
+  });
+
+  test("only tells who launched it when nothing else does", () => {
+    const byBot = pull(12, [], { author: copilot });
+    expect(launchedBy({ pull: byBot, queuedBy: tom })).toEqual(tom);
+    const signatures = list(commit(sarah));
+    expect(launchedBy({ pull: { ...byBot, signatures }, queuedBy: tom })).toEqual(sarah);
+  });
+});
+
+describe("a pull request from a fork", () => {
+  const fork = { nameWithOwner: "ann-o/app" };
+  const main = { headRefName: "main", headRepository: fork };
+
+  test("is not on the branch of the same name here, nor in another fork", () => {
+    const onMain = (full_name: string | null) =>
+      run(1, "ci", { head_branch: "main", head_repository: full_name === null ? null : { full_name } });
+    const names = ["ann-o/app", "o/app", "kim/app", null];
+    expect(names.map((name) => isOnHead(onMain(name), pull(2, [], main)))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  test("names an issue of the fork with its branch", () => {
+    const named = { headRefName: "claude/issue-3-x" };
+    expect(branchIssue(pull(2, [], named), "o/app")).toBe(3);
+    for (const headRepository of [fork, null]) {
+      expect(branchIssue(pull(2, [], { ...named, headRepository }), "o/app")).toBeNull();
+    }
+  });
+
+  test("by a maintenance bot does not hide the runs of the same branch here", () => {
+    const bump = pull(2, [], { ...main, author: { __typename: "Bot", login: "renovate" } });
+    const here = run(1, "ci", { head_branch: "main" });
+    const there = run(2, "ci", { head_branch: "main", head_repository: { full_name: "ann-o/app" } });
+    expect(withoutNoise(repo({ openPulls: [bump], runs: [here, there] })).runs).toEqual([here]);
   });
 });
 
@@ -196,7 +277,14 @@ describe("the name on screen", () => {
         openIssues: [
           issue(1, [], { comments: { nodes: [{ author: sarah, body: "Hi", createdAt: ago(5) }] } }),
         ],
-        openPulls: [pull(2, [], { author: tom })],
+        closedIssues: [
+          issue(4, [], {
+            labelEvents: {
+              nodes: [{ actor: user("max", "Max Roy"), createdAt: ago(9), label: { name: "ready" } }],
+            },
+          }),
+        ],
+        openPulls: [pull(2, [], { author: tom, assignees: { nodes: [user("zoe", "Zoe Fox")] } })],
         closedPulls: [pull(3, [], { signatures: list(commit(ann), commit(null), commit(user("kim"))) })],
         branches: [
           branch("main", [branchCommit("a", 1, user("lee", "Lee Park")), branchCommit("b", 2, null)]),
@@ -204,8 +292,8 @@ describe("the name on screen", () => {
       }),
     );
     const shown = (login: string) => toPerson({ login }, null, names)?.name;
-    const logins = ["SarahC", "tomb", "ann-o", "lee", "kim"];
-    expect(logins.map(shown)).toEqual(["Sarah", "Tom", "Ann", "Lee", "kim"]);
+    const logins = ["SarahC", "tomb", "ann-o", "lee", "kim", "max", "zoe"];
+    expect(logins.map(shown)).toEqual(["Sarah", "Tom", "Ann", "Lee", "kim", "Max", "Zoe"]);
   });
 });
 
