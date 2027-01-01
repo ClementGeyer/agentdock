@@ -91,6 +91,7 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
   - The paths of a pull request are its first 50, `files(first: 50)` of the live query. Those of a session are the ones of all its commits, 300 at most for each. A merge commit has none: it brings the work of others.
   - Two people means two accounts. When GitHub names nobody on one side, there is no overlap. With several others, the line names the first one in the order of the lines.
   - A pull request of a branch where everybody pushes, like `debug` into `main`, never counts: it has the files of everyone (`pullFiles`).
+  - A pull request that closes two issues is on two lines, which can name two people. It never overlaps with itself (`isSamePull`).
   - Any shared path counts, a lockfile too. In a repo where every pull request bumps the version, two people with open ones always overlap.
   - A stuck line only says why it is stuck, and its tooltip has the overlap. On the line of a session, the overlap takes the place of "pushed 11m ago", which goes to the tooltip.
 - **Stuck runs**: failed runs, runner waits (`STUCK_QUEUED_MS`), merge conflicts, **no progress for 2 hours** (`STUCK_NO_PROGRESS_MS = 2 * 60 * 60_000`), and **draft PRs older than 3 days** (`STUCK_DRAFT_MS = 3 * 24 * 60 * 60_000`) stay in their normal stage with a dimmed glyph (`.glyph-dim`) and a plain muted reason on line 2 (e.g. `merge conflict`, `no progress for 2h`, `draft for 6 days`). There is no separate red "attention" / "Needs you" section or red header counter.

@@ -18,6 +18,9 @@ export function pullFiles(pull: RawPull, data: RepoData): string[] {
 const areTwoPeople = ({ person: a }: Item, { person: b }: Item) =>
   Boolean(a && b && accountKey(a.login) !== accountKey(b.login));
 
+/** A pull request that closes two issues is on both of their lines. Two sessions have none, which is not the same one. */
+const isSamePull = ({ pull: a }: Item, { pull: b }: Item) => Boolean(a && b && a.number === b.number);
+
 const shareFile = ({ files: a }: Item, { files: b }: Item) =>
   a !== undefined && b !== undefined && [...a].some((path) => b.has(path));
 
@@ -34,7 +37,7 @@ export function withOverlaps(items: Item[]): Item[] {
   const active = items.filter(isActive);
   return items.map((item) => {
     if (!isActive(item)) return item;
-    const other = active.find((o) => areTwoPeople(item, o) && shareFile(item, o));
+    const other = active.find((o) => !isSamePull(item, o) && areTwoPeople(item, o) && shareFile(item, o));
     return other?.person ? { ...item, overlapWith: nameInside(other.person) } : item;
   });
 }

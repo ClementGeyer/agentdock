@@ -70,6 +70,23 @@ describe("there is no overlap", () => {
     });
   });
 
+  test("between two issues that the same pull request closes", () => {
+    const readyBy = (actor: RawActor) => ({
+      labelEvents: { nodes: [{ actor, createdAt: ago(40), label: { name: "ready" } }] },
+    });
+    const openIssues = [issue(1, [], readyBy(sarah)), issue(2, [], readyBy(tom))];
+    const head = { headRefName: "claude/issue-1-2", body: "Closes #1\nCloses #2" };
+    const shared = by(10, { login: "claude" }, ["a"], head);
+    const lines = (...openPulls: RawPull[]) =>
+      build({ openIssues, openPulls })
+        .items.filter((i) => i.ref === "PR #10")
+        .map((i) => `${i.number} ${i.person?.name} ${i.overlapWith ?? null}`)
+        .sort();
+    expect(lines(shared)).toEqual(["1 Sarah null", "2 Tom null"]);
+    // Another pull request still counts on both.
+    expect(lines(shared, by(11, you, ["a"]))).toEqual(["1 Sarah you", "2 Tom you"]);
+  });
+
   test("with a pull request of a shared branch, which has the files of everyone", () => {
     const release = (more: Partial<RawPull> = {}) => by(2, tom, ["a"], { headRefName: "main", ...more });
     none(by(1, sarah, ["a"]), release());
