@@ -118,7 +118,7 @@ Open: a panel 396 px wide with its outline and 18 px round at all four corners, 
   - **Quiet human commits footer (`.quiet-footer`)**: when a person pushed hand commits without an AI trailer, one sunken single-line footer at the bottom of the repo block: `You pushed 2 commits to main` on the left and `18m ago` in monospace on the right.
   - **Bot noise hidden**: Dependabot, Renovate, and merge-queue (`gh-readonly-queue/*`) activity are hidden completely, with no "hidden" count or footer line.
 - **Expanded repo view**: opens calmly by clicking the repo header band area (outside the repo name and crayon) or its subtle muted chevron — never a bordered button. Clicking the repo name itself always opens the repository on GitHub. Header has Back (`<`), the repo name (clicking it opens GitHub), `DEV` badge (in dev build), and Pin. Directly below the header sits a quiet metadata line (`.repo-meta-line`) with the active run count on the left (`5 active runs`) and the last push time in monospace on the right (`pushed 11m ago`), followed by one `.project` block containing all of that repo's uniform 2-line run rows.
-- **Asleep repos (`.asleep`)**: `N asleep` heading, then one compact single-row card (`.asleep-row`) per asleep repo, styled like the active project header: tinted project-colored header bar background, project-colored name, and a subtle rounded card border. Each card shows the crescent, the name, and the crayon right after it on hover or keyboard focus, with no "Asleep" text on the right and no colored dot. Flush right sits the relative time since the last real work (`1d ago`, `2d ago`, or `No agent runs yet`). Nothing sits under an asleep card.
+- "3 asleep" and its arrow toggle a three-column grid of compact 31 px tall tinted bands with 4 px gaps, open by default. Show the 11 px project name above the 9 px last work time, or a dash for no runs. The 8 px crayon appears at the bottom right on hover or keyboard focus. Keep the crescent in the header only.
 
 The name of a project is the name of its repo alone. When two followed repos of different owners share it, both show `owner/repo`, busy or asleep, and on their own page.
 
@@ -160,8 +160,8 @@ Feedback, which only opens from Settings, is one short form: the category (Bug, 
 - `StateCount`: a state icon and its number, on the bar and at the top of the panel
 - `Glyph`: the 14 px mark in front of a run (commit glyph, coding dot, dotted review ring, green check, plus `.glyph-dim` for stuck runs)
 - `ProjectSection`: a project block in the unified list. Its name band stays in sight while its runs scroll, followed by uniform 2-line run rows and an optional `.quiet-footer` for hand commits
-- `ItemLine`: the uniform 2-line run row (title + ref on line 1, `Person · AI tool · what's happening` on line 2) and `DoneToday` (relative time on the right of each repo band)
-- `.asleep-row`: a compact single-row tinted project-colored card (no colored dot) for an asleep repo, with the relative time since the last real work or "No agent runs yet" on the right
+- `ItemLine`: the uniform 2-line run row (title + ref on line 1, `Person · AI tool · what's happening` on line 2) and `DoneToday` (relative time on the right of each active repo band)
+- `.asleep-row` centers the name and relative time in a tinted tile. The name opens GitHub and the crayon opens project settings.
 - `ProjectView`: the expanded repo view (header with Back + repo name + Pin, `.repo-meta-line` with active run count and last push time, full list of runs) and per-project settings behind the crayon
 - `PositionRow`: the miniature screen of the settings, where a click on a corner puts the bar there
 - `GrokBuildRow`: the API key of Grok Build in the settings

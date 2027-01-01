@@ -177,7 +177,14 @@ test("drawers slide open with their arrow, and are the only thing that animates 
   expect(css.match(/transition[^;]*grid-template/g)).toHaveLength(1);
 });
 
-test("an asleep project has the outline and the band of a busy one", () => {
+test("asleep projects share three columns and each has the outline and the band of a busy one", () => {
+  expect(rule(".asleep .drawer-inner")).toContain("grid-template-columns: repeat(3, minmax(0, 1fr));");
+  expect(rule(".asleep .drawer-inner")).toContain("gap: 4px;");
+  expect(rule(".asleep-row .crayon")).toContain("bottom: 0;");
+  expect(rule(".asleep-row .crayon svg")).toContain("width: 8px;");
+  expect(rule(".asleep-row .project-name")).toContain("font-size: 11px;");
+  expect(rule(".asleep-row .done-today")).toContain("font-size: 9px;");
+
   expect(rule(".project,\n.asleep-row")).toMatch(/border: 1px solid oklch\([^;]*var\(--hue\)\);/);
   expect(rule(".project-band")).toMatch(/background: oklch\([^;]*var\(--hue\)\);/);
   expect(rule(".project-name")).toMatch(/color: oklch\([^;]*var\(--hue\)\);/);

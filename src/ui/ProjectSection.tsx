@@ -21,7 +21,7 @@ interface Props {
 
 /** The tasks behind a counter. They are always there, so that the drawer can slide both ways, but the keyboard and
     screen readers only reach them when it is open. */
-function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
+export function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div className="drawer" data-open={open || undefined} inert={!open || undefined}>
       <div className="drawer-inner">{children}</div>
