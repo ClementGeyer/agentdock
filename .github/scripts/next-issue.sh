@@ -113,9 +113,9 @@ follow_up() {
     GATE=$(gh pr view "$pr" --json labels,mergeable,statusCheckRollup)
     GATE_FAILED=$(jq -r '[.statusCheckRollup[] | {name: (.name // .context), result: (.conclusion // .state)}
       | select(.name != "auto-merge" and (.result | IN("SUCCESS", "NEUTRAL", "SKIPPED") | not))] | length' <<<"$GATE")
-    GATE_OK=$(jq -r '[.labels[].name] | (index("samwise-approved") != null) and (index("qa-passed") != null)' <<<"$GATE")
+    GATE_OK=$(jq -r '[.labels[].name] | (index("sam-approve") != null) and (index("qa-passed") != null)' <<<"$GATE")
     if [ "$GATE_FAILED" = 0 ] && [ "$GATE_OK" != "true" ] && [ "$(jq -r .mergeable <<<"$GATE")" != CONFLICTING ]; then
-      echo "#$n: PR #$pr is green and waiting for the review/QA gates (samwise-approved, qa-passed)."
+      echo "#$n: PR #$pr is green and waiting for the review/QA gates (sam-approve, qa-passed)."
       return 0
     fi
     if [ "$run" = none ] && [ "$minutes" -lt 5 ]; then return 0; fi
