@@ -51,7 +51,7 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
 
 ### Honest limits
 
-- Unpushed local work is invisible: agentdock only reads GitHub.
+- Unpushed local work is invisible to the GitHub detection: it only reads GitHub. The planned live sources below see local Claude and Codex sessions, and Grok Build cloud agents, before they push.
 - Commits pushed without an AI trailer (`Co-Authored-By`, `Claude-Session`, etc.) look human.
 - GitHub does not tell when a commit was pushed. "pushed 4m ago" is the date of the commit (`committedDate`), so commits made more than an hour before their push show nothing.
 
@@ -124,6 +124,23 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
 - `src/ui/words.ts` writes the two rows: `workLabel` is the second one, `overlapLabel` its end, and `fullLine` the tooltip. They are two elements, so that a row that is too long cuts the work before the name of the other person. The first row ends with `Item.ref`, which `stage.ts` sets.
 - `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
 - `src/state/useDock.ts` runs the refresh loop, at the pace of `schedule.ts`. `src/state/sample.ts` replaces GitHub with sample solo and team repos, those of the approved mockups, in a browser only: the installed app never shows it. Its "You" is `SAMPLE_VIEWER`. The issue of `agentdock` goes through every stage in 80 seconds, and the rest stays still.
+
+## Live agents before push (planned)
+
+Not built yet. This section is the contract for the live-agents issue; update it in the same PR as the code.
+
+- **Scope**: monitoring only. The app reads, and never controls, stops, resumes or messages an agent. Local files are opened read-only and never written, moved, locked or deleted.
+- **Privacy**: only metadata leaves the reader: status, repo, branch, last activity and title. Transcript content (prompts, replies, file contents, command output) never leaves the Rust reader, except a session title, which is cut short; nothing of it is logged or sent over the network. Tokens and keys are redacted from any error.
+- **Sources**:
+  - **Claude Code and the Claude desktop Code tab** (desktop local sessions share the CLI's files): `~/.claude/sessions/` holds small files for each running session, removed when the session exits; `~/.claude/projects/<project>/<session>.jsonl` holds the transcript, whose `cwd`, `gitBranch`, `sessionId` and `timestamp` fields map a session to a repo. On Windows the folder is `%USERPROFILE%\.claude`; `CLAUDE_CONFIG_DIR` moves it. `claude agents --json` is the documented way to list sessions, but it starts a process, so files come first.
+  - **Codex CLI and desktop**: `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<id>.jsonl` (or `.jsonl.zst`), `CODEX_HOME` defaulting to `~/.codex` (`%USERPROFILE%\.codex` on Windows). The first line is `session_meta` with `cwd`, `originator`, `source` and optional `git` (`branch`, `repository_url`); later `event_msg` lines carry `task_started`, `task_complete` and `turn_aborted`. Titles are in `$CODEX_HOME/session_index.jsonl` (`id`, `thread_name`).
+  - **Grok Build cloud agents**: `GET https://api.cursor.com/v1/agents` lists agents (`id`, `name`, `status` `ACTIVE`/`IDLE`/`ARCHIVED`, `url`, `updatedAt`, `latestRunId`); `GET /v1/agents/{id}` adds `repos`; `GET /v1/agents/{id}/runs/{latestRunId}` gives the run status and pushed branches. Auth is a user API key, Basic or Bearer. The legacy `GET /v0/agents` returns repo, branch, status and URL in one call but is deprecated.
+- **Repo mapping**: a local session's `cwd` is matched to a followed repo through the `origin` remote of the git checkout (read `.git/config`, or the main checkout for a worktree). A session outside every followed repo is not shown.
+- **State**: a session is **live/working (pre-push)** while it is running and recently active, **idle** when its last turn finished, and gone when its process exits or it stays quiet past the idle window. Thresholds are pure functions, tested without files.
+- **Merge with GitHub**: once the agent pushes, its commits, session (`Claude-Session` trailer) or pull request appear through the GitHub detection. The live run and that GitHub run become one line, matched by repo and branch, and by session id when both have it.
+- **Network**: no new network calls except the Grok Build API, made from Rust. The API key is entered in Settings, stored in the OS keychain, kept in Rust, and never sent to the page, logged or written to disk in plain text. The GitHub token itself still comes from `gh auth token` and stays in memory.
+- **Platforms**: every path is built per system (Windows and macOS), in a function that takes the system so it can be tested anywhere. The readers are narrow Rust commands; the page gets no file-system permission.
+- **Refresh**: local readers poll the files on their own short timer, apart from the GitHub schedule. The Grok Build list is read at most every 30 s (`GET /v1/agents` allows 200 a minute), and backs off on `429`.
 
 ## Updates
 

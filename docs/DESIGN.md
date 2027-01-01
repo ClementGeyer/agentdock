@@ -6,6 +6,10 @@
 
 A precise, calm instrument, not a dashboard. Quiet when nothing happens; the only movement on screen means real activity. A deep-black dock with a silver outline, dark graphite blocks inside, hairline borders, no gradients on text, no cards inside cards: the project is the only block. Monitoring only: no action buttons, no tabs, no "waiting on you" section, and no red waiting counter.
 
+## Live agents before push (planned)
+
+Agents seen before they push (local Claude and Codex sessions, Grok Build cloud agents) join the same unified list, in the same uniform 2-line row, inside their repo's block. They add a **live/working (pre-push)** state, and can be idle or stale. How that state looks (mark, words, source, idle and stale) is not decided yet and waits for Max's design intent. Until then, nothing new is drawn: no new color, badge, animation or section.
+
 ## Colors & fonts
 
 Geist for text, Geist Mono for numbers and references. Color is reserved for state:

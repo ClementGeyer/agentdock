@@ -2,7 +2,7 @@
 
 A small dock for Windows and macOS that shows, live, what your AI team is doing on GitHub.
 
-A small bar floats at the bottom right of the screen, or in the corner chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads GitHub. The one thing it can write is the feedback you choose to send from Settings.
+A small bar floats at the bottom right of the screen, or in the corner chosen in Settings. Move the pointer onto it to see every issue on its way from queued to merged, with what Claude is doing right now. Click a line to open it on GitHub. The app only reads GitHub, and, once live agents ship, the session files of Claude and Codex on this computer and your Grok Build cloud agents. The one thing it can write is the feedback you choose to send from Settings.
 
 ## Install
 
@@ -119,6 +119,7 @@ When it starts, then every 6 hours at most, the app checks [GitHub Releases](htt
 - **Where the token comes from:** the app uses the GitHub CLI login already on your computer. It reads its token by running `gh auth token`.
 - **Where it stays:** in the Rust side of the app, in memory. It is never sent to the page, logged or written to disk.
 - **What the app does with it:** it only reads GitHub. The one exception is the feedback form: when you press Submit, GitHub CLI creates the issue with your login.
+- **Live agents (planned):** to show agents before they push, the app will read the session files of Claude Code / Claude desktop and Codex on this computer, read-only, and list your Grok Build cloud agents with an API key you enter, kept in the OS keychain (Windows Credential Manager, macOS Keychain). It reads only metadata (status, repo, branch, last activity, title) and never sends transcript content anywhere.
 - **No server, no analytics.**
 - **What the token can do:** whatever your `gh` login can do. If you want less, sign `gh` in with a [fine-grained token](https://github.com/settings/personal-access-tokens) limited to reading the repos you follow: Actions, Commit statuses, Contents, Issues and Pull requests, all read-only. GitHub does not let these tokens read check results on private repos, and the app does not handle that yet: it can show an error instead of your projects.
 
