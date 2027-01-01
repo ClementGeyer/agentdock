@@ -123,18 +123,18 @@ test("the queue has its own icon in the header, only when there is nothing else 
 test("asleep projects take one small card each, under the busy ones", () => {
   const html = body(draw([BUSY, ...ASLEEP]));
   expect(html.indexOf('class="project"')).toBeLessThan(html.indexOf('class="asleep"'));
-  expect(html).toContain("<h2>3 asleep</h2>");
+  expect(html).toContain('class="counter" aria-expanded="true">3 asleep');
   const rows = html.split('class="asleep-row"').slice(1);
   expect(rows).toHaveLength(3);
   rows.forEach((row, i) => {
     const name = ASLEEP[i]?.repo.slice(2);
     // The band of a busy project, which has the color of the project.
-    expect(row).toMatch(/^[^>]*><div class="project-band"><svg/);
-    const parts = [svg(AsleepIcon, 14), `class="project-name">${name}<`, `"Customize ${name}"`];
+    expect(row).toMatch(/^[^>]*><div class="project-band"><button/);
+    const parts = [`title="${name}"`, `>${name}<`, `"Customize ${name}"`];
     const places = parts.map((part) => row.indexOf(part));
     expect(places.every((p) => p > 0)).toBe(true);
     expect(places).toEqual([...places].sort((a, b) => a - b));
-    // The crescent says it: no word on the right of the name.
+    expect(row).not.toContain(svg(AsleepIcon, 14));
     expect(row).not.toMatch(/asleep-tag|>Asleep</);
   });
   expect(html).toContain('class="asleep-row" data-color="teal"');
@@ -161,23 +161,46 @@ test("an asleep project says when it was last worked on, however long ago, but n
   const page = document.createElement("div");
   page.innerHTML = html;
   const cards = [...page.querySelectorAll(".asleep-row")];
-  expect(cards.map((card) => card.querySelector(".done-today")?.textContent)).toEqual([
+  expect(cards.map((card) => card.querySelector(".done-today")?.getAttribute("title"))).toEqual([
     "3h ago",
     "2d ago",
     "No agent runs yet",
     "12m ago",
   ]);
+  expect(cards[0]?.querySelector(".done-today")?.textContent).toBe("3h ago");
+  expect(cards[2]?.querySelector(".done-today .sr-only")?.textContent).toBe("No agent runs yet");
   expect(html).not.toContain("done today");
   for (const card of cards) {
     // The band is the whole card: nothing under it.
     expect([...card.children].map((part) => part.className)).toEqual(["project-band"]);
     // The crayon is right after the name, and the time is at the end, with nothing to open.
     const parts = [...(card.firstElementChild?.children ?? [])];
-    expect(parts[0]?.outerHTML).toBe(svg(AsleepIcon, 14));
-    expect(parts.slice(1).map((part) => part.className)).toEqual(["project-name", "crayon", "done-today"]);
-    expect(card.querySelector("button .done-today, .done-today button, .band-open")).toBeNull();
+    expect(parts.map((part) => part.className)).toEqual(["project-name", "crayon", "done-today"]);
+    expect(card.querySelector("button .done-today, .done-today button")).toBeNull();
   }
-  expect(html).not.toMatch(/class="(drawer|counter|item)|aria-expanded/);
+  expect(
+    page.querySelector(".asleep-row .drawer, .asleep-row .counter, .item, .asleep-row [aria-expanded]"),
+  ).toBeNull();
+});
+
+test("a refresh keeps the grid collapsed but shows a newly active project outside it", () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const place = document.createElement("div");
+  const root = createRoot(place);
+  act(() => root.render(panel([{ repo: BUSY.repo }, ...ASLEEP])));
+  const toggle = place.querySelector<HTMLButtonElement>(".asleep .counter");
+  const drawer = place.querySelector(".asleep .drawer");
+  act(() => toggle?.click());
+  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  expect(drawer?.hasAttribute("inert")).toBe(true);
+  act(() => root.render(panel([BUSY, ...ASLEEP])));
+  expect(place.querySelector(".project .project-name")?.textContent).toBe("busy");
+  expect(place.querySelector(".asleep .counter")?.textContent).toBe("3 asleep");
+  expect(place.querySelector(".asleep .drawer")?.hasAttribute("inert")).toBe(true);
+  act(() => toggle?.click());
+  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(drawer?.hasAttribute("inert")).toBe(false);
+  act(() => root.unmount());
 });
 
 test("on an asleep card, the name opens the repo and the crayon only its settings", () => {

@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { type Ref, useState } from "react";
 import { isIdle } from "../domain/fold";
 import type { Project } from "../domain/model";
 import { projectLabels } from "../domain/stage";
@@ -10,17 +10,16 @@ import type { GrokBuildKey } from "../state/useLive";
 import type { Updater } from "../state/useUpdater";
 import { Crayon } from "./controls";
 import { FeedbackView } from "./FeedbackView";
-import { DoneToday } from "./ItemLine";
-import { BackIcon, PinIcon, SettingsIcon } from "./icons";
+import { BackIcon, ChevronIcon, PinIcon, SettingsIcon } from "./icons";
 import { Problem } from "./Problem";
-import { ProjectSection } from "./ProjectSection";
+import { Drawer, ProjectSection } from "./ProjectSection";
 import { ProjectSettings, ProjectView } from "./ProjectView";
 import { ReposView } from "./ReposView";
 import { SettingsView } from "./SettingsView";
 import { StateCount } from "./StateCount";
 import { AsleepIcon } from "./StatusIcons";
 import { Tooltip } from "./Tooltip";
-import { allAsleepLabel, asleepLabel } from "./words";
+import { allAsleepLabel, asleepLabel, lastWorkLabel } from "./words";
 
 /** A project has two pages: its runs, and its settings behind the crayon. */
 export type View =
@@ -62,6 +61,7 @@ export function Panel(props: Props) {
   };
   const busy = (projects ?? []).filter((p) => !isIdle(p, now));
   const idle = (projects ?? []).filter((p) => isIdle(p, now));
+  const [asleepOpen, setAsleepOpen] = useState(true);
   const asleep = allAsleepLabel(idle.length);
 
   const work = () => {
@@ -98,22 +98,50 @@ export function Panel(props: Props) {
         ))}
         {idle.length > 0 && (
           <section className="asleep">
-            <h2>{asleepLabel(idle.length)}</h2>
-            {idle.map((p) => (
-              <div className="asleep-row" key={p.repo} data-color={colors[p.repo]}>
-                <div className="project-band">
-                  <AsleepIcon size={14} />
-                  <button type="button" className="project-name" onClick={() => openLink(p.url)}>
-                    {labelOf(p)}
-                  </button>
-                  <Crayon
-                    project={labelOf(p)}
-                    onClick={() => setView({ project: p.repo, page: "settings" })}
-                  />
-                  <DoneToday project={p} now={now} />
-                </div>
-              </div>
-            ))}
+            <h2>
+              <button
+                type="button"
+                className="counter"
+                aria-expanded={asleepOpen}
+                onClick={() => setAsleepOpen(!asleepOpen)}
+              >
+                {asleepLabel(idle.length)}
+                <ChevronIcon />
+              </button>
+            </h2>
+            <Drawer open={asleepOpen}>
+              {idle.map((p) => {
+                const time = lastWorkLabel(p.lastWorkAt, now);
+                return (
+                  <div className="asleep-row" key={p.repo} data-color={colors[p.repo]}>
+                    <div className="project-band">
+                      <button
+                        title={labelOf(p)}
+                        type="button"
+                        className="project-name"
+                        onClick={() => openLink(p.url)}
+                      >
+                        {labelOf(p)}
+                      </button>
+                      <Crayon
+                        project={labelOf(p)}
+                        onClick={() => setView({ project: p.repo, page: "settings" })}
+                      />
+                      <p className="done-today" title={time}>
+                        {p.lastWorkAt ? (
+                          time
+                        ) : (
+                          <>
+                            <span aria-hidden="true">—</span>
+                            <span className="sr-only">{time}</span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </Drawer>
           </section>
         )}
       </>
