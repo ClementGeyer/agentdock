@@ -1,10 +1,37 @@
+import { fold, isIdle } from "../domain/fold";
 import { PROJECT_COLORS, type ProjectColor } from "../domain/identity";
 import type { Project } from "../domain/model";
 import { openLink } from "../platform";
 import { Toggle } from "./controls";
 import { NextIcon } from "./icons";
+import { Runs } from "./ProjectSection";
+import { activeLabel, lastWorkLabel } from "./words";
 
-interface Props {
+interface ViewProps {
+  project: Project;
+  label: string;
+  color: ProjectColor | undefined;
+  now: number;
+}
+
+/** One project alone, with all its tasks. Its name is in the header of the panel, so its block has no band. */
+export function ProjectView({ project, label, color, now }: ViewProps) {
+  return (
+    <>
+      <p className="repo-meta-line">
+        {activeLabel(fold(project, now).active.length)}
+        {project.pushedAt && <span>pushed {lastWorkLabel(project.pushedAt, now)}</span>}
+      </p>
+      {!isIdle(project, now) && (
+        <section className="project" aria-label={label} data-color={color}>
+          <Runs project={project} now={now} />
+        </section>
+      )}
+    </>
+  );
+}
+
+interface SettingsProps {
   project: Project;
   color: ProjectColor | undefined;
   onColor: (color: ProjectColor) => void;
@@ -13,7 +40,7 @@ interface Props {
 }
 
 /** What can be changed about one project. */
-export function ProjectView({ project, color, onColor, onUnfollow }: Props) {
+export function ProjectSettings({ project, color, onColor, onUnfollow }: SettingsProps) {
   return (
     <div className="settings">
       <fieldset className="setting">

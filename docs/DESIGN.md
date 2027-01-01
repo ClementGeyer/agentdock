@@ -39,7 +39,7 @@ The closed bar and the top of the panel sum active work up without a red waiting
 
 | Icon | State | Counts | Color |
 | --- | --- | --- | --- |
-| Three slanted bars | Coding | Active coding runs and direct-commit sessions | amber `#FBBF24`, silver `#D0D7E3`, all at full opacity |
+| Three slanted bars | Coding | Active coding runs and direct-commit sessions (including stuck ones) | amber `#FBBF24`, silver `#D0D7E3`, all at full opacity |
 | Dotted ring, like the mark of the run | In review | Pull requests in review (including stuck PRs) | blue `#74A9F7`, the `--review` of the panel |
 | Three lines, the last one short | Queued | The queue, only when it is alone | grey `#8A929C`, the `--queued` of the panel |
 | Soft haloed dot | Done | Finished in the last 30 minutes | emerald `#9BE8BC`, halo `#4ADE80` |
@@ -100,7 +100,7 @@ Open: a panel 396 px wide with its outline and 18 px round at all four corners, 
   - **Uniform 2-line run rows (`.item`)**: every run — issue → Actions → PR, local-agent direct-commit session, local-agent PR, or cloud-agent PR — uses the exact same 2-line layout with a 14 px glyph on the left:
     - **Line 1 (`.row1`)**: single-line truncated title (`.item-title`) + monospace ref (`.item-right`) flush right (`main`, `PR #208`, `#199`).
     - **Line 2 (`.row2`)**: `Person · AI tool · what's happening` in `--muted`, e.g. `You · Claude Code · 12 commits · pushed 4m ago`, `Sarah · Copilot · merge conflict`, `Tom · Cursor · in review`, `Sarah · Devin · no progress for 2h`, `You · Claude Code · running unit tests`.
-    - **Stuck runs**: a run is stuck on a failed run, waiting for runner, merge conflict, **no progress for 2 hours**, or a **draft PR older than 3 days**. Keep its normal stage glyph dimmed (`.glyph-dim`, `opacity: 0.42`; dimmed grey dot `#8A909C` for a stuck coding run, dimmed blue ring for a stuck PR) with the reason in plain muted text on line 2.
+    - **Stuck runs**: a run is stuck on a failed run or check, waiting for runner, merge conflict, a `blocked` issue, **no progress for 2 hours**, or a **draft PR older than 3 days**. Keep its normal stage glyph dimmed (`.glyph-dim`, `opacity: 0.42`; dimmed grey dot `#8A909C` for a stuck coding run, dimmed blue ring for a stuck PR) with the reason in plain muted text on line 2.
     - **Same-file overlap**: goes inline at the end of line 2 (`You · Claude Code · 6 commits · also edited by Sarah`), never a heavy warning box.
     - Clicking a run opens its GitHub target (PR, issue, commit/branch, or failed run) in the browser. No progress track bar, no separate model line under a track, and no inline action buttons.
   - **Quiet human commits footer (`.quiet-footer`)**: when a person pushed hand commits without an AI trailer, one sunken single-line footer at the bottom of the repo block: `You pushed 2 commits to main` on the left and `18m ago` in monospace on the right.
@@ -137,7 +137,7 @@ Feedback, which only opens from Settings, is one short form: the category (Bug, 
 - The bar stays until the panel covers it, and is back as soon as the panel leaves: never a moment with nothing on screen.
 - When the panel gets shorter and leaves the pointer outside, it waits a second for the pointer to come back.
 - It stays open during a search in Followed repos, or while a feedback is written, even with the pointer outside, until the field is left.
-- On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s). Review, queued, done, asleep, and dimmed stuck icons are still.
+- On the state icons, only light changes, never the place: the coding bars breathe between full opacity and 0.8 (1.6 s), unless every run they count is stuck. Review, queued, done, asleep, and dimmed stuck icons are still.
 - With reduced motion, everything happens at once and nothing loops.
 
 ## Components to reuse

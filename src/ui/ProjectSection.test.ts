@@ -9,6 +9,7 @@ import { ProjectSection } from "./ProjectSection";
 let root: Root;
 let page: HTMLElement;
 const onEdit = vi.fn();
+const onOpen = vi.fn();
 
 beforeEach(() => {
   // Tells React that `act` is there on purpose.
@@ -21,6 +22,7 @@ afterEach(() => {
   act(() => root.unmount());
   page.remove();
   onEdit.mockClear();
+  onOpen.mockClear();
   vi.restoreAllMocks();
 });
 
@@ -42,6 +44,7 @@ const draw = (data: Parameters<typeof repo>[0] = PROJECT, now = NOW) =>
         label: "app",
         color: undefined,
         now,
+        onOpen,
         onEdit,
       }),
     ),
@@ -112,7 +115,7 @@ test("a queued task has its title and number, and opens its issue", () => {
   );
 });
 
-test("a task whose run waits for a runner or failed says so and opens the run, any other its pull request or issue", () => {
+test("a stuck task says why and opens its run if it has one, any other its pull request or issue", () => {
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   const opened = () => {
     click(".item");
@@ -121,16 +124,17 @@ test("a task whose run waits for a runner or failed says so and opens the run, a
   const openPulls = [pull(2)];
   const stuck = queuedRun(5, "PR 2", 3, { name: "CI" });
   draw({ openPulls, runs: [stuck] });
-  expect(find(".item-status").textContent).toBe("Waiting for runnerCI still queued");
-  expect(find(".item-time").textContent).toBe("3m");
+  const line = () => [find(".row2").textContent, find(".item .glyph").classList.contains("glyph-dim")];
+  expect(line()).toEqual(["waiting for runner", true]);
   expect(opened()).toBe("https://github.com/o/app/actions/runs/5");
 
   draw({ openPulls, runs: [{ ...stuck, status: "in_progress" }] });
+  expect(line()).toEqual(["in review", false]);
   expect(opened()).toBe("https://github.com/o/app/pull/2");
   // A failed run has the logs that say why.
   const openIssues = [issue(1, ["in-progress"])];
   draw({ openIssues, runs: [run(8, "Issue 1", { status: "completed", conclusion: "failure" })] });
-  expect(find(".item-status").textContent).toBe("Run failedCheck run logs");
+  expect(line()).toEqual(["Claude Code · run failed", true]);
   expect(opened()).toBe("https://github.com/o/app/actions/runs/8");
   // Claude at work has a run too, but the issue says more.
   draw({ openIssues, runs: [run(9, "Issue 1")] });
@@ -145,7 +149,7 @@ test("an open queue stays open when a task joins it", () => {
   expect(titles(find(".drawer"))).toEqual(["Issue 1", "Issue 2", "Issue 6"]);
 });
 
-test("the band has the name, the crayon right after it, and the time since the last work at its end", () => {
+test("the band has the name, the crayon right after it, the time since the last work, and its chevron", () => {
   draw();
   const time = find(".done-today");
   expect(time.textContent).toBe("5m ago");
@@ -153,8 +157,9 @@ test("the band has the name, the crayon right after it, and the time since the l
     "project-name",
     "crayon",
     "done-today",
+    "band-open",
   ]);
-  // Nothing to click, and said only once.
+  // Said only once, and under the button that covers the band.
   expect(time.closest("button")).toBeNull();
   expect(page.querySelectorAll(".done-today")).toHaveLength(1);
 
@@ -185,12 +190,17 @@ test("the tray holds what just finished and nothing else, and is not there when 
   expect(find(".project").lastElementChild).toBe(find(".item"));
 });
 
-test("on the band, the name opens the repo and the crayon only its page", () => {
+test("the band opens the page of the project, its name the repo and the crayon its settings", () => {
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   draw();
-  click(".done-today");
-  expect(open).not.toHaveBeenCalled();
+  const band = find(".band-open");
+  expect(band.getAttribute("aria-label")).toBe("Show the runs of app");
+  // Not like a button: a chevron without a word.
+  expect([band.textContent, band.children.length]).toEqual(["", 1]);
+  click(".band-open");
+  expect(onOpen).toHaveBeenCalledOnce();
   expect(onEdit).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
 
   expect(find(".crayon").getAttribute("aria-label")).toBe("Customize app");
   expect(find(".crayon").title).toBe("Customize");
@@ -201,6 +211,7 @@ test("on the band, the name opens the repo and the crayon only its page", () => 
   click(".project-name");
   expect(open).toHaveBeenCalledExactlyOnceWith("https://github.com/o/app", "_blank", expect.anything());
   expect(onEdit).toHaveBeenCalledOnce();
+  expect(onOpen).toHaveBeenCalledOnce();
 });
 
 test("without a queue, there is no empty drawer", () => {

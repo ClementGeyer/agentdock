@@ -26,6 +26,9 @@ export function fold(project: Project, now: number): Folded {
   };
 }
 
+/** Something is being coded or reviewed, and is not stuck: worth a quick refresh. */
+export const isMoving = (project: Project) => project.items.some((i) => isActive(i) && !i.stuck);
+
 /** Nothing active, queued or just finished: one row is enough. */
 export const isIdle = (project: Project, now: number) =>
   project.items.every((i) => i.stage === "merged" && !isJustDone(i, now));

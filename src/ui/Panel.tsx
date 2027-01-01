@@ -2,7 +2,7 @@ import type { Ref } from "react";
 import { isIdle } from "../domain/fold";
 import type { Project } from "../domain/model";
 import { projectLabels } from "../domain/stage";
-import { segments, type Tally } from "../domain/tally";
+import type { Tally } from "../domain/tally";
 import { openLink } from "../platform";
 import type { Settings } from "../state/settings";
 import { isFollowed, type useDock } from "../state/useDock";
@@ -13,7 +13,7 @@ import { DoneToday } from "./ItemLine";
 import { BackIcon, PinIcon, SettingsIcon } from "./icons";
 import { Problem } from "./Problem";
 import { ProjectSection } from "./ProjectSection";
-import { ProjectView } from "./ProjectView";
+import { ProjectSettings, ProjectView } from "./ProjectView";
 import { ReposView } from "./ReposView";
 import { SettingsView } from "./SettingsView";
 import { StateCount } from "./StateCount";
@@ -21,9 +21,11 @@ import { AsleepIcon } from "./StatusIcons";
 import { Tooltip } from "./Tooltip";
 import { allAsleepLabel, asleepLabel } from "./words";
 
-export type View = "work" | "settings" | "repos" | "feedback" | { project: string };
+/** A project has two pages: its runs, and its settings behind the crayon. */
+export type View =
+  "work" | "settings" | "repos" | "feedback" | { project: string; page: "runs" | "settings" };
 
-/** The work view has no title, and the page of a project has its name. */
+/** The work view has no title, and the pages of a project have its name. */
 const TITLES = { work: undefined, settings: "Settings", repos: "Followed repos", feedback: "Feedback" };
 
 interface Props {
@@ -45,10 +47,11 @@ export function Panel({ ref, dock, marks, open, now, dev, settings, updater, upd
   const { projects, error } = dock;
   const { colors } = settings;
   // Falls back to the list when the project is gone.
-  const edited = typeof view === "object" ? projects?.find((p) => p.repo === view.project) : undefined;
+  const shown = typeof view === "object" ? projects?.find((p) => p.repo === view.project) : undefined;
+  const page = typeof view === "object" ? view.page : undefined;
   const labels = projectLabels(projects ?? []);
   const labelOf = (p: Project) => labels.get(p.repo) ?? p.name;
-  const title = typeof view === "string" ? TITLES[view] : edited && labelOf(edited);
+  const title = typeof view === "string" ? TITLES[view] : shown && labelOf(shown);
   const back: View = view === "repos" || view === "feedback" ? "settings" : "work";
   const unfollow = (repo: string) => {
     update({ follow: { ...settings.follow, [repo]: false } });
@@ -86,7 +89,8 @@ export function Panel({ ref, dock, marks, open, now, dev, settings, updater, upd
             label={labelOf(p)}
             color={colors[p.repo]}
             now={now}
-            onEdit={() => setView({ project: p.repo })}
+            onOpen={() => setView({ project: p.repo, page: "runs" })}
+            onEdit={() => setView({ project: p.repo, page: "settings" })}
           />
         ))}
         {idle.length > 0 && (
@@ -99,7 +103,10 @@ export function Panel({ ref, dock, marks, open, now, dev, settings, updater, upd
                   <button type="button" className="project-name" onClick={() => openLink(p.url)}>
                     {labelOf(p)}
                   </button>
-                  <Crayon project={labelOf(p)} onClick={() => setView({ project: p.repo })} />
+                  <Crayon
+                    project={labelOf(p)}
+                    onClick={() => setView({ project: p.repo, page: "settings" })}
+                  />
                   <DoneToday project={p} now={now} />
                 </div>
               </div>
@@ -118,12 +125,20 @@ export function Panel({ ref, dock, marks, open, now, dev, settings, updater, upd
             <button type="button" className="icon" aria-label="Back" onClick={() => setView(back)}>
               <BackIcon />
             </button>
-            <h1>{title}</h1>
+            <h1>
+              {shown && page === "runs" ? (
+                <button type="button" onClick={() => openLink(shown.url)}>
+                  {title}
+                </button>
+              ) : (
+                title
+              )}
+            </h1>
           </>
         ) : (
           <div className="marks">
-            {segments(marks).map((s) => (
-              <StateCount key={s.state} {...s} titled />
+            {marks.map((m) => (
+              <StateCount key={m.kind} {...m} titled />
             ))}
             {marks.length === 0 && idle.length > 0 && (
               <span className="marks-asleep" role="img" aria-label={asleep} title={asleep}>
@@ -154,7 +169,7 @@ export function Panel({ ref, dock, marks, open, now, dev, settings, updater, upd
         )}
       </header>
       {/* The key: each page starts at its top, wherever the last one was scrolled to. */}
-      <div className="scroll" key={typeof view === "string" ? view : view.project}>
+      <div className="scroll" key={typeof view === "string" ? view : `${view.page} ${view.project}`}>
         {error && !title && (
           <Problem error={error} syncedAt={dock.syncedAt} now={now} onRetry={dock.refresh} />
         )}
@@ -172,12 +187,15 @@ export function Panel({ ref, dock, marks, open, now, dev, settings, updater, upd
         )}
         {view === "repos" && <ReposView settings={settings} repos={dock.repos} update={update} />}
         {view === "feedback" && <FeedbackView version={updater.version} />}
-        {edited && (
-          <ProjectView
-            project={edited}
-            color={settings.colors[edited.repo]}
-            onColor={(color) => update({ colors: { ...settings.colors, [edited.repo]: color } })}
-            onUnfollow={dock.sample ? undefined : () => unfollow(edited.repo)}
+        {shown && page === "runs" && (
+          <ProjectView project={shown} label={labelOf(shown)} color={colors[shown.repo]} now={now} />
+        )}
+        {shown && page === "settings" && (
+          <ProjectSettings
+            project={shown}
+            color={colors[shown.repo]}
+            onColor={(color) => update({ colors: { ...colors, [shown.repo]: color } })}
+            onUnfollow={dock.sample ? undefined : () => unfollow(shown.repo)}
           />
         )}
       </div>

@@ -17,9 +17,15 @@ test("repo names travel as variables", () => {
 test("asks for the accounts behind comments, pull requests and commits, but never for the committer", () => {
   const { query } = liveQuery(["o/app"]);
   expect(query).toContain("fragment Who on Actor { __typename login ... on User { name } }");
-  expect(query.match(/author \{ \.\.\.Who \}/g)).toHaveLength(2);
+  expect(query.match(/author \{ \.\.\.Who \}/g)).toHaveLength(3);
   expect(query).toContain("commit { message author { user { login name } } }");
   expect(query).not.toContain("committer");
+});
+
+test("asks when each comment last changed, and when the repo was last pushed to", () => {
+  const { query } = liveQuery(["o/app"]);
+  expect(query).toContain("nodes { author { ...Who } body createdAt updatedAt }");
+  expect(query).toMatch(/fragment Repo on Repository \{\s+nameWithOwner\s+url\s+pushedAt\n/);
 });
 
 test("refreshes faster while something is running", () => {

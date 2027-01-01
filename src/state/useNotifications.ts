@@ -9,11 +9,9 @@ const MAX_SINGLE = 3;
 
 export function describe(items: Item[]): { title: string; body: string }[] {
   if (items.length > MAX_SINGLE) {
-    const attention = items.filter((i) => i.stage === "attention").length;
-    const merged = items.length - attention;
-    const parts = [attention > 0 && `${attention} need you`, merged > 0 && `${merged} merged`].filter(
-      Boolean,
-    );
+    const stuck = items.filter((i) => i.stuck).length;
+    const merged = items.length - stuck;
+    const parts = [stuck > 0 && `${stuck} stuck`, merged > 0 && `${merged} merged`].filter(Boolean);
     return [{ title: `${items.length} updates`, body: parts.join(", ") }];
   }
   return items.map((i) => ({

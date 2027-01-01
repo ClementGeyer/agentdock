@@ -1,5 +1,5 @@
 import { Fragment, type Ref } from "react";
-import { segments, type Tally } from "../domain/tally";
+import type { Tally } from "../domain/tally";
 import { StateCount } from "./StateCount";
 import { AsleepIcon } from "./StatusIcons";
 import { asleepLabel } from "./words";
@@ -13,7 +13,7 @@ interface Props {
   open: boolean;
 }
 
-/** The closed dock: what needs a look, how much is running and what just finished. */
+/** The closed dock: how much is running, in review and just finished. */
 export function Bar({ ref, marks, asleep, offline, open }: Props) {
   // Open, the panel says the same with more words.
   const shared = { className: "bar", ref, "aria-hidden": open };
@@ -25,7 +25,7 @@ export function Bar({ ref, marks, asleep, offline, open }: Props) {
       </div>
     );
   }
-  const parts = segments(marks).map((s) => <StateCount key={s.state} {...s} />);
+  const parts = marks.map((m) => <StateCount key={m.kind} {...m} />);
   if (offline) {
     parts.push(
       <span className="bar-offline" key="offline">

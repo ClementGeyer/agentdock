@@ -99,8 +99,9 @@ The bar floats at the bottom right, above the Dock. agentdock has no icon in the
 
 ## Use
 
-- **Bar:** how many tasks are in each state, for all projects. Coral diamond: something failed or needs you. Slanted amber bars: coding, in review, or waiting in the queue when nothing else happens. Green dot: finished in the last 30 minutes. Crescent: every project is asleep. Dotted line: GitHub does not answer.
-- **Panel:** the same counts, then every task. Red diamond: something failed. Red bubble: a task needs you. Amber dot: coding. Dotted blue ring: in review. Green check: finished. Under them, how many tasks wait in the queue (click to list them). On the right of each project name, how long ago something was last worked on, like "3h ago". Projects with nothing to show are asleep, one small card each at the bottom, with the same time.
+- **Bar:** how many tasks are in each state, for all projects. Slanted amber bars: coding. Dotted blue ring: in review. Three grey lines: waiting in the queue, when nothing else happens. Green dot: finished in the last 30 minutes. Crescent: every project is asleep. Dotted line: GitHub does not answer.
+- **Panel:** the same counts, then every task on two rows: its title and number, then who, with which AI and what is happening. Amber dot: coding. Dotted blue ring: in review. Green check: finished. A dimmed mark means that the task is stuck, and its second row says why, like "merge conflict" or "no progress for 2h". Dependabot, Renovate and the merge queue are never shown. Under the tasks, how many tasks wait in the queue (click to list them). On the right of each project name, how long ago something was last worked on, like "3h ago". Projects with nothing to show are asleep, one small card each at the bottom, with the same time.
+- **One repo alone:** click its colored band, next to its name. The name itself opens the repo on GitHub.
 - **Pin:** keeps the panel open. Escape closes it.
 - **Tray icon:** a click opens or closes the panel, a right click can quit.
 - **Crayon:** appears when the pointer is on a project name. Changes its color or stops following it.

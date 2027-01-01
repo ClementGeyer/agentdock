@@ -72,28 +72,48 @@ test("the outlines are bright silver", () => {
   expect(divider).toContain("opacity: 0.7;");
 });
 
-test("the working bars breathe without getting dim, and needs input still pulses", () => {
+test("the working bars breathe without getting dim, and not when every task is stuck", () => {
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
   expect(rule("@keyframes breathe")).toContain("opacity: 0.8;");
   expect(rule("@keyframes wait")).toContain("opacity: 0.45;");
-  expect(rule(".segment .status-breathe")).toContain("animation: breathe 800ms");
-  expect(rule(".segment .status-pulse")).toContain("animation: wait 1.2s");
+  expect(rule(".segment:not([data-still]) .status-breathe")).toContain("animation: breathe 800ms");
+  expect(css.match(/status-breathe/g)).toHaveLength(1);
 });
 
 test("no rule changes the lines drawn in the marks, since CSS beats the attributes of an SVG", () => {
   expect(css).not.toMatch(/\.glyph \[[^{]*\{[^}]*stroke-width/);
 });
 
-test("the track is 12 px from both sides of its line, with or without a model line", () => {
+test("a stuck task has the usual mark at 0.42, grey instead of amber while nothing is coded", () => {
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
-  // On the bottom edge. Without `grid-column: auto`, the left side would count from the column of the title.
-  expect(rule(".track")).toContain("grid-column: auto;");
-  expect(rule(".track")).toContain("inset: auto 12px 2px 12px;");
-  // In the flow, the padding of the line does it.
-  expect(rule(".item")).toContain("padding: 6px 12px 8px;");
-  expect(rule(".item[data-under] .track")).toMatch(
-    /inset: auto;\s+grid-column: 1 \/ -1;\s+width: 100%;\s+margin: 4px 0 0;/,
+  expect(rule(".glyph-dim")).toContain("opacity: 0.42;");
+  expect(rule('.item[data-stage="coding"] > .glyph-dim')).toContain("color: var(--faint);");
+  expect(color("faint")).toBe("8a909c");
+});
+
+test("every line has the same two rows: the title shrinks, never where the work is", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule(":is(.item-title, .row2)")).toMatch(
+    /min-width: 0;\s+white-space: nowrap;\s+overflow: hidden;\s+text-overflow: ellipsis;/,
   );
+  expect(rule(".item-right")).toMatch(/flex: none;\s+font: [^;]*var\(--mono\);/);
+  expect(rule(".row2")).toContain("color: var(--muted);");
+});
+
+test("nothing is red, and no line has a track", () => {
+  expect(css).not.toMatch(/attention|#ff7a70|#f87171|\.track|@keyframes run/i);
+});
+
+test("the band opens the page of its project without looking like a button", () => {
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+  expect(rule(".band-open")).toMatch(/position: absolute;\s+inset: 0;/);
+  expect(rule(".band-open")).not.toMatch(/background|border(-color)?:/);
+  expect(css).not.toContain(".band-open:hover");
+  // Its chevron is there for the pointer and for the keyboard, in the margin of the time, so that nothing moves.
+  expect(rule(".band-open svg")).toMatch(/width: 12px;[^}]*opacity: 0;/);
+  expect(rule(".project-band:hover .band-open svg,\n.band-open:focus-visible svg")).toContain("opacity: 1;");
+  // The name and the crayon keep their own clicks.
+  expect(rule(":is(.project-name, .crayon)")).toMatch(/position: relative;\s+z-index: 1;/);
 });
 
 test("the closed bar is as wide as its content", () => {

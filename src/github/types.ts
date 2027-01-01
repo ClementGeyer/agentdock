@@ -21,12 +21,15 @@ export interface RawComment {
   author: RawActor | null;
   body: string;
   createdAt: string;
+  /** Moves each time Claude ticks a step of its checklist. */
+  updatedAt?: string;
 }
 
 export interface RawIssue {
   number: number;
   title: string;
   url: string;
+  author?: RawActor | null;
   createdAt: string;
   updatedAt: string;
   closedAt: string | null;
@@ -104,6 +107,8 @@ export interface RawRun {
 export interface RepoData {
   repo: string;
   url: string;
+  /** The last push to any branch, by anyone. */
+  pushedAt: string | null;
   openIssues: RawIssue[];
   closedIssues: RawIssue[];
   openPulls: RawPull[];

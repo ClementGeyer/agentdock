@@ -80,6 +80,7 @@ export const queuedRun = (id: number, title: string, minutes: number, more: Part
 export const repo = (more: Partial<RepoData> = {}): RepoData => ({
   repo: "o/app",
   url: "https://github.com/o/app",
+  pushedAt: null,
   openIssues: [],
   closedIssues: [],
   openPulls: [],

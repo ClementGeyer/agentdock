@@ -21,7 +21,7 @@ describe("the table of the AI tools", () => {
   test.each(AGENT_TOOLS.map((t) => [t.name, t] as const))(
     "is all it takes to recognize %s",
     (_name, tool) => {
-      const name = tool.shortName ?? tool.name;
+      const { name } = tool;
       for (const login of [...tool.botLogins, ...tool.appSlugs]) {
         for (const form of [login, `${login}[bot]`, login.toUpperCase()]) {
           expect(toolByLogin(form), form).toBe(tool);
@@ -61,7 +61,7 @@ describe("the table of the AI tools", () => {
 
 test("a Claude-Session line is a signature too, without a model", () => {
   const session = "Claude-Session: https://claude.ai/code/session_01";
-  const claude = (model: string | null) => ({ name: "Claude", model, effort: null });
+  const claude = (model: string | null) => ({ name: "Claude Code", model, effort: null });
   expect(of(`x\n\n${session}`)).toEqual(claude(null));
   expect(of(`x\n\n${session}\nCo-Authored-By: Claude Opus 5.6 <a@b>`)).toEqual(claude("Opus 5.6"));
   expect(of("x\n\nClaude-Session:")).toBeNull();
@@ -71,9 +71,9 @@ test("a Claude-Session line is a signature too, without a model", () => {
 test("the commit signature names the AI and its model", () => {
   const message =
     "feat: x\n\nCo-authored-by: Clément GEYER <c@x.y>\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
-  expect(of(message)).toEqual({ name: "Claude", model: "Opus 5.5", effort: null });
+  expect(of(message)).toEqual({ name: "Claude Code", model: "Opus 5.5", effort: null });
   expect(of("x\n\nCo-Authored-By: Claude Opus 5.6 (1M context) <a@b>")).toEqual({
-    name: "Claude",
+    name: "Claude Code",
     model: "Opus 5.6",
     effort: null,
   });
@@ -83,14 +83,14 @@ test("the latest commit wins, and a missing model is never invented", () => {
   const by = (name: string) => `x\n\nCo-Authored-By: ${name} <a@b>`;
   expect(of(by("Claude Sonnet 5.5"), by("Claude Opus 5.5"))?.model).toBe("Opus 5.5");
   expect(of(by("Claude Sonnet 5.5"), "a commit by hand")?.model).toBe("Sonnet 5.5");
-  expect(of(by("Claude Code"))).toEqual({ name: "Claude", model: null, effort: null });
+  expect(of(by("Claude Code"))).toEqual({ name: "Claude Code", model: null, effort: null });
   expect(of(by("Codex"))).toEqual({ name: "Codex", model: null, effort: null });
 });
 
 test("without a signature, the account or the branch tells", () => {
   const bot = pull(1, [], { author: { login: "copilot-swe-agent" } });
   expect(pullAgent(bot)).toEqual({ name: "Copilot", model: null, effort: null });
-  expect(pullAgent(pull(1, [], { headRefName: "claude/issue-1-x" }))?.name).toBe("Claude");
+  expect(pullAgent(pull(1, [], { headRefName: "claude/issue-1-x" }))?.name).toBe("Claude Code");
 });
 
 test("a person is not an AI", () => {

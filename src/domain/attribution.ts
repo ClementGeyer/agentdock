@@ -1,4 +1,4 @@
-import type { RawActor, RawCommit, RawPull, RepoData } from "../github/types";
+import type { RawActor, RawCommit, RawIssue, RawPull, RepoData } from "../github/types";
 import { accountKey, toolByLogin } from "./agent";
 import { AGENT_TOOLS, MERGE_QUEUE_PREFIX, NOISE_BOTS, TRIGGER_LABELS } from "./agents.config";
 import type { Person } from "./model";
@@ -16,6 +16,29 @@ export const isNoiseBot = (login: string | null | undefined) =>
 /** A temporary branch of GitHub's merge queue. */
 export const isMergeQueueBranch = (ref: string | null | undefined) =>
   (ref ?? "").replace(/^refs\/heads\//, "").startsWith(MERGE_QUEUE_PREFIX);
+
+/** What is left of a repo without its maintenance bots and its merge queue. Nothing on screen says that it was there. */
+export function withoutNoise(data: RepoData): RepoData {
+  const isNoisy = (pull: RawPull) => isNoiseBot(pull.author?.login) || isMergeQueueBranch(pull.headRefName);
+  const byPerson = (issue: RawIssue) => !isNoiseBot(issue.author?.login);
+  // A rerun of their checks is triggered by someone else, so the branch tells too.
+  const branches = new Set(
+    [...data.openPulls, ...data.closedPulls].filter(isNoisy).map((p) => p.headRefName),
+  );
+  return {
+    ...data,
+    openIssues: data.openIssues.filter(byPerson),
+    closedIssues: data.closedIssues.filter(byPerson),
+    openPulls: data.openPulls.filter((p) => !isNoisy(p)),
+    closedPulls: data.closedPulls.filter((p) => !isNoisy(p)),
+    runs: data.runs.filter(
+      (r) =>
+        !isNoiseBot(r.triggering_actor?.login) &&
+        !isMergeQueueBranch(r.head_branch) &&
+        !branches.has(r.head_branch ?? ""),
+    ),
+  };
+}
 
 function isPerson(actor: RawActor | null | undefined): actor is RawActor {
   if (!actor?.login || actor.login.endsWith("[bot]")) return false;

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { RepoData } from "../github/types";
-import { ago, issue, NOW, pull, queuedRun, repo } from "./fixtures";
+import { ago, issue, NOW, pull, queuedRun, repo, run } from "./fixtures";
 import { newsworthy } from "./news";
 import { buildProject } from "./stage";
 
@@ -40,6 +40,21 @@ test("notifies a run that waits for a runner, once, however long it waits", () =
   expect(newsworthy(waiting(1), waiting(2), NOW).map((i) => i.status)).toEqual(["Waiting for runner"]);
   expect(newsworthy(waiting(2), waiting(40), NOW)).toEqual([]);
   expect(newsworthy(waiting(40), waiting(41, "in_progress"), NOW)).toEqual([]);
+});
+
+test("notifies a failed run, a question and a conflict, but not a task that only got old", () => {
+  const at = { updatedAt: ago(30) };
+  const working = build({ openIssues: [issue(1, ["in-progress"], at)] });
+  const failed = run(5, "Issue 1", { status: "completed", conclusion: "failure" });
+  const after = (more: Partial<RepoData>) => newsworthy(working, build(more), NOW).map((i) => i.status);
+  expect(after({ openIssues: [issue(1, ["in-progress"], at)], runs: [failed] })).toEqual(["Run failed"]);
+  const conflict = pull(2, [], { ...branch, mergeable: "CONFLICTING" });
+  expect(after({ openIssues: [issue(1, ["in-progress"], at)], openPulls: [conflict] })).toEqual([
+    "Merge conflict",
+  ]);
+  expect(after({ openIssues: [issue(1, ["in-progress"], { updatedAt: ago(121) })] })).toEqual([]);
+  const draft = pull(2, [], { ...branch, isDraft: true, createdAt: ago(6 * 24 * 60) });
+  expect(after({ openIssues: [issue(1, ["in-progress"], at)], openPulls: [draft] })).toEqual([]);
 });
 
 test("does not notify ordinary progress", () => {
