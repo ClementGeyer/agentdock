@@ -248,6 +248,19 @@ test("a direct-commit session has the commit mark, its two rows, and opens its c
   expect(page.querySelector(".quiet-footer")).toBeNull();
 });
 
+test("someone else on the same file is named at the end of the second row, and nowhere else", () => {
+  const [ann, sarah] = [{ login: "ann" }, { login: "sarahc", name: "Sarah Chen" }];
+  const files = { nodes: [{ path: "queue.ts" }] };
+  const openPulls = [
+    pull(1, [], { author: ann, files }),
+    pull(2, [], { author: sarah, files, mergeable: "CONFLICTING" }),
+  ];
+  draw({ openPulls });
+  const rows = [...page.querySelectorAll(".item")].map((line) => line.querySelector(".row2")?.textContent);
+  expect(rows).toEqual(["ann · in review · also edited by Sarah", "Sarah · merge conflict"]);
+  expect(page.querySelectorAll(".row2-overlap")).toHaveLength(1);
+});
+
 test("what was pushed by hand is one quiet line under everything else, with nothing to click", () => {
   const sarah = { login: "sarahc", name: "Sarah Chen" };
   const branches = [branch("main", [commit("b", 18, sarah), commit("a", 20, sarah)])];

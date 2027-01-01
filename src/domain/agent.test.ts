@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   agentBranch,
+  commentAgent,
   commitAgent,
   commitSession,
   isClaude,
@@ -153,6 +154,14 @@ describe("a pull request that several AI tools worked on", () => {
     // The account of an AI does not have to sign.
     expect(agentOn("sarahc", commits(["cursoragent", "x"], ["sarahc", "by hand"]))?.name).toBe("Cursor");
   });
+});
+
+test("the last AI that commented on an issue is the one on it", () => {
+  const by = (login: string) => ({ author: { login }, body: "", createdAt: "" });
+  const last = (...logins: string[]) => commentAgent(logins.map(by))?.name;
+  expect(last("sarahc", "devin-ai-integration", "sarahc")).toBe("Devin");
+  expect(last("devin-ai-integration[bot]", "copilot-swe-agent")).toBe("Copilot");
+  expect([last("sarahc", "dependabot"), last()]).toEqual([undefined, undefined]);
 });
 
 test("a person is not an AI", () => {

@@ -10,7 +10,7 @@
 
 ## Reading GitHub & rate-limit strategy
 
-- `src-tauri/src/github.rs` exposes narrow, strictly read-only commands: `github_query` (GraphQL, refuses anything but a query), `github_runs` (workflow runs of one repo) and `github_run_jobs` (jobs and steps of one failed run), plus any read-only REST helpers added for commits, PR commit lists, or issue timelines. There is never a general "call this URL" command.
+- `src-tauri/src/github.rs` exposes narrow, strictly read-only commands: `github_query` (GraphQL, refuses anything but a query), `github_runs` (workflow runs of one repo), `github_run_jobs` (jobs and steps of one failed run) and `github_commit_files` (paths that one commit changed), plus any read-only REST helpers added for commits, PR commit lists, or issue timelines. There is never a general "call this URL" command.
 - The token comes from `gh auth token`, is kept in memory for five minutes and is asked again after a 401. `gh` tokens can expire after a few hours and renew themselves.
 - **Conditional requests (ETags)**: REST endpoints (`github_runs`, commit/branch/timeline reads) cache `ETag` values in Rust and send `If-None-Match`. A `304 Not Modified` response returns the cached payload and does not count against the GitHub REST rate limit.
 - **GraphQL batching**: `fetchLive` reads two repos per GraphQL request (`requestsFor` in `queries.ts`), side by side. `viewer.login` is fetched in `DISCOVER` so attribution can display `"You"` for the authenticated user.
@@ -27,6 +27,7 @@
   - When the points left above `RESERVE = 1_000` would not last until the reset, every repo slows down by the same factor, up to 5 minutes. After an error, all of them wait 10 s, then twice as long each time, up to 5 minutes.
   - "Try again", or another choice of repos, reads everything at once.
 - `github_run_jobs` is only called for failed Actions runs, and Rust caches the answer by run id until the app quits. A healthy refresh never calls it.
+- `github_commit_files` is only called for the commits of a session while someone else has work under way in the same repo (`sharedCommits` in `stage.ts`), since GraphQL does not give the files of a commit. Rust keeps each answer by commit id until the app quits, so a commit is asked once. Someone who works alone never causes a request. Without an answer, the line only says less, and the next refresh asks again.
 - `gh event listen` pushes events without polling, but it is a preview, covers pull requests only and its subscriptions last 24 hours. Worth another look later.
 
 ## Sending feedback
@@ -72,8 +73,9 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
   - After these five, who put the PR in the merge queue, when nothing else names anyone.
   - A PR that a person opened from a branch of their own skips what happened on its issue (`isOwnWork`): it is theirs, even when someone else put the "ready" label on the issue. A branch like `claude/issue-12-…` is not their own: an Actions agent made it, and they clicked "Create PR".
 - When the resolved login matches `viewer.login`, display `"You"`; otherwise display the collaborator's short name (the first word of the profile name) or login. Actions and trailers only give the login, so `knownNames` takes the name from the comments, labels, pull requests and commits of the same repo.
-- `stage.ts` puts the result in `Item.person`, the first words of the second row. When nobody is known, the row starts with the AI. `overlapWith` is in the model, and nothing sets it yet.
-- The live query gets the last 10 label events of each issue and the assignees of each PR, open or closed, so that the person stays the same after a merge. Review requests are only asked for open PRs. Each of them is one more connection per issue or PR, and a repo takes about 2.2 points instead of 1.6.
+- `stage.ts` puts the result in `Item.person`, the first words of the second row. When nobody is known, the row starts with the AI.
+- The live query gets the last 10 label events of each issue and the assignees of each PR, open or closed, so that the person stays the same after a merge. Review requests are only asked for open PRs. Each of them is one more connection per issue or PR, and a repo takes about 2.2 points instead of 1.6, and 2.3 with the files of its open PRs.
+- An issue without a PR names the cloud agent that last commented on it (`commentAgent` in `agent.ts`), such as Devin, when Claude neither ran nor commented there. Not in the queue, where nobody is at work yet.
 
 ## Session grouping, overlap, stuck runs & noise filtering
 
@@ -85,7 +87,13 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
   - "30+ commits" means that there can be older ones than those that were read.
 - **Hand commits**: `Project.handCommits` is the latest push by hand, by one person on one branch, for the same 60 minutes. Without an account behind the email, the line names nobody: "2 commits pushed to main". Commits by any other bot, such as `github-actions`, are not shown at all.
   - It is no task: it counts nowhere and does not wake a repo up. An asleep repo therefore has no such line, and only its time moves, since a push by hand is real work for `lastWork.ts`.
-- **Same-file overlap**: when two active runs in the same repo touch overlapping file paths (from open PR changed files or recent session commits), attach the other collaborator's name to the run so line 2 displays `also edited by Sarah`.
+- **Same-file overlap**: when two active runs in the same repo touch overlapping file paths (from open PR changed files or recent session commits), attach the other collaborator's name to the run so line 2 displays `also edited by Sarah`. It is all in `src/domain/overlap.ts`, and sets `Item.overlapWith`:
+  - The paths of a pull request are its first 50, `files(first: 50)` of the live query. Those of a session are the ones of all its commits, 300 at most for each. A merge commit has none: it brings the work of others.
+  - Two people means two accounts. When GitHub names nobody on one side, there is no overlap. With several others, the line names the first one in the order of the lines.
+  - A pull request of a branch where everybody pushes, like `debug` into `main`, never counts: it has the files of everyone (`pullFiles`).
+  - A pull request that closes two issues is on two lines, which can name two people. It never overlaps with itself (`isSamePull`).
+  - Any shared path counts, a lockfile too. In a repo where every pull request bumps the version, two people with open ones always overlap.
+  - A stuck line only says why it is stuck, and its tooltip has the overlap. On the line of a session, the overlap takes the place of "pushed 11m ago", which goes to the tooltip.
 - **Stuck runs**: failed runs, runner waits (`STUCK_QUEUED_MS`), merge conflicts, **no progress for 2 hours** (`STUCK_NO_PROGRESS_MS = 2 * 60 * 60_000`), and **draft PRs older than 3 days** (`STUCK_DRAFT_MS = 3 * 24 * 60 * 60_000`) stay in their normal stage with a dimmed glyph (`.glyph-dim`) and a plain muted reason on line 2 (e.g. `merge conflict`, `no progress for 2h`, `draft for 6 days`). There is no separate red "attention" / "Needs you" section or red header counter.
   - `stage.ts` sets `stuck` and `stuckReason`, the words of line 2. A failed check is a failed run too, and an issue with the `blocked` label is stuck as "blocked", with the question in the tooltip.
   - Without a pull request, a stuck task is in the coding stage, even when it was in the queue: a run is there for it. With one, it is in review.
@@ -113,9 +121,9 @@ agentdock detects five workflows from read-only GitHub data and renders every AI
 - `src/domain/fold.ts` separates active repos from asleep repos in the single unified list. When active repos and runs do not all fit, `.scroll` scrolls under the header.
 - `src/domain/lastWork.ts` finds the last real work on a repo (`Project.lastWorkAt`) from raw data, direct commits included, ignoring background maintenance workflows (`Next issue`, auto-merge, branch cleanup, `CI`, `Rust`, skipped/scheduled runs) and filtered noise bots. It is `null` when nothing in the fetched window counts: "No agent runs yet".
 - `src/domain/tally.ts` counts active runs by state across all projects for the closed bar (`Bar.tsx`) and panel header (`Panel.tsx`). There is no red "needs input" segment: coding and review (plus queued alone, or recent done) are drawn by `StateCount.tsx`. A stuck task counts in its stage. When all those of a count are stuck, `still` stops its icon.
-- `src/ui/words.ts` writes the two rows: `workLabel` is the second one, and `fullLine` the tooltip. The first row ends with `Item.ref`, which `stage.ts` sets.
+- `src/ui/words.ts` writes the two rows: `workLabel` is the second one, `overlapLabel` its end, and `fullLine` the tooltip. They are two elements, so that a row that is too long cuts the work before the name of the other person. The first row ends with `Item.ref`, which `stage.ts` sets.
 - `src/domain/identity.ts` gives a project a random color the first time it appears, among the least used ones. It is saved with the settings, where it can be changed.
-- `src/state/useDock.ts` runs the refresh loop, at the pace of `schedule.ts`. `src/state/sample.ts` replaces GitHub with sample solo and team repos, in a browser only: the installed app never shows it.
+- `src/state/useDock.ts` runs the refresh loop, at the pace of `schedule.ts`. `src/state/sample.ts` replaces GitHub with sample solo and team repos, those of the approved mockups, in a browser only: the installed app never shows it. Its "You" is `SAMPLE_VIEWER`. The issue of `agentdock` goes through every stage in 80 seconds, and the rest stays still.
 
 ## Updates
 

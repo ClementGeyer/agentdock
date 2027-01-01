@@ -1,19 +1,80 @@
 import { expect, test } from "vitest";
 import { PLACES } from "../domain/position";
-import { buildProject } from "../domain/stage";
-import { sampleData } from "./sample";
+import { buildProject, sortProjects } from "../domain/stage";
+import { workLabel } from "../ui/words";
+import { SAMPLE_VIEWER, sampleData } from "./sample";
 import { DEFAULTS, parseSettings } from "./settings";
 
+const START = Date.parse("2026-12-23T12:00:00Z");
+const sampleAt = (second: number) => {
+  const now = START + second * 1000;
+  return sortProjects(sampleData(now, START).map((d) => buildProject(d, now, SAMPLE_VIEWER)));
+};
+
 test("the sample issue goes through every stage", () => {
-  const start = Date.parse("2026-12-23T12:00:00Z");
-  const seen = [2, 20, 45, 70].map((second) => {
-    const now = start + second * 1000;
-    const [live] = sampleData(now, start);
-    if (!live) throw new Error("No sample");
-    const item = buildProject(live, now).items.find((i) => i.number === 13);
-    return item?.stage;
+  const seen = [2, 40, 60, 75, 82].map((second) =>
+    sampleAt(second)
+      .find((p) => p.name === "agentdock")
+      ?.items.map((i) => i.stage),
+  );
+  expect(seen).toEqual([["coding"], ["review"], ["merged"], ["queued"], ["coding"]]);
+});
+
+test("the sample shows the lines of the approved mockups", () => {
+  const projects = sampleAt(0);
+  const lines = projects.flatMap((p) =>
+    p.items.map((i) => [p.name, i.title, i.ref, workLabel(i, START), i.stuck, i.overlapWith ?? null]),
+  );
+  expect(lines).toEqual([
+    [
+      "agentdock",
+      "Show who else edits the same file",
+      "#114",
+      "You · Claude Code · running unit tests",
+      false,
+      null,
+    ],
+    [
+      "homeflix",
+      "Player subtitles & Jellyfin sync",
+      "main",
+      "You · Claude Code · 12 commits · pushed 4m ago",
+      false,
+      null,
+    ],
+    ["studio-api", "Refactor playback queue worker", "main", "You · Claude Code · 6 commits", false, "Sarah"],
+    [
+      "studio-api",
+      "Backfill monthly invoice export job",
+      "#199",
+      "Sarah · Devin · no progress for 2h",
+      true,
+      null,
+    ],
+    [
+      "studio-api",
+      "Add retry backoff to playback queue",
+      "PR #208",
+      "Sarah · Copilot · merge conflict",
+      true,
+      "you",
+    ],
+    ["studio-api", "Migrate auth tokens to Ed25519", "PR #204", "Tom · Cursor · in review", false, null],
+    [
+      "studio-api",
+      "Add OpenTelemetry trace exporter",
+      "PR #187",
+      "Tom · Jules · draft for 6 days",
+      true,
+      null,
+    ],
+  ]);
+  const asleep = projects.filter((p) => p.items.length === 0).map((p) => p.name);
+  expect(asleep).toEqual(["agentdock-web", "freelance-hub", "greffon", "portfolio_2026"]);
+  expect(projects.find((p) => p.name === "homeflix")?.handCommits).toMatchObject({
+    person: { name: "You" },
+    count: 2,
   });
-  expect(seen).toEqual(["queued", "coding", "review", "merged"]);
 });
 
 test("damaged or older settings fall back to the defaults", () => {

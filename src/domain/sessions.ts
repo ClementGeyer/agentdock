@@ -83,17 +83,29 @@ const authorKey = (actor: RawActor | null, commit: DirectCommit) =>
 const branchUrl = (repo: string, branch: string) =>
   `${repo}/commits/${branch.split("/").map(encodeURIComponent).join("/")}`;
 
-/** The work of an AI on a branch: one line per session, or per person and tool when the commits name no session. */
+/** The work of the AI tools that is still going: by session, or by person and tool when the commits name no session. */
+function ongoingSessions(data: RepoData, now: number) {
+  const keyOf = (c: DirectCommit) =>
+    commitSession(c.message) ??
+    [c.branch.name, authorKey(launchedBy({ commits: [c] }), c), c.agent?.name].join(" ");
+  return ongoing(
+    directCommits(data).filter((c) => c.agent),
+    keyOf,
+    now,
+  );
+}
+
+/** The ids of all the commits of the sessions. */
+export const sessionCommits = (data: RepoData, now: number): string[] =>
+  ongoingSessions(data, now).flatMap(({ commits }) => commits.map((c) => c.oid));
+
+/** The work of an AI on a branch, one line per session. */
 export function sessionItems(
   data: RepoData,
   now: number,
   toPerson: (actor: RawActor | null) => Person | null,
 ): Item[] {
-  const keyOf = (c: DirectCommit) =>
-    commitSession(c.message) ??
-    [c.branch.name, authorKey(launchedBy({ commits: [c] }), c), c.agent?.name].join(" ");
-  const signed = directCommits(data).filter((c) => c.agent);
-  return ongoing(signed, keyOf, now).map(({ key, latest, commits }) => ({
+  return ongoingSessions(data, now).map(({ key, latest, commits }) => ({
     key: `${data.repo}@${key}`,
     repo: data.repo,
     number: null,
@@ -113,6 +125,7 @@ export function sessionItems(
     runUrl: null,
     person: toPerson(launchedBy({ commits: [...commits].reverse() })),
     pushed: pushed(commits),
+    files: new Set(commits.flatMap((c) => c.files ?? [])),
   }));
 }
 

@@ -1,7 +1,7 @@
 import type { HandCommits, Item, Project } from "../domain/model";
 import { openLink } from "../platform";
 import { Glyph, type GlyphKind } from "./Marks";
-import { fullLine, fullTitle, handCommitsLabel, lastWorkLabel, workLabel } from "./words";
+import { fullLine, fullTitle, handCommitsLabel, lastWorkLabel, overlapLabel, workLabel } from "./words";
 
 // A click opens the most useful page: the run of a stuck task, else the PR once it exists, the issue before.
 const open = (item: Item) => () => {
@@ -18,6 +18,7 @@ const glyphOf = (item: Item): GlyphKind => {
 /** A task on two rows, the same for every kind of work: its title and where it is, then who, with which AI and what is
     happening. Finished work only has less weight. */
 export function ItemLine({ item, now }: { item: Item; now: number }) {
+  const overlap = overlapLabel(item);
   return (
     <button
       type="button"
@@ -31,7 +32,10 @@ export function ItemLine({ item, now }: { item: Item; now: number }) {
         <span className="item-title">{item.title}</span>
         <span className="item-right">{item.ref}</span>
       </span>
-      <span className="row2">{workLabel(item, now)}</span>
+      <span className="row2">
+        <span className="row2-work">{workLabel(item, now)}</span>
+        {overlap && <span className="row2-overlap">{` · ${overlap}`}</span>}
+      </span>
     </button>
   );
 }

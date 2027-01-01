@@ -52,15 +52,26 @@ export const handCommitsLabel = (commits: HandCommits) =>
     ? `${commits.person.name} pushed ${commitsLabel(commits)} to ${commits.branch}`
     : `${commitsLabel(commits)} pushed to ${commits.branch}`;
 
+const pushedLabel = (item: Item, now: number) => `pushed ${lastWorkLabel(item.since, now)}`;
+
+const alsoEdited = ({ overlapWith }: Item) => (overlapWith ? `also edited by ${overlapWith}` : null);
+
+/** The end of the second row, "also edited by Sarah". Not on a stuck task, whose line only says why it is stuck. */
+export const overlapLabel = (item: Item) => (item.stuck ? null : alsoEdited(item));
+
 /** What is happening on a task, or why nothing is. */
 function happening(item: Item, now: number): string {
   const status = item.status.charAt(0).toLowerCase() + item.status.slice(1);
   if (item.stage === "merged") return `${status} ${lastWorkLabel(item.since, now)}`;
-  if (item.pushed) return `${commitsLabel(item.pushed)} · pushed ${lastWorkLabel(item.since, now)}`;
+  if (item.pushed) {
+    const commits = commitsLabel(item.pushed);
+    return overlapLabel(item) ? commits : `${commits} · ${pushedLabel(item, now)}`;
+  }
   return item.stuckReason ?? item.progress?.current ?? status;
 }
 
-/** "You · Claude Code · running unit tests": who, with which AI and what is happening, without what nobody knows. */
+/** "You · Claude Code · running unit tests": who, with which AI and what is happening, without what nobody knows. The
+    second row ends with `overlapLabel`. */
 export const workLabel = (item: Item, now: number) =>
   [item.person?.name, item.agent?.name, happening(item, now)].filter(Boolean).join(" · ");
 
@@ -68,7 +79,11 @@ export const workLabel = (item: Item, now: number) =>
 export function fullLine(item: Item, now: number): string {
   const { model, effort } = item.agent ?? {};
   const ai = model && [model, effort].filter(Boolean).join(" · ");
-  return [fullTitle(item), workLabel(item, now), item.detail, ai].filter(Boolean).join("\n");
+  const overlap = overlapLabel(item);
+  const row = [workLabel(item, now), overlap].filter(Boolean).join(" · ");
+  // What the row had no room for.
+  const rest = overlap ? item.pushed && pushedLabel(item, now) : alsoEdited(item);
+  return [fullTitle(item), row, rest, item.detail, ai].filter(Boolean).join("\n");
 }
 
 /** The number of tasks under way, on the page of a project. */

@@ -1,18 +1,20 @@
 import type { RawActor, RawCheck, RawIssue, RawPull, RawRun, RawStep, RepoData } from "../github/types";
-import { isClaude, isCodingWorkflow, pullAgent, workflowAgent } from "./agent";
+import { commentAgent, isClaude, isCodingWorkflow, pullAgent, workflowAgent } from "./agent";
 import {
   branchIssue,
   isOnHead,
   isOwnWork,
   knownNames,
   launchedBy,
+  nameInside,
   queuedBy,
   toPerson,
   withoutNoise,
 } from "./attribution";
 import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
-import { handCommits, sessionItems } from "./sessions";
+import { canOverlap, pullFiles, withOverlaps } from "./overlap";
+import { handCommits, sessionCommits, sessionItems } from "./sessions";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -44,6 +46,10 @@ export function failedRuns(data: RepoData): RawRun[] {
     .flatMap((issue) => codingRuns.find((r) => r.display_title === issue.title) ?? []);
   return [...new Set(last)].filter(isFailed);
 }
+
+/** The commits whose files are worth a request: those of the sessions, when someone else has work under way too. */
+export const sharedCommits = (data: RepoData, now: number): string[] =>
+  canOverlap(buildProject(data, now).items) ? sessionCommits(withoutNoise(data), now) : [];
 
 /** The issues of its `repo` that a pull request closes. GitHub only links them when it targets the default branch. */
 export function linkedIssues(pull: RawPull, repo: string): number[] {
@@ -280,8 +286,10 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
   const names = knownNames(data);
   const named = (actor: RawActor | null) => toPerson(actor, viewer, names);
   const queuer = (pull: RawPull) => queuedBy(pull, fetched.runs);
-  const stateOf = (pull: RawPull, run: RawRun | undefined) =>
-    pullState(pull, checksOf(pull), run, named(queuer(pull))?.name.replace(/^You$/, "you"));
+  const stateOf = (pull: RawPull, run: RawRun | undefined) => {
+    const person = named(queuer(pull));
+    return pullState(pull, checksOf(pull), run, person ? nameInside(person) : undefined);
+  };
   /** Who launched a task: with its live run, or else with what last happened on the issue. */
   const personOn = (pull: RawPull | undefined, issue?: RawIssue) => {
     const { live, issueRun } = runsOf(pull, issue);
@@ -319,6 +327,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     pull: pull ? { number: pull.number, url: pull.url } : null,
     ref: pull ? `PR #${pull.number}` : `#${source.number}`,
     runUrl: null as string | null,
+    ...(pull && { files: new Set(pullFiles(pull, data)) }),
   });
 
   /** What the state of a task puts on its line, once the time had its say. `moves` are the last signs of work. */
@@ -369,15 +378,15 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     }
     const state = stuck && !blocked && !(pull && usual.stuckReason) ? waitingState(stuck, pull) : usual;
     const last = claudeComments(issue).at(-1);
+    // A run or a comment is Claude's, even before there is a commit to sign. Any other AI only leaves a comment.
+    const atWork = issueRun || last ? started : pull ? null : commentAgent(issue.comments?.nodes ?? []);
     const moves = [state.since, issue.updatedAt, last?.updatedAt, lastRun?.updated_at, pull?.updatedAt];
     items.push({
       ...base(issue, pull),
       runUrl: running?.html_url ?? null,
       ...shown(state, pull, moves),
-      // A run or a comment is Claude's, even before there is a commit to sign. Not in the queue, stuck or not.
-      agent: withEffort(
-        (pull && pullAgent(pull)) ?? ((issueRun || last) && usual.stage !== "queued" ? started : null),
-      ),
+      // Nobody is at work in the queue, stuck or not.
+      agent: withEffort((pull && pullAgent(pull)) ?? (usual.stage !== "queued" ? atWork : null)),
       person: personOn(pull, issue),
       progress: state.stage === "coding" && !pull && last ? readProgress(last.body) : null,
     });
@@ -431,7 +440,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     repo: data.repo,
     name: data.repo.split("/")[1] ?? data.repo,
     url: data.url,
-    items: items.filter((i) => i.stage !== "backlog"),
+    items: withOverlaps(items.filter((i) => i.stage !== "backlog")),
     backlog: items.filter((i) => i.stage === "backlog").length,
     handCommits: handCommits(data, now, named),
     lastWorkAt: lastWorkAt(data),

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { check, commit, issue, job, NOW, pull, repo, run, step } from "../domain/fixtures";
 import { buildProject } from "../domain/stage";
 import { discover, fetchLive } from "./client";
@@ -114,6 +114,53 @@ describe("the commits of the branches", () => {
     play(async () => ({ rateLimit: rate(1, 3999), b0: ref("main", false), b1: { ref: null } }));
     const deleted = await fetchLive(["o/app"]);
     expect(deleted.data[0]?.branches.map((b) => b.name)).toEqual(["main"]);
+  });
+});
+
+describe("the files of the commits of a session", () => {
+  const signed = (oid: string) => commit(oid, 5, { login: "ann" }, "Work\n\nCo-Authored-By: Claude <a@b>");
+  const openPull = pull(1, [], { author: { login: "sarahc" }, files: nodes([{ path: "a.ts" }]) });
+  const empty = { workflow: null, openIssues: nodes([]), closedIssues: nodes([]), closedPulls: nodes([]) };
+  /** Plays Rust, for a repo with a session of two commits. */
+  const play = (openPulls: object[], files: (oid: string) => Promise<string[]>) =>
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "github_commit_files") return files((args as { oid: string }).oid);
+      if (command !== "github_query") return [];
+      const history = { pageInfo: { hasNextPage: false }, ...nodes([signed("b"), signed("a")]) };
+      if ((args as { query: string }).query.startsWith("query Commits"))
+        return { rateLimit: null, b0: { ref: { name: "main", target: { history } } } };
+      const r0 = { ...empty, url: "", defaultBranchRef: { name: "main" }, openPulls: nodes(openPulls) };
+      return { rateLimit: null, r0 };
+    });
+  const asked = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "github_commit_files");
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("are asked when someone else works there, and one that fails only leaves its own out", async () => {
+    play([openPull], async (oid) => {
+      if (oid === "b") throw { kind: "github", message: "GitHub answered 404" };
+      return ["a.ts"];
+    });
+    const { data, error } = await fetchLive(["o/app"]);
+    expect(asked().map(([, args]) => args)).toEqual([
+      { repo: "o/app", oid: "b" },
+      { repo: "o/app", oid: "a" },
+    ]);
+    expect(error).toBeNull();
+    expect(data[0]?.branches[0]?.commits.map((c) => c.files)).toEqual([null, ["a.ts"]]);
+    const items = data.flatMap((d) => buildProject(d, NOW).items);
+    expect(items.map((i) => i.overlapWith)).toEqual(["sarahc", "ann"]);
+  });
+
+  test("are not asked for someone who works alone", async () => {
+    play([], async () => []);
+    await fetchLive(["o/app"]);
+    expect(asked()).toEqual([]);
   });
 });
 

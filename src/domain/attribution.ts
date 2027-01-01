@@ -160,6 +160,9 @@ export function knownNames(data: RepoData): Map<string, string> {
   return new Map(actors.flatMap((a) => (a?.name ? [[accountKey(a.login), a.name]] : [])));
 }
 
+/** The name of a person inside a sentence: "also edited by you". */
+export const nameInside = ({ name }: Person) => (name === "You" ? "you" : name);
+
 /** "You" for the `viewer`, the login of who uses the app. Else the first name, or the login without one. */
 export function toPerson(
   actor: RawActor | null,

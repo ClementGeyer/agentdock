@@ -1,4 +1,4 @@
-import type { RawCommit, RawPull } from "../github/types";
+import type { RawComment, RawCommit, RawPull } from "../github/types";
 import { AGENT_TOOLS, type AgentTool, CLAUDE_CODE } from "./agents.config";
 import type { Agent } from "./model";
 
@@ -84,6 +84,12 @@ function signedBy(message: string): Agent | null {
 export function commitAgent(commit: RawCommit): Agent | null {
   const tool = toolByLogin(commit.author?.user?.login);
   return signedBy(commit.message) ?? (tool ? agentOf(tool) : null);
+}
+
+/** The AI that last commented on an issue, or null. A cloud agent does when it starts, before it has a pull request. */
+export function commentAgent(comments: RawComment[]): Agent | null {
+  const [last] = comments.flatMap((c) => toolByLogin(c.author?.login) ?? []).reverse();
+  return last ? agentOf(last) : null;
 }
 
 /** The session of the AI tool that a commit was made in, when it has a line that names it. */

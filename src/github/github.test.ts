@@ -22,6 +22,12 @@ test("asks what tells who launched an AI, and where the branch of a pull request
   expect(query).toContain("mergeQueueEntry { enqueuer { ...Who } enqueuedAt }");
 });
 
+test("asks for the files of the open pull requests only", () => {
+  const { query } = liveQuery(["o/app"]);
+  expect(query.match(/files\(first: 50\) \{ nodes \{ path \} \}/g)).toHaveLength(1);
+  expect(query.slice(query.indexOf("openPulls:"), query.indexOf("closedPulls:"))).toContain("files(");
+});
+
 test("repo names travel as variables", () => {
   const { query, variables } = liveQuery(["o/app", "o/site"]);
   expect(variables).toEqual({ o0: "o", n0: "app", o1: "o", n1: "site" });

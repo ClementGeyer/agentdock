@@ -44,6 +44,7 @@ pub fn run() {
             github::github_query,
             github::github_runs,
             github::github_run_jobs,
+            github::github_commit_files,
             feedback::submit_feedback,
             dock::dock_layout,
             restart_app

@@ -93,11 +93,13 @@ test("a stuck task has the usual mark at 0.42, grey instead of amber while nothi
 
 test("every line has the same two rows: the title shrinks, never where the work is", () => {
   const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("\n}")[0];
-  expect(rule(":is(.item-title, .row2)")).toMatch(
+  expect(rule(":is(.item-title, .row2-work)")).toMatch(
     /min-width: 0;\s+white-space: nowrap;\s+overflow: hidden;\s+text-overflow: ellipsis;/,
   );
   expect(rule(".item-right")).toMatch(/flex: none;\s+font: [^;]*var\(--mono\);/);
   expect(rule(".row2")).toContain("color: var(--muted);");
+  // Who else edits the same file stays when the row is too long.
+  expect(rule(".row2-overlap")).toMatch(/flex: none;\s+max-width: 60%;\s+white-space: pre;/);
 });
 
 test("nothing is red, and no line has a track", () => {

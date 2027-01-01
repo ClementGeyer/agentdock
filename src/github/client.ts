@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { workBranches } from "../domain/sessions";
-import { failedRuns } from "../domain/stage";
+import { failedRuns, sharedCommits } from "../domain/stage";
 import { commitsQuery, DISCOVER, liveQuery, requestsFor } from "./queries";
 import type { Budget, RateLimit } from "./schedule";
 import type { RawBranchCommit, RawIssue, RawJob, RawPull, RawRun, RepoData } from "./types";
@@ -107,6 +107,16 @@ async function addCommits(data: RepoData[]): Promise<RateLimit | null> {
   return answer?.rateLimit ?? null;
 }
 
+/** Gives the commits of a session their files, when someone else can touch the same ones. Rust asks for each only once. */
+async function addFiles({ repo, branches }: RepoData, shared: string[]) {
+  const ask = async (oid: string) => {
+    const files = await invoke<string[]>("github_commit_files", { repo, oid }).catch(() => null);
+    // A commit can be on both branches.
+    for (const commit of branches.flatMap((b) => b.commits)) if (commit.oid === oid) commit.files = files;
+  };
+  await Promise.all(shared.map(ask));
+}
+
 /** Everything about the repos of one request, and the limit after each answer. */
 async function readRepos(repos: string[]): Promise<{ data: RepoData[]; rates: RateLimit[] }> {
   const [answer, runs] = await Promise.all([
@@ -134,6 +144,8 @@ async function readRepos(repos: string[]): Promise<{ data: RepoData[]; rates: Ra
     ];
   });
   const [commitsRate] = await Promise.all([addCommits(data), ...data.map(addJobs)]);
+  const now = Date.now();
+  await Promise.all(data.map((d) => addFiles(d, sharedCommits(d, now))));
   return { data, rates: [answer.rateLimit, commitsRate].filter((r) => r !== null) };
 }
 
