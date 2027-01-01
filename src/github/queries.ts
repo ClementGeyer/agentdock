@@ -19,9 +19,10 @@ export const DISCOVER = `query Discover {
 const REPO = `fragment Repo on Repository {
   nameWithOwner
   url
+  pushedAt
   workflow: object(expression: "HEAD:.github/workflows/claude.yml") { ... on Blob { text } }
   openIssues: issues(first: 30, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
-    nodes { ...IssueLine comments(last: 4) { nodes { author { ...Who } body createdAt } } }
+    nodes { ...IssueLine comments(last: 4) { nodes { author { ...Who } body createdAt updatedAt } } }
   }
   closedIssues: issues(first: 15, states: CLOSED, orderBy: { field: UPDATED_AT, direction: DESC }) {
     nodes { ...IssueLine }
@@ -44,7 +45,7 @@ const REPO = `fragment Repo on Repository {
 }
 fragment Who on Actor { __typename login ... on User { name } }
 fragment IssueLine on Issue {
-  number title url createdAt updatedAt closedAt
+  number title url author { ...Who } createdAt updatedAt closedAt
   labels(first: 10) { nodes { name } }
 }
 fragment PullLine on PullRequest {

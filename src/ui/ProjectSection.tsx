@@ -4,8 +4,8 @@ import type { ProjectColor } from "../domain/identity";
 import type { Project } from "../domain/model";
 import { openLink } from "../platform";
 import { Crayon } from "./controls";
-import { ActiveLine, DoneLine, DoneToday, QueuedLine } from "./ItemLine";
-import { ChevronIcon } from "./icons";
+import { DoneToday, ItemLine, QueuedLine } from "./ItemLine";
+import { ChevronIcon, NextIcon } from "./icons";
 import { markLabel } from "./words";
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
   label: string;
   color: ProjectColor | undefined;
   now: number;
+  /** Opens the page with its runs alone. */
+  onOpen: () => void;
   onEdit: () => void;
 }
 
@@ -27,22 +29,16 @@ function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
   );
 }
 
-/** A project and its tasks, in one block with its own color. */
-export function ProjectSection({ project, label, color, now, onEdit }: Props) {
+/** The tasks of a project: under way, in the queue, then just finished. The ones under way are always in full, however
+    many they are: the list scrolls when they do not all fit. */
+export function Runs({ project, now }: { project: Project; now: number }) {
   const [queueOpen, setQueueOpen] = useState(false);
   const { active, queued, done } = fold(project, now);
 
   return (
-    <section className="project" aria-label={label} data-color={color}>
-      <div className="project-band">
-        <button type="button" className="project-name" onClick={() => openLink(project.url)}>
-          {label}
-        </button>
-        <Crayon project={label} onClick={onEdit} />
-        <DoneToday project={project} now={now} />
-      </div>
+    <>
       {active.map((item) => (
-        <ActiveLine key={item.key} item={item} now={now} />
+        <ItemLine key={item.key} item={item} now={now} />
       ))}
       {queued.length > 0 && (
         <>
@@ -65,10 +61,30 @@ export function ProjectSection({ project, label, color, now, onEdit }: Props) {
       {done.length > 0 && (
         <div className="finished">
           {done.map((item) => (
-            <DoneLine key={item.key} item={item} now={now} />
+            <ItemLine key={item.key} item={item} now={now} />
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+/** A project and its tasks, in one block with its own color. */
+export function ProjectSection({ project, label, color, now, onOpen, onEdit }: Props) {
+  return (
+    <section className="project" aria-label={label} data-color={color}>
+      <div className="project-band">
+        <button type="button" className="project-name" onClick={() => openLink(project.url)}>
+          {label}
+        </button>
+        <Crayon project={label} onClick={onEdit} />
+        <DoneToday project={project} now={now} />
+        {/* The whole band, under the name and the crayon: see .band-open. */}
+        <button type="button" className="band-open" aria-label={`Show the runs of ${label}`} onClick={onOpen}>
+          <NextIcon />
+        </button>
+      </div>
+      <Runs project={project} now={now} />
     </section>
   );
 }

@@ -49,6 +49,7 @@ export async function discover(): Promise<{ login: string; repos: RepoChoice[] }
 interface LiveRepo {
   nameWithOwner: string;
   url: string;
+  pushedAt: string | null;
   workflow: { text?: string | null } | null;
   openIssues: { nodes: RawIssue[] };
   closedIssues: { nodes: RawIssue[] };
@@ -79,6 +80,7 @@ export async function fetchLive(repos: string[]): Promise<{ data: RepoData[]; ra
       {
         repo,
         url: live.url,
+        pushedAt: live.pushedAt,
         openIssues: live.openIssues.nodes,
         closedIssues: live.closedIssues.nodes,
         openPulls: live.openPulls.nodes,

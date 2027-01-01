@@ -31,7 +31,7 @@ export const isCodingWorkflow = (name: string) =>
   AGENT_TOOLS.some((t) => t.workflowNames?.some((known) => known.toLowerCase() === name.toLowerCase()));
 
 const agentOf = (tool: AgentTool, model: string | null = null): Agent => ({
-  name: tool.shortName ?? tool.name,
+  name: tool.name,
   model,
   effort: null,
 });

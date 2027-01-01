@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isMoving } from "../domain/fold";
 import type { Project } from "../domain/model";
 import { buildProject, sortProjects } from "../domain/stage";
 import { asGitHubError, discover, fetchLive, type GitHubError, type RepoChoice } from "../github/client";
@@ -72,7 +73,7 @@ export function useDock(settings: Settings) {
         const next = read(live.data, Date.now(), viewer);
         rate = live.rate;
         failures = 0;
-        active = next.projects.some((p) => p.items.some((i) => i.stage === "coding" || i.stage === "review"));
+        active = next.projects.some(isMoving);
         setState({ ...next, repos });
       } catch (e) {
         if (stopped) return;

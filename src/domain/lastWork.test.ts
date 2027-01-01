@@ -43,6 +43,31 @@ describe("maintenance", () => {
   });
 });
 
+describe("noise", () => {
+  const dependabot = { __typename: "Bot", login: "dependabot" };
+  const work = issue(1, [], { createdAt: ago(3 * DAY) });
+  const bump = { author: dependabot, headRefName: "dependabot/npm/vite-8", createdAt: ago(5) };
+
+  test("the pull requests, issues and runs of a bot are not work", () => {
+    expect(last({ openPulls: [pull(2, [], bump)], openIssues: [work] })).toBe(ago(3 * DAY));
+    const merged = pull(2, [], { ...bump, state: "MERGED", mergedAt: ago(2) });
+    expect(last({ closedPulls: [merged], openIssues: [work] })).toBe(ago(3 * DAY));
+    const dashboard = issue(4, [], { author: { login: "renovate" }, createdAt: ago(5) });
+    expect(last({ openIssues: [dashboard, work] })).toBe(ago(3 * DAY));
+    const review = { ...finished, name: "Claude Code Review" };
+    const byBot = run(5, "PR 2", { ...review, triggering_actor: { login: "dependabot[bot]", type: "Bot" } });
+    expect(last({ runs: [byBot], openIssues: [work] })).toBe(ago(3 * DAY));
+    // Someone else started it again, on the branch of the bot.
+    const rerun = run(5, "PR 2", { ...review, head_branch: bump.headRefName });
+    expect(last({ runs: [rerun], openPulls: [pull(2, [], bump)], openIssues: [work] })).toBe(ago(3 * DAY));
+  });
+
+  test("the merge queue is not work", () => {
+    const queue = { ...finished, head_branch: "gh-readonly-queue/main/pr-12-3f2a" };
+    expect(last({ runs: [run(5, "PR 2", queue)] })).toBeNull();
+  });
+});
+
 describe("work", () => {
   test("a run of Claude counts from its start, then from its end", () => {
     const times = { created_at: ago(30), run_started_at: ago(20), updated_at: ago(5) };

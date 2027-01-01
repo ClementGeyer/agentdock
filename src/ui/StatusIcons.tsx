@@ -16,22 +16,6 @@ const status =
     </svg>
   );
 
-/** A compact diamond with an exclamation mark. No rings: they read as a recording light. */
-export const NeedsInputIcon = status(
-  <g className="status-pulse">
-    <path
-      d="M8 3.4 12.6 8 8 12.6 3.4 8Z"
-      fill="#F87171"
-      fillOpacity="0.12"
-      stroke="#F87171"
-      strokeWidth="1.3"
-      strokeLinejoin="round"
-    />
-    <path d="M8 5.75v2.15" stroke="#F87171" strokeWidth="1.25" strokeLinecap="round" />
-    <circle cx="8" cy="9.75" r="0.7" fill="#F87171" />
-  </g>,
-);
-
 /** Three slanted bars. */
 export const WorkingIcon = status(
   <g className="status-breathe">

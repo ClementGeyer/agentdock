@@ -26,7 +26,6 @@
   --queued: #8a929c;
   --coding: #f2b457;
   --review: #74a9f7;
-  --attention: #ff7a70;
   --merged: #63c98f;
   --mono: "Geist Mono Variable", ui-monospace, monospace;
   /* Settles softly, without overshoot. */
@@ -85,9 +84,6 @@ button {
 }
 [data-stage="review"] {
   --tone: var(--review);
-}
-[data-stage="attention"] {
-  --tone: var(--attention);
 }
 [data-stage="merged"] {
   --tone: var(--merged);
@@ -263,13 +259,9 @@ button {
   border-top: 2px dotted var(--muted);
 }
 
-/* Only the light changes, never the place, and only while something really runs or waits for Clément. */
-.segment .status-breathe {
+/* Only the light changes, never the place, and only while something moves: not when every task is stuck. */
+.segment:not([data-still]) .status-breathe {
   animation: breathe 800ms ease-in-out infinite alternate;
-}
-
-.segment .status-pulse {
-  animation: wait 1.2s ease-in-out infinite alternate;
 }
 
 .glyph {
@@ -279,9 +271,9 @@ button {
   stroke-linejoin: round;
 }
 
-.glyph-cut {
-  stroke: var(--surface);
-  stroke-width: 1.5;
+/* A stuck task: its usual mark, quieter. The words next to it say why. */
+.glyph-dim {
+  opacity: 0.42;
 }
 
 /* The panel */
@@ -327,6 +319,18 @@ h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The name of a project opens it on GitHub. It is cut like the title it stands for. */
+h1 button {
+  max-width: 100%;
+  vertical-align: bottom;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+h1 button:hover {
+  color: var(--silver);
 }
 
 .icon {
@@ -434,6 +438,22 @@ header > .icon:first-child {
 
 /* Projects and their lines */
 
+/* On the page of a project, right under the header: how many runs, and the last push. */
+.repo-meta-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 16px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.repo-meta-line span {
+  font: 11.5px / 1.6 var(--mono);
+  color: var(--faint);
+}
+
 .project,
 .asleep-row {
   border: 1px solid oklch(0.36 calc(0.035 * var(--chroma, 1)) var(--hue));
@@ -455,6 +475,34 @@ header > .icon:first-child {
   border-radius: 9px 9px 0 0;
 }
 
+/* The whole band opens the page of the project, apart from the name and the crayon, which are above it. No fill and no
+   border, to not look like a button: only a chevron, in the margin that the time leaves on the right. */
+.band-open {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: 9px 9px 0 0;
+  color: var(--muted);
+}
+
+.band-open svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+}
+
+.project-band:hover .band-open svg,
+.band-open:focus-visible svg {
+  opacity: 1;
+}
+
+:is(.project-name, .crayon) {
+  position: relative;
+  z-index: 1;
+}
+
 /* As wide as its words, so that the crayon comes right after them. The only part of the band that shrinks. */
 .project-name {
   flex: 0 1 auto;
@@ -472,7 +520,7 @@ header > .icon:first-child {
 }
 
 /* The time since the last work, against the right edge of the band. It keeps its width: a long name is cut instead.
-   It opens nothing, so nothing changes under the pointer. On the band, --faint would be too dim. */
+   On the band, --faint would be too dim. */
 .done-today {
   flex: none;
   align-self: center;
@@ -483,7 +531,7 @@ header > .icon:first-child {
   color: var(--muted);
 }
 
-/* Opens the page of a project, right after its name. Hidden until the pointer is on its row, but always there for the
+/* Opens the settings of a project, right after its name. Hidden until the pointer is on its row, but always there for the
    keyboard. It keeps its width while hidden, so nothing moves when it shows. */
 .crayon {
   flex: none;
@@ -509,12 +557,11 @@ header > .icon:first-child {
 }
 
 .item {
-  position: relative;
   width: 100%;
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
   gap: 0 9px;
-  padding: 6px 12px 8px;
+  padding: 6px 12px;
 }
 
 .item > * {
@@ -527,12 +574,12 @@ header > .icon:first-child {
   color: var(--tone);
 }
 
-.item > .glyph .glyph-cut {
-  stroke: var(--block);
+/* Amber means that something is being coded. */
+.item[data-stage="coding"] > .glyph-dim {
+  color: var(--faint);
 }
 
-.row,
-.item-side {
+.row1 {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -540,12 +587,7 @@ header > .icon:first-child {
   min-width: 0;
 }
 
-.item-side {
-  flex: none;
-}
-
-.item-title,
-.item-status {
+:is(.item-title, .row2) {
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -560,38 +602,16 @@ header > .icon:first-child {
   font-weight: 500;
 }
 
-.item-time,
-.item-ref,
-.item-steps {
+.item-right {
+  flex: none;
   font: 11.5px / 1.6 var(--mono);
   font-variant-numeric: tabular-nums;
   color: var(--faint);
 }
 
-.item-steps {
-  color: var(--muted);
-}
-
-.item-status {
+.row2 {
   font-size: 12px;
   color: var(--muted);
-}
-
-.item-status strong {
-  font-weight: 500;
-  color: var(--tone);
-}
-
-.item-detail::before {
-  content: "· ";
-  margin-inline-start: 5px;
-}
-
-.item[data-stage="attention"] .item-status {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
 }
 
 .item-queued {
@@ -668,7 +688,7 @@ header > .icon:first-child {
   color: var(--muted);
 }
 
-.item-done :is(.item-status, .item-time) {
+.item-done .row2 {
   font-size: 11px;
   color: var(--faint);
 }
@@ -679,86 +699,17 @@ header > .icon:first-child {
   border-radius: 0 0 9px 9px;
 }
 
-/* The bottom edge of the line, 12 px from both sides. In a grid column, `left` would count from that column instead. */
-.track {
-  grid-column: auto;
-  position: absolute;
-  inset: auto 12px 2px 12px;
-  display: grid;
-  grid-template-columns: 1fr 4fr 3fr 1fr;
-  gap: 3px;
-}
-
-/* In the flow when the model line follows it, between the same 12 px, which are the padding of the line. */
-.item[data-under] .track {
-  position: relative;
-  inset: auto;
-  grid-column: 1 / -1;
-  width: 100%;
-  margin: 4px 0 0;
-}
-
-.item-model {
-  display: block;
-  margin-top: 4px;
-  font-size: 11px;
-  line-height: 14px;
-  color: var(--faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.track > span {
-  position: relative;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.track i {
-  position: absolute;
-  inset: 0;
-  background: var(--tone);
-  opacity: 0.55;
-  transform-origin: left;
-  transition: transform 500ms var(--ease);
-}
-
-.track [data-current] i {
-  opacity: 1;
-}
-
-.item[data-stage="attention"] .track [data-current] {
-  background: var(--tone);
-}
-
-/* Light runs along the current step only while something is really running. */
-.item[data-stage="coding"] .track [data-current]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 34%;
-  background: linear-gradient(90deg, transparent, var(--tone), transparent);
-  animation: run 1.8s linear infinite;
+/* Nor is there a band on the page of a project: there, the first line is on the top edge. */
+.project > :first-child:not(.project-band) {
+  border-start-start-radius: 9px;
+  border-start-end-radius: 9px;
 }
 
 /* The bar and the panel stay painted while hidden, ready to come back. They must not work for nothing. */
 .dock[data-open] .bar .segment *,
 .dock:not([data-open]) .marks .segment *,
-.dock:not([data-open]) .track ::after,
 .dock:not([data-open]) .loading i {
   animation-play-state: paused;
-}
-
-@keyframes run {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(300%);
-  }
 }
 
 .empty {

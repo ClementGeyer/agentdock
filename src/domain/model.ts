@@ -1,4 +1,4 @@
-export type Stage = "attention" | "coding" | "review" | "queued" | "merged" | "backlog";
+export type Stage = "coding" | "review" | "queued" | "merged" | "backlog";
 
 export type CheckState = "passed" | "failed" | "running";
 
@@ -37,8 +37,12 @@ export interface Item {
   title: string;
   url: string;
   stage: Stage;
-  /** Something failed or waits for a runner, as opposed to a question waiting for an answer. */
-  broken: boolean;
+  /** Nothing moves anymore, for the reason in `stuckReason`. The task keeps its stage, and its mark is dimmed. */
+  stuck: boolean;
+  /** In the words of its line, e.g. "merge conflict". Null unless `stuck`. */
+  stuckReason: string | null;
+  /** Stuck by the time alone: nothing happened, so there is nothing to notify. */
+  stale: boolean;
   /** Short state in words, e.g. "Checks running". */
   status: string;
   /** Why it is in this state, when that helps. */
@@ -48,19 +52,14 @@ export interface Item {
   agent: Agent | null;
   progress: Progress | null;
   pull: { number: number; url: string } | null;
-  checks: Check[];
+  /** Where the work is: the pull request once it exists, the issue before. E.g. "PR #208" or "#199". */
+  ref: string;
   /** The run behind the state: Claude's while it codes or when it failed, the queued one when it waits for a runner. */
   runUrl: string | null;
   /** Who did it, or launched the AI on it. Null when GitHub names nobody. */
   person?: Person | null;
-  // Nothing sets or draws the fields below yet.
-  /** Nothing moves anymore, for the reason in `stuckReason`, e.g. "merge conflict". */
-  stuck?: boolean;
-  stuckReason?: string | null;
-  /** The name of someone else whose run touches the same file. */
+  /** The name of someone else whose run touches the same file. Nothing sets or draws it yet. */
   overlapWith?: string | null;
-  /** Where the work is, e.g. "main" or "PR #208". */
-  ref?: string;
 }
 
 export interface Project {
@@ -71,4 +70,6 @@ export interface Project {
   backlog: number;
   /** The last real work, however old. Null when there is none in what was fetched. */
   lastWorkAt: string | null;
+  /** The last push to any branch. Null for an empty repo. */
+  pushedAt: string | null;
 }

@@ -2,15 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { RawJob, RawPull, RawRun, RepoData } from "../github/types";
 import { AGENT_TOOLS } from "./agents.config";
 import { ago, check, issue, job, NOW, pull, queuedRun, repo, run, step } from "./fixtures";
-import {
-  buildProject,
-  failedRuns,
-  leadStage,
-  linkedIssues,
-  projectLabels,
-  readProgress,
-  sortProjects,
-} from "./stage";
+import { buildProject, failedRuns, linkedIssues, projectLabels, readProgress, sortProjects } from "./stage";
 
 const build = (more: Partial<RepoData>) => buildProject(repo(more), NOW);
 const only = (more: Partial<RepoData>) => {
@@ -62,10 +54,12 @@ describe("an issue without a pull request", () => {
     const body = "Which **payment** provider? See [the brief](https://x.y) <!-- marker -->";
     const comments = { nodes: [{ author: { login: "claude" }, body, createdAt: ago(5) }] };
     expect(only({ openIssues: [issue(1, ["blocked"], { comments })] })).toMatchObject({
-      stage: "attention",
+      stage: "coding",
+      stuck: true,
+      stuckReason: "blocked",
       status: "Blocked",
       detail: "Which payment provider? See the brief",
-      agent: { name: "Claude", model: null, effort: null },
+      agent: { name: "Claude Code", model: null, effort: null },
     });
   });
 
@@ -84,10 +78,10 @@ describe("a failed run", () => {
   });
   const lineOf = (failed: RawRun, comments: ReturnType<typeof by>[] = []) =>
     only({ openIssues: [issue(1, ["in-progress"], { comments: { nodes: comments } })], runs: [failed] });
-  /** The words of the line, with the jobs GitHub gave, if any. */
+  /** The state of the line, then its words, with the jobs GitHub gave, if any. */
   const words = (conclusion: string, jobs?: RawJob[] | null, comments: ReturnType<typeof by>[] = []) => {
-    const { status, detail } = lineOf(over(conclusion, { jobs }), comments);
-    return `${status} / ${detail}`;
+    const { status, stuckReason } = lineOf(over(conclusion, { jobs }), comments);
+    return `${status} / ${stuckReason}`;
   };
 
   const setUp = step("Set up job", "success");
@@ -101,11 +95,12 @@ describe("a failed run", () => {
   };
 
   test.each(["failure", "timed_out", "startup_failure", "cancelled"])(
-    "needs attention after a %s, and leads to its run",
+    "leaves a task stuck after a %s, and leads to its run",
     (conclusion) => {
       const line = {
-        stage: "attention",
-        broken: true,
+        stage: "coding",
+        stuck: true,
+        stale: false,
         since: ago(1),
         runUrl: "https://github.com/o/app/actions/runs/5",
       };
@@ -116,34 +111,34 @@ describe("a failed run", () => {
   );
 
   test.each<[string, string, RawJob[] | null, string]>([
-    ["a timeout", "timed_out", null, "Run timed out / Timed out"],
-    ["a timeout between two steps", "timed_out", [job("timed_out", [setUp])], "Run timed out / Timed out"],
-    ["a timeout in a step", "timed_out", [dangling], `Run timed out / Timed out at "${claude}"`],
+    ["a timeout", "timed_out", null, "Run timed out / timed out"],
+    ["a timeout between two steps", "timed_out", [job("timed_out", [setUp])], "Run timed out / timed out"],
+    ["a timeout in a step", "timed_out", [dangling], `Run timed out / timed out at "${claude}"`],
     [
       "a timeout in a step that GitHub then cancelled",
       "timed_out",
       [job("cancelled", [setUp, step(claude, "cancelled"), step("Post", "skipped")])],
-      `Run timed out / Timed out at "${claude}"`,
+      `Run timed out / timed out at "${claude}"`,
     ],
-    ["a cancellation", "cancelled", [job("cancelled", [])], "Run cancelled / Cancelled"],
-    ["a workflow that did not start", "startup_failure", [], "Run failed / Workflow failed to start"],
-    ["a job without steps", "failure", [job("failure", [])], "Run failed / Runner disconnected"],
+    ["a cancellation", "cancelled", [job("cancelled", [])], "Run cancelled / run cancelled"],
+    ["a workflow that did not start", "startup_failure", [], "Run failed / workflow failed to start"],
+    ["a job without steps", "failure", [job("failure", [])], "Run failed / runner disconnected"],
     [
       "a job without a list of steps",
       "failure",
       [job("failure", [], { steps: undefined })],
-      "Run failed / Runner disconnected",
+      "Run failed / runner disconnected",
     ],
-    ["a step that never ended", "failure", [dangling], "Run failed / Runner disconnected"],
-    ["a failing step", "failure", [failing], `Run failed / Failed at "${claude}"`],
+    ["a step that never ended", "failure", [dangling], "Run failed / runner disconnected"],
+    ["a failing step", "failure", [failing], `Run failed / failed at "${claude}"`],
     [
       "the job that failed among others",
       "failure",
       [job("skipped", []), job("success", [setUp]), failing],
-      `Run failed / Failed at "${claude}"`,
+      `Run failed / failed at "${claude}"`,
     ],
-    ["no jobs", "failure", null, "Run failed / Check run logs"],
-    ["no failing step", "failure", [job("failure", [setUp])], "Run failed / Check run logs"],
+    ["no jobs", "failure", null, "Run failed / run failed"],
+    ["no failing step", "failure", [job("failure", [setUp])], "Run failed / run failed"],
   ])("%s", (_name, conclusion, jobs, expected) => {
     expect(words(conclusion, jobs)).toBe(expected);
   });
@@ -156,14 +151,14 @@ describe("a failed run", () => {
   ])("says the usage limit when the action reports it: %s", (error) => {
     for (const body of [report(error), error]) {
       for (const login of ["claude", "claude[bot]"]) {
-        expect(words("failure", [failing], [by(login, body)])).toBe("Run failed / Usage limit reached");
-        expect(words("failure", null, [by(login, body)])).toBe("Run failed / Usage limit reached");
+        expect(words("failure", [failing], [by(login, body)])).toBe("Run failed / usage limit reached");
+        expect(words("failure", null, [by(login, body)])).toBe("Run failed / usage limit reached");
       }
     }
     // What GitHub says for sure comes first.
     const comments = [by("claude", report(error))];
-    expect(words("failure", [dangling], comments)).toBe("Run failed / Runner disconnected");
-    expect(words("timed_out", null, comments)).toBe("Run timed out / Timed out");
+    expect(words("failure", [dangling], comments)).toBe("Run failed / runner disconnected");
+    expect(words("timed_out", null, comments)).toBe("Run timed out / timed out");
   });
 
   test("never says the usage limit without that report, nor that the run is retried", () => {
@@ -202,7 +197,8 @@ describe("a failed run", () => {
     const failed = over("cancelled", { created_at: ago(60) });
     expect(only({ openIssues, runs: [failed, run(6, "Issue 1")] }).status).toBe("Coding");
     expect(only({ openIssues, runs: [failed], openPulls: [pull(2, [], branch)] })).toMatchObject({
-      status: "Ready to merge",
+      status: "In review",
+      stuck: false,
       runUrl: null,
     });
   });
@@ -242,37 +238,39 @@ describe("an issue with a pull request", () => {
       "Checks running",
       "ci",
     ],
-    ["a failed check", pull(2, [check("ci", "FAILURE")], branch), "attention", "Checks failed", "ci"],
+    ["a failed check", pull(2, [check("ci", "FAILURE")], branch), "review", "Checks failed", "ci"],
     [
       "a conflict",
       pull(2, [], { ...branch, mergeable: "CONFLICTING" }),
-      "attention",
+      "review",
       "Merge conflict",
       "with debug",
     ],
-    [
-      "a draft by Claude",
-      pull(2, [], { ...branch, isDraft: true }),
-      "attention",
-      "Draft, waiting for you",
-      null,
-    ],
-    ["everything green", pull(2, [check("ci", "SUCCESS")], branch), "review", "Ready to merge", "into debug"],
+    ["a draft by Claude", pull(2, [], { ...branch, isDraft: true }), "review", "Draft", null],
+    ["everything green", pull(2, [check("ci", "SUCCESS")], branch), "review", "In review", "into debug"],
   ])("%s", (_name, p, stage, status, detail) => {
     expect(withPull(p)).toMatchObject({ number: 1, stage, status, detail, pull: { number: 2 } });
   });
 
   test("open review comments", () => {
-    const reviewThreads = {
-      nodes: [
-        { isResolved: false, isOutdated: false },
-        { isResolved: true, isOutdated: false },
-      ],
-    };
-    expect(withPull(pull(2, [], { ...branch, reviewThreads }))).toMatchObject({
-      status: "Review comments",
-      detail: "1 to address",
-    });
+    const open = { isResolved: false, isOutdated: false };
+    const status = (...nodes: (typeof open)[]) =>
+      withPull(pull(2, [], { ...branch, reviewThreads: { nodes } })).status;
+    expect(status(open, { ...open, isResolved: true })).toBe("1 review comment");
+    expect(status(open, open, { ...open, isOutdated: true })).toBe("2 review comments");
+  });
+
+  test("a failed check is named, and several are counted", () => {
+    const failing = (...names: string[]) =>
+      withPull(
+        pull(
+          2,
+          names.map((name) => check(name, "FAILURE")),
+          branch,
+        ),
+      );
+    expect(failing("ci")).toMatchObject({ stuck: true, stuckReason: "ci failed", detail: "ci" });
+    expect(failing("ci", "lint")).toMatchObject({ stuckReason: "2 checks failed", detail: "ci, lint" });
   });
 
   test("goes back to coding while Claude fixes it", () => {
@@ -284,7 +282,7 @@ describe("an issue with a pull request", () => {
   });
 
   test("the auto-merge job is not a check to wait for", () => {
-    expect(withPull(pull(2, [check("auto-merge", null)], branch)).status).toBe("Ready to merge");
+    expect(withPull(pull(2, [check("auto-merge", null)], branch)).status).toBe("In review");
   });
 });
 
@@ -292,8 +290,9 @@ describe("a run that waits for a runner", () => {
   const SECOND = 1 / 60;
   const url = (id: number) => `https://github.com/o/app/actions/runs/${id}`;
   const warning = (id: number, name: string, minutes: number) => ({
-    stage: "attention",
-    broken: true,
+    stuck: true,
+    stuckReason: "waiting for runner",
+    stale: false,
     status: "Waiting for runner",
     detail: `${name} still queued`,
     since: ago(minutes),
@@ -313,13 +312,18 @@ describe("a run that waits for a runner", () => {
       only({ openPulls: [pull(2, checks, branch)], runs: waiting(minutes, onPull("CI")) }),
     ];
     const normal = [
-      { stage: "queued", status: "Next", broken: false, runUrl: null },
-      { stage: "coding", status: "Starting", broken: false, runUrl: url(5) },
-      { stage: "review", status: "Checks running", detail: "ci", broken: false, runUrl: null },
+      { stage: "queued", status: "Next", stuck: false, runUrl: null },
+      { stage: "coding", status: "Starting", stuck: false, runUrl: url(5) },
+      { stage: "review", status: "Checks running", detail: "ci", stuck: false, runUrl: null },
     ];
     expect(states(0)).toMatchObject(normal);
     expect(states(2 - SECOND)).toMatchObject(normal);
-    const stuck = ["Next issue", "Claude Code", "CI"].map((name) => warning(5, name, 2));
+    // Even the one in the queue: a run is there for it.
+    const stuck = [
+      { stage: "coding", ...warning(5, "Next issue", 2) },
+      { stage: "coding", ...warning(5, "Claude Code", 2) },
+      { stage: "review", ...warning(5, "CI", 2) },
+    ];
     expect(states(2)).toMatchObject(stuck);
   });
 
@@ -336,7 +340,7 @@ describe("a run that waits for a runner", () => {
   });
 
   test("warns when Claude's own run waits, on an issue or a pull request, and still names Claude", () => {
-    const claude = { agent: { name: "Claude" }, ...warning(5, "Claude Code", 3) };
+    const claude = { agent: { name: "Claude Code" }, ...warning(5, "Claude Code", 3) };
     expect(only({ openIssues: [working], runs: [queuedRun(5, "Issue 1", 3)] })).toMatchObject(claude);
     expect(only({ openPulls: [pull(2)], runs: [queuedRun(5, "PR 2", 3)] })).toMatchObject(claude);
     // A retry after a failure: the failure is the old news.
@@ -371,13 +375,13 @@ describe("a run that waits for a runner", () => {
     expect(issueWith({ status: "in_progress" })).toMatchObject({
       stage: "coding",
       status: "Coding",
-      broken: false,
+      stuck: false,
       runUrl: url(5),
     });
     expect(issueWith({ status: "completed", conclusion: "success" })).toMatchObject({
       stage: "coding",
       status: "In progress",
-      broken: false,
+      stuck: false,
       runUrl: null,
     });
 
@@ -390,12 +394,12 @@ describe("a run that waits for a runner", () => {
     expect(pullWith(null, { status: "in_progress" })).toMatchObject({
       stage: "review",
       status: "Checks running",
-      broken: false,
+      stuck: false,
     });
     expect(pullWith("SUCCESS", { status: "completed", conclusion: "success" })).toMatchObject({
       stage: "review",
-      status: "Ready to merge",
-      broken: false,
+      status: "In review",
+      stuck: false,
     });
   });
 
@@ -405,7 +409,7 @@ describe("a run that waits for a runner", () => {
         openPulls: [pull(2, [], branch)],
         runs: [queuedRun(5, "PR 2", 90, { ...onPull("Claude Code Review"), run_started_at: ago(minutes) })],
       });
-    expect(rerun(1)).toMatchObject({ status: "Ready to merge", broken: false });
+    expect(rerun(1)).toMatchObject({ status: "In review", stuck: false });
     expect(rerun(3)).toMatchObject(warning(5, "Claude Code Review", 3));
   });
 
@@ -424,10 +428,10 @@ describe("a run that waits for a runner", () => {
   test("a run that waits for something else, or of another task, is not one", () => {
     for (const status of ["pending", "waiting", "requested"]) {
       const runs = [queuedRun(5, "Issue 1", 9, { ...next, status })];
-      expect(only({ openIssues: [ready], runs })).toMatchObject({ status: "Next", broken: false });
+      expect(only({ openIssues: [ready], runs })).toMatchObject({ status: "Next", stuck: false });
     }
     const runs = [queuedRun(5, "Issue 8", 9, next), queuedRun(6, "Next issue", 9, next)];
-    expect(only({ openIssues: [ready], runs })).toMatchObject({ status: "Next", broken: false });
+    expect(only({ openIssues: [ready], runs })).toMatchObject({ status: "Next", stuck: false });
   });
 
   test("Claude at work comes before it, even in an older run, but not a run that was just queued", () => {
@@ -473,7 +477,7 @@ describe("a run that waits for a runner", () => {
     const openIssues = [issue(1, ["blocked"])];
     expect(only({ openIssues, runs: [queuedRun(5, "Issue 1", 3, next)] })).toMatchObject({
       status: "Blocked",
-      broken: false,
+      stuckReason: "blocked",
       runUrl: null,
     });
     expect(only({ openIssues, runs: [queuedRun(5, "Issue 1", 3)] })).toMatchObject(
@@ -482,9 +486,118 @@ describe("a run that waits for a runner", () => {
   });
 });
 
+describe("a task where nothing moves anymore", () => {
+  const HOURS = 60;
+  const DAYS = 24 * HOURS;
+  const MINUTE_BEFORE = -1;
+  const stuck = (reason: string) => ({ stuck: true, stuckReason: reason, stale: true });
+  const fine = { stuck: false, stuckReason: null, stale: false };
+
+  test("is stuck after two hours without progress, and keeps its stage", () => {
+    const quiet = (minutes: number) =>
+      only({ openIssues: [issue(1, ["in-progress"], { updatedAt: ago(minutes) })] });
+    expect(quiet(2 * HOURS + MINUTE_BEFORE)).toMatchObject({ stage: "coding", ...fine });
+    expect(quiet(2 * HOURS)).toMatchObject({ stage: "coding", ...stuck("no progress for 2h") });
+    expect(quiet(23.9 * HOURS)).toMatchObject(stuck("no progress for 23h"));
+    expect(quiet(3 * DAYS)).toMatchObject(stuck("no progress for 3d"));
+  });
+
+  test("moves as long as its run, its issue, Claude's checklist or its pull request does", () => {
+    const old = { created_at: ago(3 * HOURS), run_started_at: ago(3 * HOURS), updated_at: ago(3 * HOURS) };
+    const line = (moved: { run?: number; issue?: number; comment?: number }) => {
+      const comment = { author: { login: "claude" }, body: "- [ ] Build", createdAt: ago(3 * HOURS) };
+      const nodes = [{ ...comment, updatedAt: ago(moved.comment ?? 3 * HOURS) }];
+      return only({
+        openIssues: [
+          issue(1, ["in-progress"], { updatedAt: ago(moved.issue ?? 3 * HOURS), comments: { nodes } }),
+        ],
+        runs: [run(5, "Issue 1", { ...old, updated_at: ago(moved.run ?? 3 * HOURS) })],
+      });
+    };
+    // It leads to the run, which has not ended.
+    expect(line({})).toMatchObject({ ...stuck("no progress for 3h"), runUrl: expect.stringMatching(/5$/) });
+    for (const moved of [{ run: 5 }, { issue: 5 }, { comment: 5 }]) expect(line(moved)).toMatchObject(fine);
+
+    const fixing = (pushed: number) =>
+      only({ openPulls: [pull(2, [], { updatedAt: ago(pushed) })], runs: [run(5, "PR 2", old)] });
+    expect(fixing(3 * HOURS)).toMatchObject({ stage: "coding", ...stuck("no progress for 3h") });
+    expect(fixing(5)).toMatchObject({ stage: "coding", ...fine });
+  });
+
+  test("a review takes the time it takes, and so does the queue", () => {
+    const times = { createdAt: ago(9 * DAYS), updatedAt: ago(9 * DAYS) };
+    for (const p of [pull(2, [], times), pull(2, [check("ci", null)], times)]) {
+      expect(only({ openPulls: [p] })).toMatchObject({ stage: "review", ...fine });
+    }
+    expect(only({ openIssues: [issue(1, ["ready"], times)] })).toMatchObject({ stage: "queued", ...fine });
+  });
+
+  test("a draft is stuck after three days, whoever made it", () => {
+    for (const headRefName of ["feature", branch.headRefName]) {
+      const draft = (minutes: number, more: Partial<RepoData> = {}) =>
+        only({
+          openPulls: [pull(2, [], { headRefName, isDraft: true, createdAt: ago(minutes) })],
+          ...more,
+        });
+      expect(draft(3 * DAYS + MINUTE_BEFORE)).toMatchObject({ stage: "review", status: "Draft", ...fine });
+      expect(draft(3 * DAYS)).toMatchObject({ stage: "review", ...stuck("draft for 3 days") });
+      expect(draft(6.5 * DAYS)).toMatchObject(stuck("draft for 6 days"));
+      // Claude is at work on it.
+      expect(draft(6 * DAYS, { runs: [run(5, "PR 2")] })).toMatchObject({ stage: "coding", ...fine });
+    }
+  });
+
+  test("what GitHub says for sure comes before the time", () => {
+    const old = { created_at: ago(9 * HOURS), run_started_at: ago(9 * HOURS), updated_at: ago(8 * HOURS) };
+    const failed = run(5, "Issue 1", { ...old, status: "completed", conclusion: "cancelled" });
+    const quiet = { updatedAt: ago(8 * HOURS) };
+    expect(only({ openIssues: [issue(1, ["in-progress"], quiet)], runs: [failed] })).toMatchObject({
+      stuckReason: "run cancelled",
+      stale: false,
+    });
+    expect(only({ openIssues: [issue(1, ["blocked"], quiet)] })).toMatchObject({
+      stuckReason: "blocked",
+      stale: false,
+    });
+  });
+});
+
+describe("the noise of a repo", () => {
+  const bots = ["dependabot", "renovate[bot]"].map((login) => ({ __typename: "Bot", login }));
+  const merged = { state: "MERGED" as const, mergedAt: ago(5) };
+
+  test("leaves no line: neither the pull requests of the bots nor the merge queue", () => {
+    for (const author of bots) {
+      const noise = { author, headRefName: "deps/vite-8" };
+      expect(build({ openPulls: [pull(2, [check("ci", "FAILURE")], noise)] }).items).toEqual([]);
+      expect(build({ closedPulls: [pull(2, [], { ...noise, ...merged })] }).items).toEqual([]);
+    }
+    const queue = { headRefName: "gh-readonly-queue/main/pr-12-3f2a" };
+    expect(build({ openPulls: [pull(2, [], queue)] }).items).toEqual([]);
+    // The one next to it stays, and only that one.
+    const openPulls = [pull(2, [], { author: bots[0] }), pull(3)];
+    expect(only({ openPulls }).number).toBe(3);
+  });
+
+  test("does not reach the line of someone's work", () => {
+    // Renovate copies the release notes, which name the issues of another repo.
+    const notes = pull(2, [], { author: bots[1], body: "Fixes #1" });
+    expect(only({ openIssues: [issue(1, ["in-progress"])], openPulls: [notes] })).toMatchObject({
+      number: 1,
+      stage: "coding",
+      ref: "#1",
+    });
+    const inQueue = queuedRun(5, "PR 3", 9, { name: "CI", head_branch: "gh-readonly-queue/main/pr-3-3f2a" });
+    expect(only({ openPulls: [pull(3)], runs: [inQueue] })).toMatchObject({
+      status: "In review",
+      stuck: false,
+    });
+  });
+});
+
 test("a pull request without an issue gets its own line", () => {
   const item = only({ openPulls: [pull(4, [], { title: "Promote debug to main", baseRefName: "main" })] });
-  expect(item).toMatchObject({ number: 4, status: "Ready to merge", detail: "into main" });
+  expect(item).toMatchObject({ number: 4, status: "In review", detail: "into main", ref: "PR #4" });
 });
 
 test("merged work stays for a day, on one line", () => {
@@ -524,8 +637,9 @@ describe("an open issue whose pull request is merged", () => {
       status: "Merged",
       detail: "into debug",
       since: ago(0.1),
-      agent: { name: "Claude", model: "Sonnet 5.5", effort: "xhigh" },
+      agent: { name: "Claude Code", model: "Sonnet 5.5", effort: "xhigh" },
       pull: { number: 2, url: "https://github.com/o/app/pull/2" },
+      ref: "PR #2",
     });
   });
 
@@ -580,7 +694,7 @@ describe("an open issue whose pull request is merged", () => {
       const openPulls = [pull(3, [], { headRefName: "claude/issue-1-again" })];
       expect(only({ openIssues: [working], openPulls, closedPulls: old })).toMatchObject({
         number: 1,
-        status: "Ready to merge",
+        status: "In review",
         pull: { number: 3 },
       });
     });
@@ -613,7 +727,7 @@ test("names the AI while it codes, on its PR and once merged", () => {
   const signatures = { nodes: [{ commit: { message: "x\n\nCo-Authored-By: Claude Sonnet 5.5 <a@b>" } }] };
   const working = issue(1, ["in-progress"]);
   expect(only({ openIssues: [working], runs: [run(1, "Issue 1")], workflow }).agent).toEqual({
-    name: "Claude",
+    name: "Claude Code",
     model: "Opus 5.6",
     effort: null,
   });
@@ -637,7 +751,7 @@ describe("the effort of the workflow", () => {
 
   test("reaches a running issue before its first commit", () => {
     expect(only({ openIssues: [working], runs: [run(1, "Issue 1")], workflow }).agent).toEqual({
-      name: "Claude",
+      name: "Claude Code",
       model: "Opus 5.6",
       effort: "xhigh",
     });
@@ -656,7 +770,7 @@ describe("the effort of the workflow", () => {
   ];
 
   test("joins the model of a signed commit, open or merged, with or without an issue", () => {
-    const agent = { name: "Claude", model: "Sonnet 5.5", effort: "xhigh" };
+    const agent = { name: "Claude Code", model: "Sonnet 5.5", effort: "xhigh" };
     expect(everywhere("Claude Sonnet 5.5").map((i) => i.agent)).toEqual([agent, agent, agent, agent]);
   });
 
@@ -766,10 +880,8 @@ describe("the branch of an AI agent", () => {
     expect(linked(`${agent}/fix-x`, more).sort()).toEqual([4, 7]);
   });
 
-  test.each(AGENTS)("a draft by %s waits for Clément", (agent) => {
-    for (const rest of ["issue-3-x", "fix-x"]) {
-      expect(draft(`${agent}/${rest}`)).toEqual(["attention", "Draft, waiting for you"]);
-    }
+  test.each(AGENTS)("a draft by %s is a draft like any other", (agent) => {
+    for (const rest of ["issue-3-x", "fix-x"]) expect(draft(`${agent}/${rest}`)).toEqual(["review", "Draft"]);
   });
 
   test.each(OTHERS)("%s is not one", (name) => {
@@ -783,16 +895,20 @@ test("a finished checklist has no current step", () => {
   expect(readProgress("no list")).toBeNull();
 });
 
-test("projects that need attention come first", () => {
+test("projects are in the order of their work, whether it moves or not", () => {
   const named = (name: string, more: Partial<RepoData>) =>
     buildProject(repo({ repo: `o/${name}`, ...more }), NOW);
   const sorted = sortProjects([
     named("quiet", {}),
     named("queued", { openIssues: [issue(1, ["ready"])] }),
+    named("reviewed", { openPulls: [pull(1)] }),
     named("stuck", { openIssues: [issue(1, ["blocked"]), issue(2, ["ready"])] }),
+    named("coded", { openIssues: [issue(1, ["in-progress"])] }),
+    named("finished", { closedIssues: [issue(1, [], { closedAt: ago(5) })] }),
+    named("calm", {}),
   ]);
-  expect(sorted.map((p) => p.name)).toEqual(["stuck", "queued", "quiet"]);
-  expect(sorted.map(leadStage)).toEqual(["attention", "queued", null]);
+  const order = ["coded", "stuck", "reviewed", "queued", "finished", "calm", "quiet"];
+  expect(sorted.map((p) => p.name)).toEqual(order);
 });
 
 test("a project goes by its name, with its owner when another owner's has the same", () => {

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { ago, issue, NOW, pull, repo } from "./fixtures";
-import { fold, isIdle } from "./fold";
+import { fold, isIdle, isMoving } from "./fold";
 import type { Item } from "./model";
 import { buildProject } from "./stage";
 
@@ -32,4 +32,17 @@ test("a project is idle once its last finished task folds", () => {
   expect([isIdle(finished, NOW), isIdle(finished, NOW + 30 * 60_000)]).toEqual([false, true]);
   expect(isIdle(buildProject(repo(), NOW), NOW)).toBe(true);
   expect(isIdle(buildProject(repo({ openIssues: [issue(1, ["ready"])] }), NOW), NOW)).toBe(false);
+});
+
+test("a project moves while something is coded or reviewed, not when all of it is stuck, queued or finished", () => {
+  const moving = (more: Parameters<typeof repo>[0]) => isMoving(buildProject(repo(more), NOW));
+  expect(moving({ openIssues: [issue(1, ["in-progress"])] })).toBe(true);
+  expect(moving({ openPulls: [pull(1)] })).toBe(true);
+  const stuck = {
+    openIssues: [issue(1, ["blocked"])],
+    openPulls: [pull(2, [], { mergeable: "CONFLICTING" })],
+  };
+  expect(moving(stuck)).toBe(false);
+  expect(moving({ ...stuck, openPulls: [...stuck.openPulls, pull(3)] })).toBe(true);
+  expect(moving({ openIssues: [issue(1, ["ready"])], closedIssues: [done(5, 3)] })).toBe(false);
 });

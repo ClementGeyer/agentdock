@@ -2,15 +2,15 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { systemName } from "../domain/feedback";
-import { ago, check, issue, NOW, pull, repo, run } from "../domain/fixtures";
+import { ago, check, issue, NOW, pull, queuedRun, repo, run } from "../domain/fixtures";
 import { buildProject } from "../domain/stage";
 import { tally } from "../domain/tally";
 import { DEFAULTS } from "../state/settings";
 import type { Updater } from "../state/useUpdater";
 import { Panel, type View } from "./Panel";
-import { AsleepIcon, DoneIcon, NeedsInputIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
+import { AsleepIcon, DoneIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
 import { autostartLabel } from "./words";
 
 const updater: Updater = { version: "1.0.0", state: { step: "off" }, check: () => {}, install: () => {} };
@@ -55,6 +55,11 @@ const ASLEEP = ["sample-portfolio", "sample-archive", "sample-intranet-and-booki
   repo: `o/${name}`,
   url: `https://github.com/o/${name}`,
 }));
+/** The two pages of BUSY. */
+const PAGES = [
+  { project: "o/busy", page: "runs" },
+  { project: "o/busy", page: "settings" },
+] as const;
 const BUSY = {
   repo: "o/busy",
   openIssues: [issue(1, ["in-progress"]), issue(2, ["in-progress"])],
@@ -77,18 +82,16 @@ test("everything asleep: the crescent alone, with the words and the real count a
 test("busy: the icons of the bar with their counts, and no summary text", () => {
   const html = draw([BUSY, { openIssues: [issue(4, ["blocked"])] }, ...ASLEEP]);
   const top = header(html);
-  const icons = [NeedsInputIcon, WorkingIcon, ReviewIcon, DoneIcon];
+  const icons = [WorkingIcon, ReviewIcon, DoneIcon];
   const places = icons.map((icon) => top.indexOf(svg(icon)));
   expect(places.every((p) => p > 0)).toBe(true);
   expect(places).toEqual([...places].sort((a, b) => a - b));
-  expect(top.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["1", "2", "1", "1"]);
-  expect(top).toContain('title="2 tasks being coded"');
+  // The blocked task counts with the others being coded: nothing sets it apart up there.
+  expect(top.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["3", "1", "1"]);
+  expect(top).toContain('title="3 tasks being coded"');
   expect(top).toContain('title="1 task in review"');
-  expect(top).toContain('title="1 task needs you"');
-  expect(top).toContain('<span class="sr-only">1 task needs you</span>');
-  expect(top).not.toContain("1 task needs you</strong>");
   expect(top).not.toContain("asleep");
-  expect(seen(html)).toEqual(["1", "2", "1", "1"]);
+  expect(seen(html)).toEqual(["3", "1", "1"]);
 
   // Two tasks being coded and one in review: a count each, with its words out of sight.
   const busy = header(draw([BUSY]));
@@ -171,12 +174,12 @@ test("an asleep project says when it was last worked on, however long ago, but n
     const parts = [...(card.firstElementChild?.children ?? [])];
     expect(parts[0]?.outerHTML).toBe(svg(AsleepIcon, 14));
     expect(parts.slice(1).map((part) => part.className)).toEqual(["project-name", "crayon", "done-today"]);
-    expect(card.querySelector("button .done-today, .done-today button")).toBeNull();
+    expect(card.querySelector("button .done-today, .done-today button, .band-open")).toBeNull();
   }
   expect(html).not.toMatch(/class="(drawer|counter|item)|aria-expanded/);
 });
 
-test("on an asleep card, the name opens the repo and the crayon only its page", () => {
+test("on an asleep card, the name opens the repo and the crayon only its settings", () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   const setView = vi.fn();
@@ -191,7 +194,7 @@ test("on an asleep card, the name opens the repo and the crayon only its page", 
   expect(setView).not.toHaveBeenCalled();
 
   click(".crayon");
-  expect(setView).toHaveBeenCalledExactlyOnceWith({ project: "o/sample-portfolio" });
+  expect(setView).toHaveBeenCalledExactlyOnceWith({ project: "o/sample-portfolio", page: "settings" });
   expect(open).not.toHaveBeenCalled();
 
   click(".project-name");
@@ -227,8 +230,10 @@ test("two followed repos with the same name show their owner, busy or asleep, an
     sections: ["ann/app", "site"],
     crayons: ["Customize ann/app", "Customize site", "Customize bob/App"],
   });
-  expect(names(twins, { project: "bob/App" }).title).toBe("bob/App");
-  expect(names(twins, { project: "ann/site" }).title).toBe("site");
+  for (const page of ["runs", "settings"] as const) {
+    expect(names(twins, { project: "bob/App", page }).title).toBe("bob/App");
+    expect(names(twins, { project: "ann/site", page }).title).toBe("site");
+  }
   // Once the other one is not followed anymore, the name is enough.
   expect(names(twins.slice(0, 2))).toMatchObject({ busy: ["app", "site"], asleep: [] });
 });
@@ -240,98 +245,187 @@ const running = (...numbers: number[]) => ({
   runs: numbers.map((n) => run(n, `Issue ${n}`)),
   workflow: WORKFLOW,
 });
-/** The markup of each active line. */
-const lines = (html: string) => html.match(/<button type="button" class="item" .*?<\/button>/gs) ?? [];
+const FAILED = { status: "completed", conclusion: "failure" };
 
-test("a full line has its model under the track, and only numbers next to the current step", () => {
+/** Each line on screen: its mark, its title, where it is, and its second row. */
+const lines = (html: string) => {
+  const place = document.createElement("div");
+  place.innerHTML = html;
+  return [...place.querySelectorAll(".item:not(.item-queued)")].map((line) => {
+    // The same parts, whatever the work and its state.
+    expect([...line.children].map((part) => part.getAttribute("class"))).toEqual([
+      expect.stringMatching(/^glyph( glyph-dim)?$/),
+      "row1",
+      "row2",
+    ]);
+    const mark = [line.getAttribute("data-stage"), line.querySelector(".glyph-dim") && "dimmed"];
+    const words = [".item-title", ".item-right", ".row2"].map(
+      (part) => line.querySelector(part)?.textContent,
+    );
+    return [mark.filter(Boolean).join(", "), ...words];
+  });
+};
+
+test("every line has the same two rows, moving, stuck or finished", () => {
+  const sarah = { __typename: "User", login: "sarahc", name: "Sarah Chen" };
   const comments = {
     nodes: [
       { author: { login: "claude" }, body: "- [x] Read\n- [ ] Build the contact form", createdAt: ago(5) },
     ],
   };
-  const coding = { ...running(1), openIssues: [issue(1, ["in-progress"], { comments })] };
-  const review = {
-    openPulls: [pull(9, [check("ci", null)], { headRefName: "claude/issue-1-x" })],
-    workflow: "--model claude-opus-5-6",
-  };
-  const drawn = lines(draw([coding, review]));
-  expect(drawn).toHaveLength(2);
-  for (const line of drawn) {
-    expect(line).toContain("data-under=");
-    expect(line.indexOf('class="track"')).toBeLessThan(line.indexOf('class="item-model"'));
-    expect(line).toMatch(/<span class="item-model">[^<]+<\/span><\/button>$/);
-    const status = line.slice(line.indexOf('class="item-status"'), line.indexOf('class="track"'));
-    expect(status).not.toMatch(/Claude|Opus/);
-    expect(status).toContain("item-ref");
-  }
-  expect(drawn[0]).toContain('class="item-model">Claude Opus 5.6 · xhigh</span>');
-  expect(drawn[0]).toContain('class="item-detail">Build the contact form</span>');
-  expect(drawn[0]).toContain('class="item-steps">1/2</span>');
-  // This pull request only says that Claude wrote it.
-  expect(drawn[1]).toContain('class="item-model">Claude</span>');
+  const by = { triggering_actor: { login: "sarahc", type: "User" } };
+  const html = draw([
+    {
+      openIssues: [
+        issue(1, ["in-progress"], { comments }),
+        issue(2, ["in-progress"]),
+        issue(3, ["in-progress"], { updatedAt: ago(130) }),
+        issue(4, ["in-progress"]),
+        issue(5, ["blocked"]),
+      ],
+      runs: [run(1, "Issue 1", by), run(2, "Issue 2", { ...FAILED, ...by }), queuedRun(4, "Issue 4", 3, by)],
+      openPulls: [
+        pull(6, [check("ci", null)], { author: sarah }),
+        pull(7, [], { headRefName: "copilot/x", author: sarah, mergeable: "CONFLICTING" }),
+        pull(8, [], { headRefName: "devin/x", isDraft: true, createdAt: ago(6 * 24 * 60) }),
+      ],
+      closedPulls: [pull(9, [], { author: sarah, state: "MERGED", mergedAt: ago(4) })],
+    },
+  ]);
+  const found = lines(html);
+  expect(found).toHaveLength(9);
+  expect(found).toEqual(
+    expect.arrayContaining([
+      ["coding", "Issue 1", "#1", "Sarah · Claude Code · Build the contact form"],
+      ["coding, dimmed", "Issue 2", "#2", "Sarah · Claude Code · run failed"],
+      ["coding, dimmed", "Issue 3", "#3", "no progress for 2h"],
+      ["coding, dimmed", "Issue 4", "#4", "Sarah · Claude Code · waiting for runner"],
+      ["coding, dimmed", "Issue 5", "#5", "blocked"],
+      ["review", "PR 6", "PR #6", "Sarah · checks running"],
+      ["review, dimmed", "PR 7", "PR #7", "Sarah · Copilot · merge conflict"],
+      ["review, dimmed", "PR 8", "PR #8", "Devin · draft for 6 days"],
+      ["merged", "PR 9", "PR #9", "Sarah · merged 4m ago"],
+    ]),
+  );
 });
 
-test("the model line says what is known, and is not there without an AI", () => {
-  const plain = draw([{ ...running(1), workflow: "claude_args: --max-turns 40" }]);
-  expect(plain).toContain('class="item-model">Claude</span>');
-  const nobody = draw([{ ...running(1), runs: [] }]);
-  expect(lines(nobody)).toHaveLength(1);
-  expect(nobody).not.toMatch(/item-model|data-under/);
+test("the model is in the tooltip of its line, and nowhere on it", () => {
+  const html = draw([running(1)]);
+  expect(html).toContain('title="Issue 1\nClaude Code · coding\nOpus 5.6 · xhigh"');
+  expect(body(html).replace(/title="[^"]*"/g, "")).not.toMatch(/Opus|xhigh/);
 });
 
-test("many tasks at once, in one repo or several, all keep their full line", () => {
-  const comments = {
-    nodes: [{ author: { login: "claude" }, body: "- [x] Read\n- [ ] Add tests", createdAt: ago(5) }],
+test("nothing on screen asks for something: no red, no bubble, no track, no action, no tab", () => {
+  const html = draw([
+    { openIssues: [issue(1, ["blocked"]), issue(2, ["in-progress"])], runs: [run(2, "Issue 2", FAILED)] },
+    { openPulls: [pull(3, [check("ci", "FAILURE")])] },
+  ]);
+  expect(html).not.toMatch(/needs? you|waiting for you|#F87171|status-pulse|glyph-cut|class="track"/i);
+  expect(html).not.toMatch(/role="tab|class="button"/);
+});
+
+test("the bots and the merge queue leave no trace, not even a count", () => {
+  const dependabot = { __typename: "Bot", login: "dependabot" };
+  const noise = {
+    openPulls: [
+      pull(7, [check("ci", "FAILURE")], { title: "Bump vite", author: dependabot }),
+      pull(8, [], { title: "Queue", headRefName: "gh-readonly-queue/main/pr-3-3f2a" }),
+    ],
   };
-  const coding = (...numbers: number[]) => ({
-    ...running(...numbers),
-    openIssues: numbers.map((n) => issue(n, ["in-progress"], { comments })),
-  });
-  const review = {
-    openPulls: [6, 7].map((n) => pull(n, [check("ci", null)], { headRefName: `claude/issue-${n}-x` })),
-    workflow: WORKFLOW,
-  };
-  const failed = {
-    openPulls: [pull(8, [check("ci", "FAILURE")], { headRefName: "claude/issue-8-x" })],
-    workflow: WORKFLOW,
-  };
+  const quiet = draw([noise]);
+  expect(body(quiet)).toContain('class="asleep-row"');
+  expect(body(quiet)).toContain("No agent runs yet");
+  // Next to real work, the block is the same as without them.
+  const mine = pull(3);
+  expect(draw([{ openPulls: [mine, ...noise.openPulls] }])).toBe(draw([{ openPulls: [mine] }]));
+  expect(quiet.replace(/<[^>]+>/g, " ")).not.toMatch(/bump|queue|hidden|dependabot/i);
+});
+
+test("many tasks at once, in one repo or several, all keep their line", () => {
   for (const [repos, total] of [
-    [[coding(1, 2, 3, 4, 5)], 5],
-    [[1, 2, 3, 4, 5].map((n) => coding(n)), 5],
-    [[coding(1, 2, 3), coding(4, 5), review, failed], 8],
+    [[running(1, 2, 3, 4, 5)], 5],
+    [[1, 2, 3, 4, 5].map((n) => running(n)), 5],
   ] as const) {
     const drawn = lines(draw([...repos]));
     expect(drawn).toHaveLength(total);
-    for (const line of drawn) {
-      expect(line).toMatch(/class="item-status"><strong>[^<]+<\/strong><span class="item-detail">[^<]+</);
-      expect(line).toMatch(/class="item-ref">(PR )?#\d</);
-      expect(count(line, 'class="track"')).toBe(1);
-      expect(count(line, 'class="item-model"')).toBe(1);
+    for (const [, , ref, work] of drawn) {
+      expect(ref).toMatch(/^#\d$/);
+      expect(work).toBe("Claude Code · coding");
     }
   }
-  const crowd = lines(draw([coding(1, 2, 3, 4, 5)]));
-  for (const line of crowd) {
-    expect(line).toContain('class="item-detail">Add tests</span>');
-    expect(line).toContain('class="item-steps">1/2</span>');
-    expect(line).toContain('class="item-model">Claude Opus 5.6 · xhigh</span>');
-  }
-  // The same line, alone or in a crowd.
-  expect(crowd[0]).toBe(lines(draw([coding(1)]))[0]);
 });
 
-test("a task that needs Clément has its model line, and its reference on the title row", () => {
-  const blocked = {
-    ...running(5),
-    openIssues: [issue(5, ["blocked"])],
-    runs: [run(5, "Issue 5", { status: "completed", conclusion: "success" })],
+describe("the page of a project", () => {
+  const data = { ...BUSY, pushedAt: ago(11) };
+  const show = (more: Parameters<typeof repo>[0] = data) => {
+    const place = document.createElement("div");
+    place.innerHTML = draw([more, ...ASLEEP], false, false, PAGES[0]);
+    return place;
   };
-  for (const html of [draw([blocked]), draw([blocked, running(1, 2, 3, 4)])]) {
-    const line = lines(html).find((l) => l.includes('data-stage="attention"')) ?? "";
-    const title = line.slice(line.indexOf('class="item-title"'), line.indexOf('class="item-status"'));
-    expect(title).toContain('class="item-ref">#5</span><span class="item-time"');
-    expect(count(line, "item-ref")).toBe(1);
-    expect(line).toMatch(/<span class="item-model">Claude Opus 5\.6 · xhigh<\/span><\/button>$/);
-  }
+  const texts = (place: Element, selector: string) =>
+    [...place.querySelectorAll(selector)].map((e) => e.textContent);
+
+  test("has its active runs and its last push under the header, then the lines of the list", () => {
+    const place = show();
+    expect(texts(place, ".repo-meta-line")).toEqual(["3 active runspushed 11m ago"]);
+    expect(texts(place, ".repo-meta-line span")).toEqual(["pushed 11m ago"]);
+    expect([...(place.querySelector(".scroll")?.children ?? [])].map((part) => part.className)).toEqual([
+      "repo-meta-line",
+      "project",
+    ]);
+    // Its name is in the header: no band, and nothing of the other projects.
+    expect(place.querySelector(".project-band, .asleep")).toBeNull();
+    expect(lines(place.innerHTML)).toEqual(lines(draw([data])));
+  });
+
+  test("has Back, the name, the badge of the dev build and the pin in its header", () => {
+    const top = header(draw([data], false, false, PAGES[0], () => {}, true));
+    expect(top.match(/aria-label="[^"]+"|<h1>|DEV/g)?.slice(1)).toEqual([
+      'aria-label="Back"',
+      "<h1>",
+      "DEV",
+      'aria-label="Keep open"',
+    ]);
+  });
+
+  test("says so when nothing is active, and draws no empty block", () => {
+    const quiet = show({ repo: "o/busy" });
+    expect(texts(quiet, ".repo-meta-line")).toEqual(["No active runs"]);
+    expect(quiet.querySelector(".project")).toBeNull();
+    // A queue alone is not a run.
+    const queue = show({ repo: "o/busy", openIssues: [issue(1, ["ready"])] });
+    expect(texts(queue, ".repo-meta-line")).toEqual(["No active runs"]);
+    expect(texts(queue, ".counter")).toEqual(["1 task in queue"]);
+  });
+
+  test("opens from the band, its name opens GitHub, and Back returns to the list", () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const setView = vi.fn();
+    const place = document.createElement("div");
+    const root = createRoot(place);
+    const click = (selector: string) => act(() => place.querySelector<HTMLElement>(selector)?.click());
+    act(() => root.render(panel([data], false, false, "work", setView)));
+    click(".band-open");
+    expect(setView).toHaveBeenLastCalledWith(PAGES[0]);
+    click(".crayon");
+    expect(setView).toHaveBeenLastCalledWith(PAGES[1]);
+    expect(open).not.toHaveBeenCalled();
+
+    act(() => root.render(panel([data], false, false, PAGES[0], setView)));
+    click("h1 button");
+    expect(open).toHaveBeenCalledExactlyOnceWith("https://github.com/o/app", "_blank", expect.anything());
+    click('[aria-label="Back"]');
+    expect(setView).toHaveBeenLastCalledWith("work");
+
+    // The settings of the project have its name too, and only change what is on this computer.
+    act(() => root.render(panel([data], false, false, PAGES[1], setView)));
+    expect(place.querySelector("h1")?.textContent).toBe("busy");
+    expect(place.querySelector(".swatches")).not.toBeNull();
+    expect(place.querySelector("h1 button, .repo-meta-line, .item")).toBeNull();
+    act(() => root.unmount());
+    open.mockRestore();
+  });
 });
 
 test("nobody is asleep before the first answer, or without a project", () => {
@@ -409,7 +503,7 @@ test("the header icons say what they do in a pill of the panel, never in a nativ
 });
 
 test("the dev build says so in the header of every page, and the stable app never does", () => {
-  const views = ["work", "settings", "repos", "feedback", { project: "o/busy" }] as const;
+  const views = ["work", "settings", "repos", "feedback", ...PAGES] as const;
   for (const view of views) {
     const [stable, dev] = [false, true].map((dev) => draw([BUSY], false, false, view, () => {}, dev));
     expect(count(header(dev ?? ""), '<span class="dev-badge">DEV</span>')).toBe(1);
@@ -429,7 +523,7 @@ const page = (view: View, repos: Parameters<typeof draw>[0] = [BUSY]) => draw(re
 const root = (html: string) => html.slice(0, html.indexOf(">"));
 
 test("the panel is the same on every page: none asks for another height than its content", () => {
-  for (const view of ["settings", "repos", "feedback", { project: "o/busy" }] as const) {
+  for (const view of ["settings", "repos", "feedback", ...PAGES] as const) {
     expect(root(page(view))).toBe(root(page("work")));
   }
 });
@@ -462,7 +556,7 @@ test("Settings lists what concerns the whole dock, the version last, and no samp
 
 test("feedback opens from the settings alone, and its Back returns there", () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  for (const view of ["work", "repos", { project: "o/busy" }] as const) {
+  for (const view of ["work", "repos", ...PAGES] as const) {
     expect(page(view)).not.toMatch(/feedback/i);
   }
   const setView = vi.fn();

@@ -3,8 +3,6 @@
 export interface AgentTool {
   id: string;
   name: string;
-  /** What goes in front of a model, when it is not `name`: "Claude Opus 5.6". */
-  shortName?: string;
   /**
    * UNVERIFIED: the accounts it uses on GitHub, as seen or documented at some point. Vendors rename them, so correct
    * them here. The case and a final "[bot]", which only the REST API adds, do not matter.
@@ -26,7 +24,6 @@ export interface AgentTool {
 export const CLAUDE_CODE: AgentTool = {
   id: "claude-code",
   name: "Claude Code",
-  shortName: "Claude",
   botLogins: ["claude"],
   appSlugs: ["claude"],
   branchPrefixes: ["claude/"],

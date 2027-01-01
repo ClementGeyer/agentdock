@@ -1,16 +1,16 @@
 import { expect, test } from "vitest";
 import type { Item, Stage } from "../domain/model";
 import {
-  agentName,
+  activeLabel,
   allAsleepLabel,
   asleepLabel,
   autostartLabel,
   elapsed,
+  fullLine,
   fullTitle,
   lastWorkLabel,
   markLabel,
-  reference,
-  trackFill,
+  workLabel,
 } from "./words";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
@@ -22,14 +22,16 @@ const item = (stage: Stage, more: Partial<Item> = {}): Item => ({
   title: "Issue",
   url: "",
   stage,
-  broken: false,
+  stuck: false,
+  stuckReason: null,
+  stale: false,
   status: "",
   detail: null,
   since: before(0),
   agent: null,
   progress: null,
   pull: null,
-  checks: [],
+  ref: "#1",
   runUrl: null,
   ...more,
 });
@@ -41,8 +43,8 @@ test("elapsed time", () => {
 });
 
 test("marks have words for tooltips and screen readers", () => {
-  expect([markLabel("answer", 1), markLabel("coding", 3)]).toEqual([
-    "1 task needs you",
+  expect([markLabel("review", 1), markLabel("coding", 3)]).toEqual([
+    "1 task in review",
     "3 tasks being coded",
   ]);
 });
@@ -76,32 +78,61 @@ test("the last work is a time ago, in days after 24 hours", () => {
   expect(lastWorkLabel(null, NOW)).toBe("No agent runs yet");
 });
 
-test("an AI goes by its name, its model and its effort", () => {
-  const name = (model: string | null, effort: string | null) => agentName({ name: "Claude", model, effort });
-  expect(name("Opus 5.6", "xhigh")).toBe("Claude Opus 5.6 · xhigh");
-  expect(name("Opus 5.6", null)).toBe("Claude Opus 5.6");
-  expect(name(null, "xhigh")).toBe("Claude");
-  expect(name(null, null)).toBe("Claude");
+const sarah = { login: "sarahc", name: "Sarah" };
+const copilot = { name: "Copilot", model: null, effort: null };
+
+test("the second row says who, with which AI, and what is happening", () => {
+  const you = { login: "ClementGeyer", name: "You" };
+  const claude = { name: "Claude Code", model: "Opus 5.6", effort: "xhigh" };
+  const progress = { done: 1, total: 4, current: "Run the unit tests" };
+  const words = (stage: Stage, more: Partial<Item>) => workLabel(item(stage, more), NOW);
+
+  const coding = { person: you, agent: claude, status: "Coding" };
+  expect(words("coding", coding)).toBe("You · Claude Code · coding");
+  expect(words("coding", { ...coding, progress })).toBe("You · Claude Code · Run the unit tests");
+  expect(words("coding", { ...coding, progress: { ...progress, current: null } })).toBe(
+    "You · Claude Code · coding",
+  );
+  expect(words("review", { person: sarah, agent: copilot, status: "In review" })).toBe(
+    "Sarah · Copilot · in review",
+  );
+  expect(words("coding", { status: "Fixing the PR" })).toBe("fixing the PR");
+  const merged = { person: you, agent: claude, status: "Merged", since: before(300) };
+  expect(words("merged", merged)).toBe("You · Claude Code · merged 5m ago");
 });
 
-test("a task goes by its PR number once it has one", () => {
-  const withPull = item("merged", { number: 17, pull: { number: 18, url: "" } });
-  expect([reference(item("coding")), reference(withPull)]).toEqual(["#1", "PR #18"]);
-  expect([fullTitle(item("coding")), fullTitle(withPull)]).toEqual(["Issue", "Issue (issue #17)"]);
+test("a stuck task says why instead, and nobody is invented", () => {
+  const stuck = { stuck: true, status: "Merge conflict", stuckReason: "merge conflict" };
+  const progress = { done: 1, total: 4, current: "Add tests" };
+  const words = (more: Partial<Item>) => workLabel(item("review", { ...stuck, ...more }), NOW);
+  expect(words({ person: sarah, agent: copilot, progress })).toBe("Sarah · Copilot · merge conflict");
+  expect(words({ person: sarah })).toBe("Sarah · merge conflict");
+  expect(words({ person: null, agent: copilot })).toBe("Copilot · merge conflict");
+  expect(words({})).toBe("merge conflict");
 });
 
-test("the track fills with the checklist, then the checks", () => {
-  const progress = { done: 1, total: 4, current: "x" };
-  const pull = { number: 2, url: "" };
-  const checks = [
-    { name: "ci", state: "passed" as const, url: null },
-    { name: "review", state: "running" as const, url: null },
-  ];
-  expect(trackFill(item("queued"))).toEqual([0, 0, 0, 0]);
-  expect(trackFill(item("coding", { progress }))).toEqual([1, 0.25, 0, 0]);
-  expect(trackFill(item("review", { pull, checks }))).toEqual([1, 1, 0.5, 0]);
-  expect(trackFill(item("attention", { pull }))).toEqual([1, 1, 0, 0]);
-  expect(trackFill(item("merged"))).toEqual([1, 1, 1, 1]);
+test("the tooltip has both rows in full, then what they leave out", () => {
+  const withPull = { number: 17, pull: { number: 18, url: "" } };
+  expect([fullTitle(item("coding")), fullTitle(item("merged", withPull))]).toEqual([
+    "Issue",
+    "Issue (issue #17)",
+  ]);
+  const agent = (model: string | null, effort: string | null) => ({ name: "Claude Code", model, effort });
+  const lines = (more: Partial<Item>) =>
+    fullLine(item("review", { status: "Checks running", ...more }), NOW).split("\n");
+  expect(lines({ ...withPull, detail: "ci", person: sarah, agent: agent("Opus 5.6", "xhigh") })).toEqual([
+    "Issue (issue #17)",
+    "Sarah · Claude Code · checks running",
+    "ci",
+    "Opus 5.6 · xhigh",
+  ]);
+  expect(lines({ agent: agent("Opus 5.6", null) }).at(-1)).toBe("Opus 5.6");
+  // An effort says nothing without its model.
+  expect(lines({ agent: agent(null, "xhigh") })).toEqual(["Issue", "Claude Code · checks running"]);
+});
+
+test("the page of a project counts its active runs", () => {
+  expect([0, 1, 5].map(activeLabel)).toEqual(["No active runs", "1 active run", "5 active runs"]);
 });
 
 test("the start with the system has the words of each system", () => {

@@ -3,27 +3,27 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { MarkKind, Tally } from "../domain/tally";
 import { Bar } from "./Bar";
-import { AsleepIcon, DoneIcon, NeedsInputIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
+import { AsleepIcon, DoneIcon, QueuedIcon, ReviewIcon, WorkingIcon } from "./StatusIcons";
 
 const draw = (
   counts: Partial<Record<MarkKind, number>>,
   more: { asleep?: number; offline?: boolean } = {},
 ) => {
-  const marks = Object.entries(counts).map(([kind, count]) => ({ kind, count }) as Tally);
+  const marks = Object.entries(counts).map(([kind, count]) => ({ kind, count, still: false }) as Tally);
   return renderToStaticMarkup(createElement(Bar, { marks, asleep: 0, offline: false, open: false, ...more }));
 };
 const svg = (icon: typeof DoneIcon, size?: number) => renderToStaticMarkup(createElement(icon, { size }));
 const count = (html: string, part: string) => html.split(part).length - 1;
 
-test("the capsule shows needs input, coding, review and done, in this order, with a divider between them", () => {
-  const html = draw({ broken: 1, answer: 1, coding: 2, review: 1, done: 4 });
+test("the capsule shows coding, review and done, in this order, with a divider between them", () => {
+  const html = draw({ coding: 2, review: 1, done: 4 });
   expect(html).toContain('data-state="active"');
-  const icons = [NeedsInputIcon, WorkingIcon, ReviewIcon, DoneIcon];
+  const icons = [WorkingIcon, ReviewIcon, DoneIcon];
   const places = icons.map((icon) => html.indexOf(svg(icon)));
   expect(places.every((p) => p > 0)).toBe(true);
   expect(places).toEqual([...places].sort((a, b) => a - b));
-  expect(html.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["2", "2", "1", "4"]);
-  expect(count(html, "bar-divider")).toBe(3);
+  expect(html.match(/(?<=<span aria-hidden="true">)\d+/g)).toEqual(["2", "1", "4"]);
+  expect(count(html, "bar-divider")).toBe(2);
 });
 
 test("review has its own blue count, next to coding or without it", () => {
@@ -33,10 +33,9 @@ test("review has its own blue count, next to coding or without it", () => {
   expect(mixed).toContain(`${svg(DoneIcon)}<span aria-hidden="true">4</span>`);
   expect(mixed).toContain('<span class="sr-only">1 task in review</span>');
 
-  const waiting = draw({ answer: 1, review: 2 });
-  expect(waiting.indexOf(svg(NeedsInputIcon))).toBeLessThan(waiting.indexOf(svg(ReviewIcon)));
-  expect(waiting).toContain(svg(ReviewIcon));
-  expect(waiting).not.toContain(svg(WorkingIcon));
+  const alone = draw({ review: 2 });
+  expect(alone).toContain(svg(ReviewIcon));
+  expect(alone).not.toContain(svg(WorkingIcon));
 });
 
 test("a state without a count has no segment and no divider", () => {
@@ -47,8 +46,11 @@ test("a state without a count has no segment and no divider", () => {
 });
 
 test("each segment keeps its words for screen readers, until the panel says them", () => {
-  const html = draw({ broken: 1, answer: 2 });
-  expect(html).toContain("1 task failed, 2 tasks need you");
+  const html = draw({ coding: 1, review: 2 });
+  expect(html.match(/(?<=<span class="sr-only">)[^<]+/g)).toEqual([
+    "1 task being coded",
+    "2 tasks in review",
+  ]);
   expect(html).toContain('<div class="bar" aria-hidden="false"');
   const open = createElement(Bar, { marks: [], asleep: 1, offline: false, open: true });
   expect(renderToStaticMarkup(open)).toContain('aria-hidden="true" data-state="asleep"');
@@ -59,7 +61,16 @@ test("a queue alone has its own icon, and nothing moves", () => {
   expect(html).toContain(`${svg(QueuedIcon)}<span aria-hidden="true">3</span>`);
   expect(html).toContain('<span class="sr-only">3 tasks in queue</span>');
   expect(count(html, "<svg")).toBe(1);
-  expect(html).not.toMatch(/status-(breathe|pulse)/);
+  expect(html).not.toContain("status-breathe");
+});
+
+test("a count of stuck tasks alone keeps its icon and its place, and only asks it to be still", () => {
+  const bar = (still: boolean) => {
+    const marks: Tally[] = [{ kind: "coding", count: 1, still }];
+    return renderToStaticMarkup(createElement(Bar, { marks, asleep: 0, offline: false, open: false }));
+  };
+  expect(bar(true)).toContain('<span class="segment" data-still="true">');
+  expect(bar(true).replace(' data-still="true"', "")).toBe(bar(false));
 });
 
 test("the pill counts the projects that are asleep, and never says idle", () => {

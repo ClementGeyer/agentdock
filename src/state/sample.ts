@@ -99,6 +99,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
   const live: RepoData = {
     repo: "sample/northbeam",
     url: site("northbeam"),
+    pushedAt: at(12),
     openIssues: [
       issue("northbeam", 14, "Case study template", ["ready"]),
       issue("northbeam", 15, "Newsletter signup in the footer", ["ready"]),
@@ -147,6 +148,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
     {
       repo: "sample/velo-noir",
       url: site("velo-noir"),
+      pushedAt: at(40),
       openIssues: [
         issue("velo-noir", 8, "Book a test ride", ["blocked"], {
           comments: { nodes: [{ author: { login: "claude" }, body: question, createdAt: at(18) }] },
@@ -163,6 +165,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
     {
       repo: "sample/maison-verre",
       url: site("maison-verre"),
+      pushedAt: at(4),
       openIssues: [
         issue("maison-verre", 5, "Gallery with keyboard navigation", ["in-progress"], {
           comments: checklist(3),
@@ -177,6 +180,7 @@ export function sampleData(now: number, startedAt: number): RepoData[] {
     {
       repo: "sample/portfolio",
       url: site("portfolio"),
+      pushedAt: at(3000),
       openIssues: [],
       closedIssues: [],
       openPulls: [],
