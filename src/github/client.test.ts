@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, test, vi } from "vitest";
 import { issue, job, repo, run, step } from "../domain/fixtures";
-import { fetchLive } from "./client";
+import { discover, fetchLive } from "./client";
 import type { RawRun } from "./types";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -24,6 +24,13 @@ const jobRequests = () => vi.mocked(invoke).mock.calls.filter(([command]) => com
 
 beforeEach(() => {
   vi.mocked(invoke).mockReset();
+});
+
+test("the login of the viewer comes with the repos", async () => {
+  const labels = { ready: {}, progress: {}, blocked: {} };
+  const nodes = [{ nameWithOwner: "o/app", isTemplate: false, ...labels }];
+  vi.mocked(invoke).mockResolvedValue({ viewer: { login: "ClementGeyer", repositories: { nodes } } });
+  expect(await discover()).toEqual({ login: "ClementGeyer", repos: [{ repo: "o/app", auto: true }] });
 });
 
 test("a healthy refresh asks for no jobs", async () => {

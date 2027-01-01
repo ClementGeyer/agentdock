@@ -1,6 +1,24 @@
 /** Shapes returned by GitHub, limited to what the queries ask for. */
+
+/** An account. `claude` is one of type "User", so only the table of `agents.config.ts` tells an AI from a person. */
+export interface RawActor {
+  login: string;
+  /** The name on the profile. The REST API never gives it. */
+  name?: string | null;
+  /** "User", "Bot"... from GraphQL. */
+  __typename?: string;
+  /** The same, from the REST API. */
+  type?: string;
+}
+
+export interface RawCommit {
+  message: string;
+  /** `user` is null when GitHub knows no account for the email. The committer is not asked: see `attribution.ts`. */
+  author?: { user: RawActor | null } | null;
+}
+
 export interface RawComment {
-  author: { login: string } | null;
+  author: RawActor | null;
   body: string;
   createdAt: string;
 }
@@ -30,7 +48,7 @@ export interface RawPull {
   number: number;
   title: string;
   url: string;
-  author: { login: string } | null;
+  author: RawActor | null;
   state: "OPEN" | "CLOSED" | "MERGED";
   isDraft: boolean;
   createdAt: string;
@@ -40,8 +58,8 @@ export interface RawPull {
   baseRefName: string;
   body: string;
   mergeable?: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
-  /** The last commits, for the AI that signed them. */
-  signatures?: { nodes: { commit: { message: string } }[] };
+  /** Its own last commits, for who made them and the AI that signed them. */
+  signatures?: { nodes: { commit: RawCommit }[] };
   closingIssuesReferences: { nodes: { number: number }[] };
   reviewThreads?: { nodes: { isResolved: boolean; isOutdated: boolean }[] };
   commits?: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: RawCheck[] } } | null } }[] };
@@ -71,6 +89,8 @@ export interface RawRun {
   head_branch: string | null;
   /** What started it, e.g. "issue_comment" or "schedule". */
   event: string;
+  /** Who started it, or its last rerun. */
+  triggering_actor?: RawActor | null;
   status: string;
   conclusion: string | null;
   created_at: string;

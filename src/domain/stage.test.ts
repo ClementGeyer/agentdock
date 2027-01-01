@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { RawJob, RawPull, RawRun, RepoData } from "../github/types";
+import { AGENT_TOOLS } from "./agents.config";
 import { ago, check, issue, job, NOW, pull, queuedRun, repo, run, step } from "./fixtures";
 import {
   buildProject,
@@ -672,6 +673,70 @@ test("names no AI for queued work, or when nobody signed", () => {
   expect(only({ openPulls: [pull(3)] }).agent).toBeNull();
 });
 
+describe("the person on a line", () => {
+  const sarah = { __typename: "User", login: "sarahc", name: "Sarah Chen" };
+  const claude = { __typename: "User", login: "claude", name: "Claude" };
+  const working = issue(1, ["in-progress"]);
+  const by = (login: string, more: Partial<RawRun> = {}) =>
+    run(5, "Issue 1", {
+      triggering_actor: { login, type: login.endsWith("[bot]") ? "Bot" : "User" },
+      ...more,
+    });
+  const personOf = (more: Partial<RepoData>, viewer: string | null = "ClementGeyer") => {
+    const [item] = buildProject(repo(more), NOW, viewer).items;
+    return item?.person;
+  };
+  const you = { login: "ClementGeyer", name: "You" };
+
+  test("is who started the run, while it codes, on its pull request and once merged", () => {
+    const over = by("ClementGeyer", { status: "completed", conclusion: "success", created_at: ago(40) });
+    const mine = { ...branch, author: claude };
+    const merged = pull(2, [], { ...mine, state: "MERGED", mergedAt: ago(5) });
+    const closed = issue(1, [], { closedAt: ago(5) });
+    for (const more of [
+      { openIssues: [working], runs: [by("ClementGeyer")] },
+      { openIssues: [working], openPulls: [pull(2, [], mine)], runs: [over] },
+      { openIssues: [working], closedPulls: [merged], runs: [over] },
+      { closedIssues: [closed], closedPulls: [merged], runs: [over] },
+    ]) {
+      expect(personOf(more)).toEqual(you);
+    }
+    expect(personOf({ openIssues: [working], runs: [by("ClementGeyer")] }, null)?.name).toBe("ClementGeyer");
+  });
+
+  test("is who called Claude again on a pull request, while that run is live", () => {
+    const openPulls = [pull(2, [], { ...branch, author: sarah })];
+    const again = by("tomb", { id: 6, display_title: "PR 2" });
+    expect(personOf({ openPulls, runs: [again] })?.login).toBe("tomb");
+    expect(personOf({ openPulls, runs: [{ ...again, status: "completed" }] })?.name).toBe("Sarah");
+  });
+
+  test("has the same name when Actions only gives the login", () => {
+    const openPulls = [pull(2, [], { title: "Issue 1", author: sarah })];
+    expect(personOf({ openPulls, runs: [by("SarahC")] })?.name).toBe("Sarah");
+  });
+
+  test("is who called Claude in a comment when a bot started the run", () => {
+    const comments = {
+      nodes: [
+        { author: sarah, body: "@claude implement this issue", createdAt: ago(9) },
+        { author: claude, body: "- [ ] Read", createdAt: ago(8) },
+      ],
+    };
+    const openIssues = [issue(1, ["in-progress"], { comments })];
+    expect(personOf({ openIssues, runs: [by("github-actions[bot]")] })).toEqual({
+      login: "sarahc",
+      name: "Sarah",
+    });
+  });
+
+  test("is the author of a pull request by hand, and nobody when GitHub names nobody", () => {
+    expect(personOf({ openPulls: [pull(3, [], { author: sarah })] })?.name).toBe("Sarah");
+    expect(personOf({ openPulls: [pull(3, [], branch)] })).toBeNull();
+    expect(personOf({ openIssues: [issue(1, ["ready"])] })).toBeNull();
+  });
+});
+
 test("links issues from the branch, the body and GitHub", () => {
   const p = pull(9, [], {
     headRefName: "claude/issue-3-x",
@@ -682,14 +747,8 @@ test("links issues from the branch, the body and GitHub", () => {
 });
 
 describe("the branch of an AI agent", () => {
-  const AGENTS = ["claude", "codex", "copilot", "cursor", "devin"];
-  const OTHERS = [
-    "feature/issue-3-x",
-    "jules/issue-3-x",
-    "my-claude/issue-3-x",
-    "claude-issue-3-x",
-    "issue-3-x",
-  ];
+  const AGENTS = AGENT_TOOLS.flatMap((t) => t.branchPrefixes).map((prefix) => prefix.replace(/\/$/, ""));
+  const OTHERS = ["feature/issue-3-x", "my-claude/issue-3-x", "claude-issue-3-x", "issue-3-x"];
   const linked = (headRefName: string, more: Partial<RawPull> = {}) =>
     linkedIssues(pull(9, [], { headRefName, ...more }));
   const draft = (headRefName: string) => {

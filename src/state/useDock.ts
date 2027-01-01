@@ -26,8 +26,8 @@ const EMPTY: DockState = { projects: null, repos: [], syncedAt: null, error: nul
 export const isFollowed = (choice: RepoChoice, follow: Settings["follow"]) =>
   follow[choice.repo] ?? choice.auto;
 
-const read = (data: RepoData[], now: number) => ({
-  projects: sortProjects(data.map((d) => buildProject(d, now))),
+const read = (data: RepoData[], now: number, viewer: string | null) => ({
+  projects: sortProjects(data.map((d) => buildProject(d, now, viewer))),
   syncedAt: now,
   error: null,
 });
@@ -48,7 +48,7 @@ export function useDock(settings: Settings) {
       const startedAt = Date.now();
       const tick = () => {
         const now = Date.now();
-        setState((old) => ({ ...old, ...read(sampleData(now, startedAt), now) }));
+        setState((old) => ({ ...old, ...read(sampleData(now, startedAt), now, null) }));
         timer = setTimeout(tick, SAMPLE_EVERY);
       };
       tick();
@@ -56,6 +56,7 @@ export function useDock(settings: Settings) {
     }
 
     let repos: RepoChoice[] = [];
+    let viewer: string | null = null;
     let discoveredAt = 0;
     let failures = 0;
     const tick = async () => {
@@ -63,12 +64,12 @@ export function useDock(settings: Settings) {
       let rate = null;
       try {
         if (Date.now() - discoveredAt > DISCOVER_EVERY) {
-          repos = (await discover()).repos;
+          ({ login: viewer, repos } = await discover());
           discoveredAt = Date.now();
         }
         const live = await fetchLive(repos.filter((r) => isFollowed(r, follow.current)).map((r) => r.repo));
         if (stopped) return;
-        const next = read(live.data, Date.now());
+        const next = read(live.data, Date.now(), viewer);
         rate = live.rate;
         failures = 0;
         active = next.projects.some((p) => p.items.some((i) => i.stage === "coding" || i.stage === "review"));

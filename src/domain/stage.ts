@@ -1,5 +1,6 @@
 import type { RawCheck, RawIssue, RawPull, RawRun, RawStep, RepoData } from "../github/types";
-import { pullAgent, workflowAgent } from "./agent";
+import { agentBranch, isClaude, isCodingWorkflow, pullAgent, workflowAgent } from "./agent";
+import { knownNames, launchedBy, toPerson } from "./attribution";
 import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
 
@@ -12,7 +13,7 @@ const hasLabel = (issue: RawIssue, name: string) => issue.labels.nodes.some((l) 
 const isRecent = (at: string | null, now: number) => at !== null && now - Date.parse(at) < DAY;
 
 /** Claude's coding workflow, not its review or auto-merge ones. Skipped runs are comments that did not call Claude. */
-const isCodingRun = (run: RawRun) => /^claude( code)?$/i.test(run.name) && run.conclusion !== "skipped";
+const isCodingRun = (run: RawRun) => isCodingWorkflow(run.name) && run.conclusion !== "skipped";
 
 const FAILURES = ["failure", "timed_out", "startup_failure", "cancelled"];
 const isFailed = (run: RawRun) => run.status === "completed" && FAILURES.includes(run.conclusion ?? "");
@@ -29,14 +30,11 @@ export function failedRuns(data: RepoData): RawRun[] {
   return [...new Set(last)].filter(isFailed);
 }
 
-/** The branches of the AI agents, with the number of the issue when they name one. */
-const AGENT_BRANCH = /^(?:claude|codex|copilot|cursor|devin)\/(?:issue-(\d+)-)?/;
-
 /** Issues a pull request belongs to. GitHub only links them when the PR targets the default branch. */
 export function linkedIssues(pull: RawPull): number[] {
   const numbers = new Set(pull.closingIssuesReferences.nodes.map((n) => n.number));
-  const named = AGENT_BRANCH.exec(pull.headRefName)?.[1];
-  if (named) numbers.add(Number(named));
+  const named = agentBranch(pull.headRefName)?.issue;
+  if (named) numbers.add(named);
   for (const match of pull.body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi)) {
     numbers.add(Number(match[1]));
   }
@@ -112,9 +110,7 @@ function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): Sta
     return at("coding", "Fixing the PR", null, run.run_started_at ?? run.created_at);
   }
   if (pull.isDraft) {
-    return AGENT_BRANCH.test(pull.headRefName)
-      ? at("attention", "Draft, waiting for you")
-      : at("review", "Draft");
+    return agentBranch(pull.headRefName) ? at("attention", "Draft, waiting for you") : at("review", "Draft");
   }
   const failed = checks.filter((c) => c.state === "failed");
   if (failed.length > 0) return { ...at("attention", "Checks failed", names(failed)), broken: true };
@@ -129,7 +125,7 @@ function pullState(pull: RawPull, checks: Check[], run: RawRun | undefined): Sta
 }
 
 const claudeComments = (issue: RawIssue) =>
-  (issue.comments?.nodes ?? []).filter((c) => /^claude(\[bot\])?$/.test(c.author?.login ?? ""));
+  (issue.comments?.nodes ?? []).filter((c) => isClaude(c.author?.login));
 
 /**
  * Does Claude's last comment since the run started report a limit? The action writes its error above a `---` line.
@@ -206,7 +202,8 @@ function isReopened(issue: RawIssue, run: RawRun | undefined, mergedAt: string):
   return hasLabel(issue, "blocked") && (issue.comments?.nodes ?? []).some((c) => afterMerge(c.createdAt));
 }
 
-export function buildProject(data: RepoData, now: number): Project {
+/** `viewer` is the login of who uses the app, and null until GitHub told it. */
+export function buildProject(data: RepoData, now: number, viewer: string | null = null): Project {
   const runs = newestFirst(data.runs);
   const codingRuns = runs.filter(isCodingRun);
   const stuckRuns = runs.filter((r) => isStuck(r, now));
@@ -234,6 +231,18 @@ export function buildProject(data: RepoData, now: number): Project {
   const withEffort = (agent: Agent | null): Agent | null =>
     agent?.name === started.name ? { ...agent, effort: started.effort } : agent;
 
+  const names = knownNames(data);
+  /** Who launched a task: with its live run, or else with the last one on the issue. */
+  const personOn = (pull: RawPull | undefined, issue?: RawIssue) => {
+    const { live, issueRun } = runsOf(pull, issue);
+    const triggeringActor = (live ?? issueRun)?.triggering_actor;
+    const events = (issue?.comments?.nodes ?? []).map(({ author, ...comment }) => ({
+      actor: author,
+      ...comment,
+    }));
+    return toPerson(launchedBy({ triggeringActor, events, pull }), viewer, names);
+  };
+
   const claimed = new Set<number>();
   const linkedTo = (issue: RawIssue, pulls: RawPull[]) =>
     pulls.filter((p) => linkedIssues(p).includes(issue.number)).sort((a, b) => b.number - a.number);
@@ -258,13 +267,14 @@ export function buildProject(data: RepoData, now: number): Project {
   });
 
   /** Merged work, under the number and title of its issue when it has one. */
-  const mergedItem = (source: RawIssue | RawPull, pull: RawPull, since: string): Item => ({
-    ...base(source),
+  const mergedItem = (issue: RawIssue | undefined, pull: RawPull, since: string): Item => ({
+    ...base(issue ?? pull),
     stage: "merged",
     status: "Merged",
     detail: `into ${pull.baseRefName}`,
     since,
     agent: withEffort(pullAgent(pull)),
+    person: personOn(pull, issue),
     pull: { number: pull.number, url: pull.url },
   });
 
@@ -304,6 +314,7 @@ export function buildProject(data: RepoData, now: number): Project {
       agent: withEffort(
         (pull && pullAgent(pull)) ?? ((issueRun || last) && usual.stage !== "queued" ? started : null),
       ),
+      person: personOn(pull, issue),
       progress: state.stage === "coding" && !pull && last ? readProgress(last.body) : null,
       checks,
       pull: pull ? { number: pull.number, url: pull.url } : null,
@@ -334,11 +345,12 @@ export function buildProject(data: RepoData, now: number): Project {
         runUrl: running?.html_url ?? null,
         ...(stuck && !usual.broken ? stuckState(stuck) : usual),
         agent: withEffort(pullAgent(pull) ?? (live ? started : null)),
+        person: personOn(pull),
         checks,
         pull: self,
       });
     } else if (pull.mergedAt && isRecent(pull.mergedAt, now)) {
-      items.push(mergedItem(pull, pull, pull.mergedAt));
+      items.push(mergedItem(undefined, pull, pull.mergedAt));
     }
   }
 
