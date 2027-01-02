@@ -1,6 +1,6 @@
 # Architecture
 
-<!-- How the code is organized and why. Updated in the same PR as the code. -->
+<!-- How the code is organized and why. Update affected sections when technical decisions change. -->
 
 ## Overview
 

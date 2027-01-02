@@ -136,7 +136,7 @@ Needs Node 22 or later and Rust, with the Visual Studio C++ build tools on Windo
 | `npm run tauri build -- --no-sign` | The installer, in `src-tauri/target/release/bundle/`, under `nsis/` or `dmg/`. Only the release workflow has the key that signs updates |
 | `npm run tauri:build:dev` | The installer of `agentdock Dev`, copied to `agentdock-Dev-setup.exe` or `agentdock-Dev.dmg` in this folder |
 
-The goal and priorities are in [BRIEF.md](BRIEF.md), the design in [docs/DESIGN.md](docs/DESIGN.md) and the code in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+See [AGENTS.md](AGENTS.md) for the automated queue, desktop work and release checks. The goal and priorities are in [BRIEF.md](BRIEF.md), the design in [docs/DESIGN.md](docs/DESIGN.md) and the code in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## License
 
