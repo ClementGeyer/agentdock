@@ -1,14 +1,12 @@
 name: Dev Release
 
 on:
-  push:
-    branches: [debug]
-  workflow_dispatch: # also called by the auto-merge workflow: GitHub starts nothing for its push
+  workflow_dispatch:
     inputs:
       force:
-        description: Build even when dev-latest already has this version
+        description: Rebuild even if dev-latest already has this version
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +17,7 @@ concurrency:
 
 jobs:
   version:
+    if: github.ref == 'refs/heads/debug'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
