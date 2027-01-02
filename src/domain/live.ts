@@ -1,5 +1,5 @@
-import { accountKey, agentBranch, liveAgent, liveTool, toolByName } from "./agent";
-import type { Item, LiveState, Person, Project } from "./model";
+import { accountKey, agentBranch, claudeModel, liveAgent, liveTool, toolByName } from "./agent";
+import type { Changes, Item, LiveState, Person, Project } from "./model";
 import { byStage, sortProjects } from "./stage";
 
 /** The agents seen at work before they push, and how they join what GitHub tells. */
@@ -8,6 +8,9 @@ export type LiveSource = "claude" | "codex" | "grok-build";
 
 /** What a reader of `src-tauri/src/live/` tells about a session. Nothing else leaves Rust. */
 export interface LiveSession {
+  changes?: Changes;
+  model?: string | null;
+  effort?: string | null;
   source: LiveSource;
   id: string;
   /** "owner/name" on GitHub. */
@@ -71,8 +74,32 @@ function isSame(item: Item, session: LiveSession, state: LiveState, viewer: stri
   return named?.tool === tool && named?.issue !== null && named?.issue === item.number;
 }
 
-function liveItem(session: LiveSession, state: LiveState, project: Project, viewer: string | null): Item {
-  const agent = liveAgent(session.source);
+function sessionAgent(session: LiveSession) {
+  return { ...liveAgent(session.source), model: session.model ?? null, effort: session.effort ?? null };
+}
+
+function desktop(session: LiveSession, state: LiveState, target: string): Item["desktop"] {
+  if (session.source === "grok-build") return;
+  const raw = session.model;
+  const model = raw ? (claudeModel(raw) ?? raw.replace(/^gpt-([\d.]+)-astra$/i, "Astra $1")) : null;
+  return {
+    state,
+    target,
+    title: session.title ?? "Local session",
+    branch: session.branch,
+    model: model ? [model, session.effort].filter(Boolean).join(" ") : "Model unknown",
+    changes: session.changes?.target === target ? session.changes : undefined,
+  };
+}
+
+function liveItem(
+  session: LiveSession,
+  state: LiveState,
+  project: Project,
+  viewer: string | null,
+  target: string,
+): Item {
+  const agent = sessionAgent(session);
   return {
     key: `${project.repo}@live ${session.source} ${session.id}`,
     repo: project.repo,
@@ -93,6 +120,7 @@ function liveItem(session: LiveSession, state: LiveState, project: Project, view
     runUrl: null,
     // These are the sessions of this computer, and the agents of the user's own key.
     person: viewer === null ? null : ({ login: viewer, name: "You" } satisfies Person),
+    desktop: desktop(session, state, target),
     live: { state, pushed: session.pushed },
   };
 }
@@ -100,7 +128,13 @@ function liveItem(session: LiveSession, state: LiveState, project: Project, view
 const later = (a: string | null, b: string) => (a !== null && Date.parse(a) > Date.parse(b) ? a : b);
 
 /** A project with its live sessions, each on one line: its own, or the one that GitHub already gives it. */
-function joinLive(project: Project, sessions: LiveSession[], viewer: string | null, now: number): Project {
+function joinLive(
+  project: Project,
+  sessions: LiveSession[],
+  viewer: string | null,
+  now: number,
+  target: string,
+): Project {
   const states = sessions.flatMap((session) => {
     const state = liveState(session, now);
     const isHere = session.repo.toLowerCase() === project.repo.toLowerCase();
@@ -109,30 +143,41 @@ function joinLive(project: Project, sessions: LiveSession[], viewer: string | nu
   if (states.length === 0) return project;
 
   // Two agents are two lines, so a line of GitHub stands for one session at most, the surest first.
-  const taken = new Map<Item, LiveSession>();
+  const taken = new Map<Item, (typeof states)[number]>();
   const isSure = (item: Item, { id, pullUrl }: LiveSession) =>
     item.sessions?.some((named) => sessionId(named) === id.toLowerCase()) ||
     (pullUrl !== null && item.pull?.url === pullUrl);
   const pairs = states.flatMap(({ session, state }) =>
     project.items
       .filter((item) => isSame(item, session, state, viewer))
-      .map((item) => ({ item, session, rank: Number(!isSure(item, session)) })),
+      .map((item) => ({ item, session, state, rank: Number(!isSure(item, session)) })),
   );
   const found = new Set<LiveSession>();
-  for (const { item, session } of pairs.sort((a, b) => a.rank - b.rank)) {
+  for (const { item, session, state } of pairs.sort((a, b) => a.rank - b.rank)) {
     if (taken.has(item) || found.has(session)) continue;
-    taken.set(item, session);
+    taken.set(item, { session, state });
     found.add(session);
   }
 
   const items = project.items.map((item) => {
-    const session = taken.get(item);
-    // Nothing on GitHub names the AI when it signs no commit, and its own computer does.
-    return session && !item.agent ? { ...item, agent: liveAgent(session.source) } : item;
+    const match = taken.get(item);
+    if (!match) return item;
+    const { session, state } = match;
+    const agent = item.agent ?? liveAgent(session.source);
+    // Keep Actions and finished work on their existing rows.
+    if (
+      !item.runUrl &&
+      item.stage !== "merged" &&
+      (item.pull || item.pushed) &&
+      session.source !== "grok-build"
+    ) {
+      return { ...item, agent, desktop: desktop(session, state, target) };
+    }
+    return item.agent ? item : { ...item, agent };
   });
   const own = states
     .filter(({ session }) => !found.has(session))
-    .map(({ session, state }) => liveItem(session, state, project, viewer));
+    .map(({ session, state }) => liveItem(session, state, project, viewer, target));
   return {
     ...project,
     items: [...items, ...own].sort(byStage),
@@ -146,4 +191,16 @@ export const withLive = (
   sessions: LiveSession[],
   viewer: string | null,
   now: number,
-): Project[] => sortProjects(projects.map((project) => joinLive(project, sessions, viewer, now)));
+  targets: Record<string, string> = {},
+): Project[] =>
+  sortProjects(
+    projects.map((project) =>
+      joinLive(
+        project,
+        sessions,
+        viewer,
+        now,
+        targets[project.repo.toLowerCase()] ?? project.targets?.[0] ?? "main",
+      ),
+    ),
+  );

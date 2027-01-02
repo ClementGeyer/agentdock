@@ -1222,3 +1222,20 @@ code {
     transition: none !important;
   }
 }
+
+.target-branch {
+  width: 52%;
+  min-width: 0;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 4px 7px;
+  border-radius: 5px;
+  font: 12px var(--mono);
+}
+.row2-work .added {
+  color: var(--merged);
+}
+.row2-work .removed {
+  color: #ff9797;
+}

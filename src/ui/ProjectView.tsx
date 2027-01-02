@@ -34,13 +34,15 @@ export function ProjectView({ project, label, color, now }: ViewProps) {
 interface SettingsProps {
   project: Project;
   color: ProjectColor | undefined;
+  target: string;
+  onTarget: (target: string) => void;
   onColor: (color: ProjectColor) => void;
   /** Absent for the pretend projects of the sample data. */
   onUnfollow?: () => void;
 }
 
 /** What can be changed about one project. */
-export function ProjectSettings({ project, color, onColor, onUnfollow }: SettingsProps) {
+export function ProjectSettings({ project, color, onColor, target, onTarget, onUnfollow }: SettingsProps) {
   return (
     <div className="settings">
       <fieldset className="setting">
@@ -62,6 +64,29 @@ export function ProjectSettings({ project, color, onColor, onUnfollow }: Setting
           ))}
         </span>
       </fieldset>
+      <label className="setting">
+        Target branch
+        <input
+          key={project.repo + target}
+          className="target-branch"
+          list="project-targets"
+          defaultValue={target}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.currentTarget.value = target;
+            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+          }}
+          onBlur={(e) => {
+            const value = e.currentTarget.value.trim();
+            if (value && value !== target) onTarget(value);
+            e.currentTarget.value = value || target;
+          }}
+        />
+        <datalist id="project-targets">
+          {project.targets?.map((branch) => (
+            <option key={branch} value={branch} />
+          ))}
+        </datalist>
+      </label>
       {onUnfollow && (
         <Toggle on onChange={onUnfollow} hint="Can be followed again from the settings">
           Follow this project

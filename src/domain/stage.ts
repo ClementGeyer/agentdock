@@ -15,7 +15,7 @@ import {
 import { lastWorkAt } from "./lastWork";
 import type { Agent, Check, Item, Progress, Project, Stage } from "./model";
 import { canOverlap, isSharedBranch, pullFiles, withOverlaps } from "./overlap";
-import { handCommits, sessionCommits, sessionItems } from "./sessions";
+import { handCommits, sessionCommits, sessionItems, workBranches } from "./sessions";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -340,6 +340,7 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
     ref: pull ? `PR #${pull.number}` : `#${source.number}`,
     runUrl: null as string | null,
     ...(pull && {
+      pullTitle: pull.title,
       files: new Set(pullFiles(pull, data)),
       sessions: pullCommits(pull).flatMap((c) => commitSession(c.message) ?? []),
       // A branch of a fork is not the one with the same name here.
@@ -449,6 +450,13 @@ export function buildProject(fetched: RepoData, now: number, viewer: string | nu
 
   return {
     repo: data.repo,
+    targets: [
+      ...new Set([
+        ...workBranches(data).reverse(),
+        ...data.openPulls.map((p) => p.baseRefName),
+        ...data.closedPulls.map((p) => p.baseRefName),
+      ]),
+    ],
     name: data.repo.split("/")[1] ?? data.repo,
     url: data.url,
     items: withOverlaps(items.filter((i) => i.stage !== "backlog")),

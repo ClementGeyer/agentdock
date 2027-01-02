@@ -1,6 +1,6 @@
 [package]
 name = "agentdock"
-version = "1.2.2"
+version = "1.2.3"
 edition = "2021"
 
 [lib]
@@ -24,6 +24,7 @@ time = { version = "0.3", features = ["parsing"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # Without a store for Linux, where the app does not ship: a key is then forgotten, and never written in plain text.
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
+git2 = { version = "0.22.0", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

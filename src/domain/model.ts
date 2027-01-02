@@ -16,9 +16,9 @@ export interface Progress {
 
 export interface Agent {
   name: string;
-  /** Only when GitHub says it. */
+  /** Reported by GitHub or the local session. */
   model: string | null;
-  /** The effort level configured for Claude, e.g. "xhigh". Null when there is none, and for any other AI. */
+  /** Reasoning effort when reported. */
   effort: string | null;
 }
 
@@ -92,10 +92,29 @@ export interface Item {
   /** The sessions that its commits name, as they are written there. */
   sessions?: string[];
   /** Only on an agent seen at work before GitHub shows it. `pushed` when its branch is there all the same. */
+  pullTitle?: string;
+  desktop?: {
+    state: LiveState;
+    title: string;
+    model: string;
+    branch: string | null;
+    changes?: Changes;
+    target: string;
+  };
   live?: { state: LiveState; pushed: boolean };
 }
 
+export interface Changes {
+  target: string;
+  additions: number;
+  deletions: number;
+  files: number;
+  ahead: number;
+  behind: number;
+}
+
 export interface Project {
+  targets?: string[];
   repo: string;
   name: string;
   url: string;

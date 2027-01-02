@@ -39,11 +39,19 @@ enum Source {
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     source: Source,
+    #[serde(skip)]
+    cwd: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changes: Option<git::Changes>,
     id: String,
     /// "owner/name" on GitHub. A session without one is not reported at all.
     repo: String,
     branch: Option<String>,
     title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<String>,
     /// Is a turn under way? `None` when the source does not say, and then only the last activity tells.
     busy: Option<bool>,
     last_activity_at: i64,
@@ -222,8 +230,8 @@ fn without_twins(mut sessions: Vec<Session>) -> Vec<Session> {
 
 /// The Claude and Codex sessions of this computer.
 #[tauri::command]
-pub async fn live_sessions() -> Vec<Session> {
-    let read = || {
+pub async fn live_sessions(targets: std::collections::HashMap<String, String>) -> Vec<Session> {
+    let read = move || {
         let now = to_millis(SystemTime::now());
         let home = |variable, name| {
             tool_home(std::env::consts::OS, variable, name, |key| {
@@ -232,7 +240,24 @@ pub async fn live_sessions() -> Vec<Session> {
         };
         let claude = home("CLAUDE_CONFIG_DIR", ".claude").map(|h| claude::read(&h, now, claude::is_alive));
         let codex = home("CODEX_HOME", ".codex").map(|h| codex::read(&h, now));
-        [claude, codex].into_iter().flatten().flatten().collect()
+        let mut cache = std::collections::HashMap::new();
+        let mut sessions: Vec<_> = [claude, codex].into_iter().flatten().flatten().collect();
+        for session in &mut sessions {
+            let Some(target) = targets.get(&session.repo.to_ascii_lowercase()) else {
+                continue;
+            };
+            let Some(cwd) = session.cwd.as_deref() else {
+                continue;
+            };
+            if now - session.last_activity_at >= 30 * 60_000 {
+                continue;
+            }
+            session.changes = cache
+                .entry((cwd.to_owned(), target.clone()))
+                .or_insert_with(|| git::changes(cwd, target))
+                .clone();
+        }
+        sessions
     };
     tauri::async_runtime::spawn_blocking(read)
         .await
@@ -373,10 +398,14 @@ mod tests {
     fn the_page_gets_these_fields_and_no_other() {
         let session = Session {
             source: Source::GrokBuild,
+            cwd: None,
+            changes: None,
             id: "a".into(),
             repo: "o/app".into(),
             branch: None,
             title: None,
+            model: None,
+            effort: None,
             busy: None,
             last_activity_at: 5,
             pushed: false,

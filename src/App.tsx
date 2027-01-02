@@ -1,4 +1,12 @@
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { isIdle } from "./domain/fold";
 import { colorNewProjects } from "./domain/identity";
 import { withLive } from "./domain/live";
@@ -32,7 +40,17 @@ export function App() {
   const [settings, update] = useSettings();
   const dev = useDevBuild();
   const dock = useDock(settings);
-  const live = useLive();
+  const targets = useMemo(
+    () =>
+      Object.fromEntries(
+        (dock.projects ?? []).map((p) => [
+          p.repo.toLowerCase(),
+          settings.targets[p.repo] ?? p.targets?.[0] ?? "main",
+        ]),
+      ),
+    [dock.projects, settings.targets],
+  );
+  const live = useLive(targets);
   const updater = useUpdater(!dock.sample);
   const unpin = useCallback(() => update({ pinned: false }), [update]);
   const { open, handlers, onShrink } = useOpen(settings.pinned, unpin);
@@ -80,7 +98,7 @@ export function App() {
   }, [settings, open, onShrink]);
 
   const clock = Math.max(now, live.readAt, dock.syncedAt ?? 0);
-  const shownProjects = dock.projects && withLive(dock.projects, live.sessions, dock.viewer, clock);
+  const shownProjects = dock.projects && withLive(dock.projects, live.sessions, dock.viewer, clock, targets);
   const projects = shownProjects ?? [];
   const seenAt = open ? now : (dock.syncedAt ?? now);
   const marks = tally(projects, seenAt);

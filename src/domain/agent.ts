@@ -38,7 +38,7 @@ const agentOf = (tool: AgentTool, model: string | null = null): Agent => ({
 });
 
 /** "claude-opus-5-6" gives "Opus 5.6". Null for anything that is not clearly a model. */
-function claudeModel(id: string): string | null {
+export function claudeModel(id: string): string | null {
   const match = /claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(id);
   if (!match?.[1]) return null;
   const family = match[1].charAt(0).toUpperCase() + match[1].slice(1);

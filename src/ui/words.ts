@@ -72,13 +72,31 @@ function happening(item: Item, now: number): string {
   return item.stuckReason ?? item.progress?.current ?? status;
 }
 
-/** "You · Claude Code · running unit tests": who, with which AI and what is happening, without what nobody knows. The
-    second row ends with `overlapLabel`. */
+export function desktopWords(d: NonNullable<Item["desktop"]>, pull?: string) {
+  const state = { working: "Working", idle: "Asleep", stale: "No recent activity" }[d.state];
+  const delta = d.changes ? `+${d.changes.additions} −${d.changes.deletions}` : "Diff unavailable";
+  return { state, delta, tail: ` → ${d.target} · ${pull ?? "No PR"}` };
+}
+
 export const workLabel = (item: Item, now: number) =>
   [item.person?.name, item.agent?.name, happening(item, now)].filter(Boolean).join(" · ");
 
 /** The tooltip of a line: what its two rows cut, then what they leave out. An effort says nothing without its model. */
 export function fullLine(item: Item, now: number): string {
+  const d = item.desktop;
+  if (d) {
+    const { state, delta, tail } = desktopWords(d, item.pullTitle);
+    const c = d.changes;
+    return [
+      d.title,
+      d.model,
+      `${state} · ${delta}${tail}`,
+      d.branch,
+      c && `${c.files} files · ${c.ahead} ahead · ${c.behind} behind`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
   const { model, effort } = item.agent ?? {};
   const ai = model && [model, effort].filter(Boolean).join(" · ");
   const overlap = overlapLabel(item);

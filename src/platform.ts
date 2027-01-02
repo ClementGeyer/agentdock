@@ -48,7 +48,8 @@ export async function submitFeedback(category: Category, message: string): Promi
 }
 
 /** The Claude and Codex sessions of this computer. */
-export const readLocalAgents = () => invoke<LiveSession[]>("live_sessions");
+export const readLocalAgents = (targets: Record<string, string>) =>
+  invoke<LiveSession[]>("live_sessions", { targets });
 
 /** Why Grok Build gives no fresh answer. `Problem` in `grok_build.rs` has the same ones. */
 export type KeyProblem = "notAKey" | "keychain" | "refused" | "limited" | "unreachable";

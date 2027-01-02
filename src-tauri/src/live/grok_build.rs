@@ -401,10 +401,14 @@ where
         let Branch { branch, pr_url, .. } = pushed.unwrap_or_default();
         sessions.push(Session {
             source: Source::GrokBuild,
+            cwd: None,
+            changes: None,
             id: id.to_string(),
             repo: repo.clone(),
             branch: branch.or(start.clone()),
             title: item.name.as_deref().and_then(clean_title),
+            model: None,
+            effort: None,
             busy: Some(busy),
             last_activity_at,
             pushed: is_pushed,
@@ -535,10 +539,14 @@ mod tests {
         let id = |n| format!("bc-00000000-0000-0000-0000-00000000000{n}");
         let active = Session {
             source: Source::GrokBuild,
+            cwd: None,
+            changes: None,
             id: id(1),
             repo: "o/app".into(),
             branch: Some("debug".into()),
             title: Some("Show sessions before a push".into()),
+            model: None,
+            effort: None,
             busy: Some(true),
             last_activity_at: NOW,
             pushed: false,
@@ -550,6 +558,8 @@ mod tests {
             repo: "o/site".into(),
             branch: Some("cursor/tokens-1a2b".into()),
             title: Some("Migrate the tokens".into()),
+            model: None,
+            effort: None,
             busy: Some(false),
             last_activity_at: NOW - 10 * MINUTE,
             pushed: true,

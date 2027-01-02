@@ -131,16 +131,23 @@ fn from_rollout(path: &Path, now: i64) -> Option<Session> {
     let last_activity_at = modified_at(path).filter(|at| now - at < RECENT_MS)?;
     let meta = read_meta(path).filter(|meta| is_id(&meta.id) && !meta.is_helper())?;
     let checkout = meta.cwd.as_deref().and_then(git::checkout);
+    let cwd = checkout.as_ref().and(meta.cwd);
     let (repo, branch) = checkout.map_or((None, None), |c| (c.repo, c.branch));
     let git = meta.git.as_ref();
+    let tail = Tail::read(path, TAIL)?;
+    let (model, effort) = turn_settings(path, &tail);
     Some(Session {
         source: Source::Codex,
+        cwd,
+        changes: None,
         id: meta.id,
         repo: repo.or_else(|| git::repo_of(git?.repository_url.as_deref()?))?,
         // The agent can have changed branch since the first line, and the checkout knows.
         branch: branch.or_else(|| git?.branch.clone()),
         title: None,
-        busy: Some(is_busy(&Tail::read(path, TAIL)?)),
+        model,
+        effort,
+        busy: Some(is_busy(&tail)),
         last_activity_at,
         pushed: false,
         pull_url: None,
@@ -155,6 +162,52 @@ fn read_meta(path: &Path) -> Option<Meta> {
         .ok()?;
     let first: FirstLine = serde_json::from_slice(&line).ok()?;
     (first.r#type == "session_meta").then_some(first.payload)
+}
+
+#[derive(Deserialize)]
+struct Context<'a> {
+    r#type: &'a str,
+    payload: Settings<'a>,
+}
+
+#[derive(Deserialize)]
+struct Settings<'a> {
+    model: Option<&'a str>,
+    effort: Option<&'a str>,
+}
+
+fn latest_settings(tail: &Tail) -> Option<(Option<String>, Option<String>)> {
+    let settings = tail
+        .lines::<Context>()
+        .rev()
+        .find(|line| line.r#type == "turn_context")?
+        .payload;
+    let model = settings.model.filter(|id| {
+        (1..=96).contains(&id.len())
+            && id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_.:/".contains(&c))
+    })?;
+    let effort = settings.effort.filter(|level| {
+        matches!(
+            *level,
+            "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+        )
+    });
+    Some((Some(model.into()), effort.map(str::to_owned)))
+}
+
+// A long tool result can push the turn context outside the usual activity window.
+fn turn_settings(path: &Path, tail: &Tail) -> (Option<String>, Option<String>) {
+    if let Some(settings) = latest_settings(tail) {
+        return settings;
+    }
+    if tail.is_cut {
+        return Tail::read(path, 8 * 1024 * 1024)
+            .and_then(|older| latest_settings(&older))
+            .unwrap_or_default();
+    }
+    (None, None)
 }
 
 fn is_busy(tail: &Tail) -> bool {
@@ -203,12 +256,17 @@ mod tests {
 
     #[test]
     fn sessions_of_the_terminal_and_of_the_desktop_app_are_read() {
+        let fixture = fixture();
         let working = Session {
             source: Source::Codex,
+            cwd: Some(fixture.path("work")),
+            changes: None,
             id: CLI.into(),
             repo: "o/app".into(),
             branch: Some("debug".into()),
             title: Some("Retry backoff".into()),
+            model: None,
+            effort: None,
             busy: Some(true),
             last_activity_at: NOW - MINUTE,
             pushed: false,
@@ -217,15 +275,18 @@ mod tests {
         };
         let finished = Session {
             id: DESKTOP.into(),
+            cwd: None,
             // Its folder is gone: the first line of the session says where it was.
             repo: "o/site".into(),
             branch: Some("main".into()),
             title: None,
+            model: None,
+            effort: None,
             busy: Some(false),
             last_activity_at: NOW - 5 * MINUTE,
             ..working.clone()
         };
-        assert_eq!(read(&fixture().home(), NOW), [working, finished]);
+        assert_eq!(read(&fixture.home(), NOW), [working, finished]);
     }
 
     #[test]
@@ -268,6 +329,23 @@ mod tests {
             let fixture = fixture();
             fixture.link(&link);
             assert_eq!(read(&fixture.home(), NOW).len(), left, "{link}");
+        }
+    }
+
+    #[test]
+    fn settings_follow_the_last_turn_even_after_a_long_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rollout.jsonl");
+        let text = r#"{"type":"turn_context","payload":{"model":"old","effort":"high"}}
+{"type":"turn_context","payload":{"model":"gpt-6.3-astra","effort":"medium"}}
+{"type":"response_item","payload":{"model":"secret","effort":"low"}}
+{"type":"turn_context","pay"#;
+        std::fs::write(&path, text).unwrap();
+        for size in [60, TAIL] {
+            assert_eq!(
+                turn_settings(&path, &Tail::read(&path, size).unwrap()),
+                (Some("gpt-6.3-astra".into()), Some("medium".into()))
+            );
         }
     }
 

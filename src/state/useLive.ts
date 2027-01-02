@@ -39,19 +39,20 @@ function useEvery(read: () => Promise<void>, every: number, on: boolean) {
 const problemOf = (e: unknown): KeyProblem => (typeof e === "string" ? (e as KeyProblem) : "keychain");
 
 /** The agents at work before they push, on timers of their own, apart from the one of GitHub. */
-export function useLive() {
+const EMPTY_TARGETS = {};
+export function useLive(targets: Record<string, string> = EMPTY_TARGETS) {
   const [local, setLocal] = useState<LiveSession[]>([]);
   const [cloud, setCloud] = useState(NO_CLOUD);
   const [readAt, setReadAt] = useState(Date.now);
 
   const readLocal = useCallback(async () => {
     try {
-      setLocal(await readLocalAgents());
+      setLocal(await readLocalAgents(targets));
     } finally {
       // The time alone ends a session, while the closed dock has no other clock.
       setReadAt(Date.now());
     }
-  }, []);
+  }, [targets]);
   const readCloud = useCallback(async () => setCloud(await readGrokBuildAgents()), []);
   useEvery(readLocal, LOCAL_EVERY, inApp);
   useEvery(readCloud, CLOUD_EVERY, inApp);

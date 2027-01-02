@@ -226,6 +226,8 @@ export function Panel(props: Props) {
           <ProjectSettings
             project={shown}
             color={colors[shown.repo]}
+            target={settings.targets[shown.repo] ?? shown.targets?.[0] ?? "main"}
+            onTarget={(target) => update({ targets: { ...settings.targets, [shown.repo]: target } })}
             onColor={(color) => update({ colors: { ...colors, [shown.repo]: color } })}
             onUnfollow={dock.sample ? undefined : () => unfollow(shown.repo)}
           />

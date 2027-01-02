@@ -13,6 +13,7 @@ export interface Settings {
   follow: Record<string, boolean>;
   /** Random when a project first appears, then changed by hand. */
   colors: ProjectColors;
+  targets: Record<string, string>;
 }
 
 export const DEFAULTS: Settings = {
@@ -22,6 +23,7 @@ export const DEFAULTS: Settings = {
   notifications: true,
   follow: {},
   colors: {},
+  targets: {},
 };
 
 const KEY = "agentdock:settings";

@@ -13,6 +13,74 @@ pub struct Checkout {
     pub branch: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Changes {
+    target: String,
+    additions: usize,
+    deletions: usize,
+    files: usize,
+    ahead: usize,
+    behind: usize,
+}
+
+/// Compare the whole worktree with a named ref. No network, external Git commands or index writes.
+pub fn changes(cwd: &Path, target: &str) -> Option<Changes> {
+    if target.is_empty() || target.len() > 255 || target.contains('\0') {
+        return None;
+    }
+    let repo = git2::Repository::discover(cwd).ok()?;
+    let reference = repo
+        .find_reference(&format!("refs/remotes/origin/{target}"))
+        .or_else(|_| repo.find_reference(&format!("refs/heads/{target}")))
+        .ok()?;
+    let base = reference.peel_to_commit().ok()?;
+    let head = repo.head().ok()?.peel_to_commit().ok()?;
+    let (ahead, behind) = repo.graph_ahead_behind(head.id(), base.id()).ok()?;
+    let mut options = git2::DiffOptions::new();
+    options
+        .include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .show_untracked_content(true)
+        .ignore_submodules(true);
+    let diff = repo
+        .diff_tree_to_workdir_with_index(Some(&base.tree().ok()?), Some(&mut options))
+        .ok()?;
+    let stats = diff.stats().ok()?;
+    Some(Changes {
+        target: target.into(),
+        additions: stats.insertions(),
+        deletions: stats.deletions(),
+        files: stats.files_changed(),
+        ahead,
+        behind,
+    })
+}
+
+#[test]
+fn compare_staged_unstaged_and_new_files_with_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let repo = git2::Repository::init(root).unwrap();
+    let mut index = repo.index().unwrap();
+    fs::write(root.join("tracked"), "old\n").unwrap();
+    index.add_path(Path::new("tracked")).unwrap();
+    index.write().unwrap();
+    let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+    let who = git2::Signature::now("test", "test@example.com").unwrap();
+    let id = repo.commit(Some("HEAD"), &who, &who, "base", &tree, &[]).unwrap();
+    repo.reference("refs/remotes/origin/debug", id, true, "base")
+        .unwrap();
+    fs::write(root.join("staged"), "added\n").unwrap();
+    index.add_path(Path::new("staged")).unwrap();
+    index.write().unwrap();
+    fs::write(root.join("tracked"), "new\n").unwrap();
+    fs::write(root.join("untracked"), "one\ntwo\n").unwrap();
+    let result = changes(root, "debug").unwrap();
+    assert_eq!((result.additions, result.deletions, result.files), (4, 1, 3));
+    assert!(changes(root, "missing").is_none());
+    assert!(changes(root, "debug~1").is_none());
+}
+
 /// The checkout that a folder is in. A worktree has the remotes of its main checkout and a branch of its own.
 pub fn checkout(cwd: &Path) -> Option<Checkout> {
     if !cwd.is_absolute() || is_network_path(cwd.to_str()?) {

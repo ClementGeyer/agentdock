@@ -173,6 +173,8 @@ describe("once an agent pushes, it is one line", () => {
     const { items } = show([live({ source: "codex", branch: "feature" })], data);
     expect(items).toMatchObject([{ ref: "PR #7", agent: { name: "Codex" } }]);
     expect(items[0]?.live).toBeUndefined();
+    expect(items[0]?.desktop?.title).toBe("Fix the login");
+    expect(items[0]?.pullTitle).toBe(data.openPulls[0]?.title);
   });
 
   test("looking at the pull request of someone else does not put an AI on it", () => {
@@ -199,6 +201,7 @@ describe("once an agent pushes, it is one line", () => {
 
   test("an Actions run, by the issue that its branch names", () => {
     const data = { openIssues: [issue(12, ["in-progress"])], runs: [run(1, "Issue 12")] };
+    expect(show([live({ branch: "claude/issue-12-20270101" })], data).items[0]?.desktop).toBeUndefined();
     expect(lines([live({ branch: "claude/issue-12-20270101" })], data)).toEqual(["#12"]);
     expect(lines([live({ branch: "claude/issue-13-20270101" })], data).sort()).toEqual(["#12", "live"]);
   });
@@ -227,4 +230,19 @@ test("every source has the name of its tool", () => {
   const sources: LiveSource[] = ["claude", "codex", "grok-build"];
   const names = sources.map((source) => show([live({ source })]).items[0]?.agent?.name);
   expect(names).toEqual(["Claude Code", "Codex", "Grok Build"]);
+});
+
+test("changing the target never relabels counts from the previous branch", () => {
+  const project = buildProject(
+    repo({ closedPulls: [pull(1, [], { state: "MERGED", mergedAt: ago(2), baseRefName: "debug" })] }),
+    NOW,
+  );
+  expect(project.targets?.[0]).toBe("debug");
+  const changes = { target: "debug", additions: 6, deletions: 2, files: 1, ahead: 2, behind: 1 };
+  const row = (target: string) =>
+    withLive([project], [live({ changes })], YOU, NOW, { "o/app": target })[0]?.items.find((i) => i.desktop)
+      ?.desktop;
+  expect(row("debug")?.changes).toEqual(changes);
+  expect(row("main")?.target).toBe("main");
+  expect(row("main")?.changes).toBeUndefined();
 });

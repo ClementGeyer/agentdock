@@ -600,3 +600,34 @@ test("feedback opens from the settings alone, and its Back returns there", () =>
   expect(setView).toHaveBeenLastCalledWith("settings");
   act(() => root.unmount());
 });
+
+test("the project pencil lets the user change only this project's comparison branch", () => {
+  const view = panel([{ repo: "o/app", defaultBranch: "main" }], false, false, {
+    project: "o/app",
+    page: "settings",
+  });
+  const update = vi.fn();
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() =>
+    root.render(
+      createElement(Panel, {
+        ...view.props,
+        settings: { ...DEFAULTS, targets: { "o/other": "release" } },
+        update,
+      }),
+    ),
+  );
+  const input = host.querySelector<HTMLInputElement>(".target-branch");
+  if (!input) throw new Error("Missing target branch");
+  expect(input.value).toBe("main");
+  act(() => {
+    input.focus();
+    input.value = "debug";
+    input.blur();
+  });
+  expect(update).toHaveBeenCalledWith({ targets: { "o/other": "release", "o/app": "debug" } });
+  act(() => root.unmount());
+  host.remove();
+});

@@ -46,6 +46,10 @@ struct Entry {
 #[serde(rename_all = "camelCase", default)]
 struct Line {
     #[serde(deserialize_with = "lenient")]
+    message: Option<Message>,
+    #[serde(deserialize_with = "lenient")]
+    effort: Option<String>,
+    #[serde(deserialize_with = "lenient")]
     cwd: Option<PathBuf>,
     #[serde(deserialize_with = "lenient")]
     git_branch: Option<String>,
@@ -58,6 +62,11 @@ struct Line {
     is_sidechain: Option<bool>,
 }
 
+#[derive(Deserialize)]
+struct Message {
+    model: String,
+}
+
 /// The latest value of each field.
 fn read_transcript(path: &Path) -> Line {
     let mut known = Line::default();
@@ -66,6 +75,14 @@ fn read_transcript(path: &Path) -> Line {
         .flat_map(|tail| tail.lines::<Line>())
     {
         known = Line {
+            message: line
+                .message
+                .filter(|m| m.model.len() <= 96 && m.model.starts_with("claude-"))
+                .or(known.message),
+            effort: line
+                .effort
+                .filter(|s| matches!(s.as_str(), "low" | "medium" | "high" | "xhigh" | "max"))
+                .or(known.effort),
             cwd: line.cwd.or(known.cwd),
             git_branch: line.git_branch.or(known.git_branch),
             custom_title: line.custom_title.or(known.custom_title),
@@ -128,13 +145,12 @@ fn from_entry(home: &Path, entry: Entry) -> Option<Session> {
     let id = entry.session_id.filter(|id| is_id(id))?;
     let transcript = transcript_of(home, &id);
     let mut checkout = entry.cwd.as_deref().and_then(git::checkout);
-    let has_branch = checkout.as_ref().is_some_and(|c| c.branch.is_some());
-    let missing = entry.name.is_none() || !has_branch;
-    let line = transcript
-        .as_deref()
-        .filter(|_| missing)
-        .map(read_transcript)
-        .unwrap_or_default();
+    let line = transcript.as_deref().map(read_transcript).unwrap_or_default();
+    let cwd = if checkout.is_some() {
+        entry.cwd
+    } else {
+        line.cwd.clone()
+    };
     if checkout.is_none() {
         checkout = line.cwd.as_deref().and_then(git::checkout);
     }
@@ -146,6 +162,8 @@ fn from_entry(home: &Path, entry: Entry) -> Option<Session> {
     let last_activity_at = moved.or(entry.updated_at).or(entry.started_at)?;
     Some(Session {
         source: Source::Claude,
+        cwd,
+        changes: None,
         id,
         repo: checkout.repo?,
         branch: checkout.branch.or(branch_in(line.git_branch)),
@@ -153,6 +171,8 @@ fn from_entry(home: &Path, entry: Entry) -> Option<Session> {
             .iter()
             .flatten()
             .find_map(|title| clean_title(title)),
+        model: line.message.map(|m| m.model),
+        effort: line.effort,
         busy: match entry.status.as_deref() {
             Some("busy") => Some(true),
             Some("idle" | "waiting") => Some(false),
@@ -195,6 +215,8 @@ fn from_transcripts(home: &Path, now: i64) -> Vec<Session> {
         (line.is_sidechain != Some(true)).then_some(())?;
         Some(Session {
             source: Source::Claude,
+            cwd: line.cwd,
+            changes: None,
             id,
             repo: checkout.repo?,
             branch: checkout.branch.or(branch_in(line.git_branch)),
@@ -202,6 +224,8 @@ fn from_transcripts(home: &Path, now: i64) -> Vec<Session> {
                 .iter()
                 .flatten()
                 .find_map(|title| clean_title(title)),
+            model: line.message.map(|m| m.model),
+            effort: line.effort,
             busy: None,
             last_activity_at,
             pushed: false,
@@ -238,10 +262,14 @@ mod tests {
         let sessions = read(&fixture.home(), NOW, running);
         let common = Session {
             source: Source::Claude,
+            cwd: Some(fixture.path("work")),
+            changes: None,
             id: BUSY.into(),
             repo: "o/app".into(),
             branch: Some("debug".into()),
             title: Some("Player subtitles".into()),
+            model: None,
+            effort: None,
             busy: Some(true),
             last_activity_at: NOW - MINUTE,
             pushed: false,
@@ -251,6 +279,8 @@ mod tests {
         let idle = Session {
             id: IDLE.into(),
             title: Some("Poster sizes".into()),
+            model: None,
+            effort: None,
             busy: Some(false),
             last_activity_at: NOW - 10 * MINUTE,
             ..common.clone()
