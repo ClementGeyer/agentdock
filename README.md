@@ -126,6 +126,10 @@ When it starts, then every 6 hours at most, the app checks [GitHub Releases](htt
 
 ## Develop
 
+For immediate testing, quit the installed agentdock Dev and run `npm run tauri:dev`. To test the packaged app locally, run `npm run tauri:build:dev`.
+
+For everyday use, the installed Dev app checks the signed `dev-latest` release. At 04:17 UTC each day, GitHub checks `debug` for app changes since that release. A new build becomes available after Windows and macOS both succeed. To publish sooner, run **Dev Release** in GitHub Actions. Select **force** only to rebuild unchanged code.
+
 Needs Node 22 or later and Rust, with the Visual Studio C++ build tools on Windows or the Xcode command line tools on a Mac.
 
 | Command | What it does |

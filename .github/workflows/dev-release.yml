@@ -1,10 +1,12 @@
 name: Dev Release
 
 on:
+  schedule:
+    - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
       force:
-        description: Rebuild even if dev-latest already has this version
+        description: Publish a newer Dev version even if the app is unchanged
         type: boolean
         default: false
 
@@ -13,40 +15,51 @@ permissions:
 
 concurrency:
   group: dev-release
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   version:
-    if: github.ref == 'refs/heads/debug'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/debug'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      sha: ${{ steps.ver.outputs.sha }}
       version: ${{ steps.ver.outputs.version }}
-      skip: ${{ steps.ver.outputs.skip }}
     steps:
+      # Scheduled runs start on main. Pin all jobs to the same debug commit.
       - uses: actions/checkout@v4
-
-      - name: Check if version changed since dev-latest
+        with:
+          ref: refs/heads/debug
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Compare app files with the last published Dev build
         id: ver
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
         run: |
-          VER=$(node -p "require('./package.json').version")
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
-          CUR_NAME=$(gh release view dev-latest --json name -q .name 2>/dev/null || echo "")
-          if [ "$FORCE" != "true" ] && [ "$CUR_NAME" = "agentdock Dev v$VER" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "dev-latest is already at v$VER, skipping build."
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          changed=$(git diff --name-only --no-renames refs/tags/dev-latest HEAD --)
+          relevant=$(node scripts/release.mjs changed <<< "$changed")
+          if [ "$FORCE" != true ] && [ "$relevant" = false ]; then
+            echo "No app changes since dev-latest."
+            exit 0
           fi
+          title=$(gh release view dev-latest --json name --jq .name)
+          version=$(node scripts/release.mjs next "${title#agentdock Dev v}")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
-    if: needs.version.outputs.skip != 'true'
+    if: needs.version.outputs.version != ''
     uses: ./.github/workflows/build.yml
     with:
+      source_sha: ${{ needs.version.outputs.sha }}
+      dev_version: ${{ needs.version.outputs.version }}
       dev: true
       sign: true
     secrets: inherit
@@ -60,6 +73,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -78,7 +93,7 @@ jobs:
         run: |
           node scripts/release.mjs latest release "$VER" dev-latest
           gh release delete dev-latest --yes --cleanup-tag || true
-          gh release create dev-latest --prerelease --target "$GITHUB_SHA" \
+          gh release create dev-latest --prerelease --target "$(git rev-parse HEAD)" \
             --title "agentdock Dev v$VER" \
             --notes "Rolling signed dev build from the \`debug\` branch (\`v$VER\`)." \
             release/*

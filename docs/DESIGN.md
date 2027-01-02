@@ -16,7 +16,7 @@ Agents seen before they push (local Claude and Codex sessions, Grok Build cloud 
 | Idle, its last turn finished | The same dot, dimmed like a stuck run | `idle · not pushed yet` |
 | Stale, in a turn but quiet for 10 minutes | The same dimmed dot | `no recent activity · not pushed yet` |
 
-For desktop sessions the first row shows the session title and model with effort. The second row reads ?Asleep ? +148 ?34 ? debug ? No PR?, with the open PR title when known. The project pencil opens settings for the comparison target. The table above applies to cloud sessions. For cloud sessions the ref is the branch. A cloud agent whose branch is already on GitHub leaves out "not pushed yet". They count as coding on the bar, whose icon stays still when none of them works. A click opens the repo, or the page of a cloud agent.
+For desktop sessions the first row shows the session title and model with effort. The second row reads `Asleep · +148 −34 → debug · No PR`, with the open PR title when known. The project pencil opens settings for the comparison target. The table above applies to cloud sessions. For cloud sessions the ref is the branch. A cloud agent whose branch is already on GitHub leaves out "not pushed yet". They count as coding on the bar, whose icon stays still when none of them works. A click opens the repo, or the page of a cloud agent.
 
 ## Colors & fonts
 

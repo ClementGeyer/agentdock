@@ -104,14 +104,17 @@ test("the installers of both builds use the icons of the approved logo", () => {
   );
 });
 
-test("an automatic merge starts the dev release, which skips a version that is already out", () => {
-  const merge = readFileSync(".github/workflows/auto-merge-debug.yml", "utf8");
-  const release = readFileSync(".github/workflows/dev-release.yml", "utf8");
-  // GitHub starts no push workflow for a merge made with GITHUB_TOKEN.
-  const [, afterMerge = ""] = merge.split('gh pr merge "$N"');
-  expect(afterMerge).toContain('gh workflow run dev-release.yml --repo "$REPO" --ref debug -f force=false');
-  expect(release).toMatch(/workflow_dispatch:.*\n {4}inputs:\n {6}force:\n/);
-  expect(release).toContain('[ "$FORCE" != "true" ] && [ "$CUR_NAME" = "agentdock Dev v$VER" ]');
+test("daily and manual Dev builds use the same debug commit and version on every platform", () => {
+  const release = workflow("dev-release");
+  expect(release).toContain('cron: "17 4 * * *"');
+  expect(release).toContain("workflow_dispatch:");
+  expect(release).not.toContain("  push:");
+  expect(release).toContain("ref: refs/heads/debug");
+  expect(release).toContain("refs/tags/dev-latest HEAD");
+  expect(release).toMatch(/source_sha: \$\{\{ needs\.version\.outputs\.sha \}\}/);
+  expect(release).toMatch(/dev_version: \$\{\{ needs\.version\.outputs\.version \}\}/);
+  expect(workflow("build")).toContain('npm pkg set "version=$DEV_VERSION"');
+  expect(workflow("auto-merge-debug")).not.toContain("dev-release.yml");
 });
 
 const workflow = (name: string) => readFileSync(`.github/workflows/${name}.yml`, "utf8");
@@ -134,7 +137,8 @@ test("a pull request has one Rust check for all the platforms, the one that the 
   expect(workflow("rust")).toMatch(
     / {2}rust:\n {4}name: rust\n {4}needs: \[plan, check, installers\]\n {4}if: always\(\)/,
   );
-  expect(workflow("auto-merge-debug")).toContain('any(. == "rust")');
+  expect(workflow("auto-merge-debug")).toContain("bash .github/scripts/merge-queued.sh");
+  expect(readFileSync(".github/scripts/merge-queued.sh", "utf8")).toContain('passed("rust")');
 });
 
 test("each platform says how it is built and which updates are its own", () => {

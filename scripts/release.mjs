@@ -65,8 +65,32 @@ export function latestJson({ platforms, folder, version, tag, repo, date }) {
   return { version, notes: "", pub_date: date, platforms: Object.fromEntries(entries) };
 }
 
+// Ignore documentation, tests, fixtures and automation that cannot change the shipped app.
+export function affectsApp(path) {
+  if (/\.(test|spec)\.[^.]+$|\.md$|^src-tauri\/fixtures\//.test(path)) return false;
+  return /^(src\/|src-tauri\/|assets\/|public\/|index\.html$|package(-lock)?\.json$|tsconfig.*\.json$|vite\.config\.ts$|\.nvmrc$|\.github\/platforms\.json$)/.test(
+    path,
+  );
+}
+
+export function nextDevVersion(source, published) {
+  const parse = (value) => {
+    if (!/^\d+\.\d+\.\d+$/.test(value)) throw new Error(`Invalid version: ${value}`);
+    return value.split(".").map(Number);
+  };
+  const [major, minor, patch] = parse(source);
+  const [a, b, c] = parse(published);
+  if (major > a || (major === a && (minor > b || (minor === b && patch > c)))) return source;
+  return `${a}.${b}.${c + 1}`;
+}
+
 function main([command, ...args]) {
   const root = resolve(import.meta.dirname, "..");
+  if (command === "changed") return readFileSync(0, "utf8").split("\n").some(affectsApp);
+  if (command === "next") {
+    const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    return nextDevVersion(version, args[0]);
+  }
   const platforms = readPlatforms(root);
   if (command === "collect") {
     const [name, out] = args;

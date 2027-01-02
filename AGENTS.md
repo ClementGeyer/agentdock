@@ -22,5 +22,6 @@ Start with the request and the relevant code. Check the linked issue or PR for d
 - Support Windows and macOS together. Keep stage logic pure and isolate platform differences in testable functions.
 - See [architecture](docs/ARCHITECTURE.md) for data flow and [design](docs/DESIGN.md) for UI changes. Read only relevant sections. Update them when a decision or contract changes.
 - Add tests for changed behavior. Run `npm run lint`, `npm test` and `npm run build` for code changes. For Rust changes also run `cargo clippy` and `cargo test` in `src-tauri/`.
-- Bump the version once when preparing a build with new changes, not on each PR. Use a patch unless a minor bump is requested. Run Dev Release manually on `debug`. Sync `package.json`, `package-lock.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`. Tauri reads the version from `package.json`.
+- For immediate testing, quit the installed Dev app and run `npm run tauri:dev` locally. Use `npm run tauri:build:dev` for a local installer.
+- At 04:17 UTC daily, Dev Release publishes a signed update from `debug` only if app files changed. No per-PR builds or version bumps. Dev versions advance automatically. Keep the four package and Cargo version files in sync when preparing stable releases.
 - Before promotion or a release tag, verify the latest `dev-latest` build succeeded on every platform in `.github/platforms.json`. A cancelled build does not count.

@@ -4,6 +4,12 @@ name: Build installers
 on:
   workflow_call:
     inputs:
+      source_sha:
+        description: Pinned debug commit for rolling Dev builds
+        type: string
+      dev_version:
+        description: Rolling Dev version for the app and updater
+        type: string
       dev:
         description: Build agentdock Dev instead of the stable app
         type: boolean
@@ -29,6 +35,8 @@ jobs:
       list: ${{ steps.read.outputs.list }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
       - id: read
         run: echo "list=$(jq -c . .github/platforms.json)" >> "$GITHUB_OUTPUT"
 
@@ -43,6 +51,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -58,6 +68,14 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+
+      # Both Tauri and the settings UI read package.json. Only change the runner copy.
+      - name: Set the rolling Dev version
+        if: inputs.dev && inputs.dev_version != ''
+        env:
+          DEV_VERSION: ${{ inputs.dev_version }}
+        run: npm pkg set "version=$DEV_VERSION"
+        shell: bash
 
       - name: Build
         shell: bash
