@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { collect, latestJson, readPlatforms } from "./release.mjs";
+import { affectsApp, collect, latestJson, nextDevVersion, readPlatforms } from "./release.mjs";
 
 const platforms = readPlatforms(".");
 const named = (name) => platforms.find((p) => p.name === name);
@@ -98,4 +98,32 @@ test("a missing installer and one left by an earlier build both stop the release
   expect(() => collect(root, named("Windows"), out)).toThrow("Expected one Windows *-setup.exe");
   built("Windows", ...WINDOWS, "nsis/agentdock Dev_1.0.7_x64-setup.exe");
   expect(() => collect(root, named("Windows"), out)).toThrow("found 2");
+});
+
+test("daily builds ignore housekeeping and include changes to the shipped app", () => {
+  for (const file of [
+    "docs/DESIGN.md",
+    "src/config.test.ts",
+    "src-tauri/fixtures/a.json",
+    ".github/workflows/ci.yml",
+  ]) {
+    expect(affectsApp(file)).toBe(false);
+  }
+  for (const file of [
+    "src/ui/Bar.tsx",
+    "src/styles.css",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tauri.dev.conf.json",
+    "package-lock.json",
+    "assets/icon.svg",
+  ]) {
+    expect(affectsApp(file)).toBe(true);
+  }
+});
+
+test("Dev versions advance independently of stable versions", () => {
+  expect(nextDevVersion("1.2.3", "1.2.3")).toBe("1.2.4");
+  expect(nextDevVersion("1.2.3", "1.2.9")).toBe("1.2.10");
+  expect(nextDevVersion("1.3.0", "1.2.9")).toBe("1.3.0");
+  expect(() => nextDevVersion("1.2.3", "")).toThrow();
 });
